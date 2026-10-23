@@ -2,7 +2,7 @@
 
 **Debian bashclub Edition:** Debian mit Root auf ZFS, ZFSBootMenu, Boot Environments, Secure Boot. Installer und Live-/Recovery-ISO; Paketquelle `apt.bashclub.org`. Baut auf `bashclub-zfs-kernel` (Kernel mit signierten OpenZFS-Modulen) und `bashclub-zfsbootmenu` (signiertes ZBM-Image).
 
-Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, interaktivem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit Einschreiben des MOK-Schlüssels, Boot-Environment-Werkzeug und die ISO folgen.
+Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, interaktivem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. Boot-Environment-Werkzeug mit Probe-Boot und die ISO folgen.
 
 ## bashclub-install
 
@@ -76,6 +76,8 @@ tests/run-in-container.sh        # pyflakes, shellcheck, pytest in debian:$SUITE
 ```
 
 Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennung mit by-id, Plan für Mirror + RAIDZ2; die laufende Systemplatte (`/`, `/boot/efi`) und eine Platte in einem importierten Pool werden auch mit `wipe: true` abgelehnt. Der erste Versuch hatte die Systemplatte nur als „belegt“ erkannt: `lsblk -J` liefert ohne die Spalte NAME eine flache Liste, die Zuordnung läuft jetzt über `PKNAME`.
+
+`test/secureboot-vm.sh` (frische VM, OVMF mit Microsoft-Schlüsseln, Secure Boot an): Der Testschlüssel wird per MokManager eingeschrieben, `test/mokenroll.py` bedient ihn über die serielle Konsole. Danach lädt das signierte OpenZFS-Modul im Live-System, und die Installation läuft durch (Mirror). Das installierte System startet über shim → ZFSBootMenu (MOK) → kexec Debian-Kernel → ZFS-Modul (MOK), mit Lockdown. Ohne NVRAM-Einträge startet es über `EFI/BOOT/BOOTX64.EFI`. Stand 2026-10-23: alle 13 Prüfungen grün. Hinweis: Ein zusätzlich installiertes `zfs-dkms` überdeckt die signierten Module (`updates/dkms` hat Vorrang); das Metapaket `bashclub-zfs-kernel` schließt es deshalb aus.
 
 ## Lizenz
 
