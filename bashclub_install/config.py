@@ -11,6 +11,16 @@ import yaml
 from bashclub_install.disks import human
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "install.schema.json"
+# Vom ISO-Build geschrieben (testing oder release); fehlt sie, gilt testing
+CHANNEL_FILE = Path(__file__).resolve().parent.parent / "channel"
+
+
+def iso_channel():
+    try:
+        channel = CHANNEL_FILE.read_text().strip()
+    except FileNotFoundError:
+        return "testing"
+    return channel if channel in ("testing", "release") else "testing"
 ERROR, WARNING = "FEHLER", "WARNUNG"
 BOOT_LAYOUTS = ("single", "mirror", "raid10")
 MIN_DISKS = {"single": 1, "mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}
@@ -52,6 +62,12 @@ def check(data, disks):
         return None, findings
     config = _defaults(schema, copy.deepcopy(data))
     findings += _pools(config, disks)
+    for user in config["users"]:
+        if user["name"] == "root":
+            findings.append(Finding(ERROR, "users", "root ist kein zusätzlicher Benutzer (Schlüssel für root: ssh_authorized_keys)"))
+    if not config["ssh_authorized_keys"] and not any(
+            u.get("password_hash") or u["ssh_authorized_keys"] for u in config["users"]):
+        findings.append(Finding(ERROR, "users", "kein Zugang: ein Benutzer mit password_hash oder ein SSH-Schlüssel ist nötig"))
     network = config["network"]
     if not network["dhcp"] and "address" not in network:
         findings.append(Finding(ERROR, "network", "ohne dhcp braucht es address (z. B. 192.168.10.5/24)"))
@@ -73,6 +89,16 @@ def _defaults(schema, config):
     for key, prop in network.items():
         if "default" in prop:
             config["network"].setdefault(key, copy.deepcopy(prop["default"]))
+    repo = schema["properties"]["bashclub_repo"]["properties"]
+    for key, prop in repo.items():
+        if "default" in prop:
+            config["bashclub_repo"].setdefault(key, copy.deepcopy(prop["default"]))
+    config["bashclub_repo"].setdefault("channel", iso_channel())
+    user_schema = schema["properties"]["users"]["items"]["properties"]
+    for user in config["users"]:
+        for key, prop in user_schema.items():
+            if "default" in prop:
+                user.setdefault(key, copy.deepcopy(prop["default"]))
     hooks = schema["properties"]["hooks"]["properties"]
     for key, prop in hooks.items():
         config["hooks"].setdefault(key, copy.deepcopy(prop["default"]))

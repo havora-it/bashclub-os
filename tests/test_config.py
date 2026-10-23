@@ -1,5 +1,6 @@
 import pytest
 
+from bashclub_install import config as config_mod
 from bashclub_install.config import ERROR, WARNING, check
 from conftest import TB, disk, ids
 
@@ -94,10 +95,89 @@ def test_lsblk_flat_list_and_pools():
         {"kname": "sdc", "pkname": None, "path": "/dev/sdc", "size": 10, "model": "Q", "rota": True,
          "type": "disk", "fstype": None, "pttype": "gpt", "mountpoints": []},
         {"kname": "sdc1", "pkname": "sdc", "path": "/dev/sdc1", "size": 9, "model": None, "rota": True,
-         "type": "part", "fstype": "zfs_member", "pttype": "gpt", "mountpoints": []},
+         "type": "part", "fstype": "zfs_member", "label": "rpool", "pttype": "gpt", "mountpoints": []},
     ]
     links = {"/dev/disk/by-id/a": "/dev/sda", "/dev/disk/by-id/b": "/dev/sdb", "/dev/disk/by-id/c": "/dev/sdc"}
     disks = _from_lsblk(entries, links, {"/dev/sdc1": "rpool"})
     assert disks["/dev/disk/by-id/a"].mounted == ["/"]
     assert disks["/dev/disk/by-id/b"].mounted == ["/home"]           # über LUKS hinweg
     assert disks["/dev/disk/by-id/c"].mounted == ["ZFS-Pool rpool (importiert)"]
+
+
+def test_lsblk_shows_pool_name_of_unimported_pool():
+    """Nicht importierter Pool (z. B. ein altes Proxmox): Name sichtbar, nicht als eingehängt."""
+    from bashclub_install.disks import _from_lsblk
+    entries = [
+        {"kname": "nvme0n1", "pkname": None, "path": "/dev/nvme0n1", "size": 10, "model": "M", "rota": False,
+         "type": "disk", "fstype": None, "label": None, "pttype": "gpt", "mountpoints": []},
+        {"kname": "nvme0n1p2", "pkname": "nvme0n1", "path": "/dev/nvme0n1p2", "size": 1, "model": None,
+         "rota": False, "type": "part", "fstype": "vfat", "label": None, "pttype": "gpt", "mountpoints": []},
+        {"kname": "nvme0n1p3", "pkname": "nvme0n1", "path": "/dev/nvme0n1p3", "size": 9, "model": None,
+         "rota": False, "type": "part", "fstype": "zfs_member", "label": "rpool", "pttype": "gpt", "mountpoints": []},
+    ]
+    disk = _from_lsblk(entries, {"/dev/disk/by-id/n": "/dev/nvme0n1"}, {})["/dev/disk/by-id/n"]
+    assert disk.mounted == []
+    assert disk.in_use == ["Partitionstabelle gpt", "/dev/nvme0n1p2: vfat", "/dev/nvme0n1p3: zfs_member „rpool“"]
+
+
+def test_sources_components_and_bashclub_channel(config, disks):
+    from bashclub_install import install
+    cfg, _ = config_mod.check(config, disks)
+    assert cfg["components"] == ["main", "non-free-firmware"]
+    assert cfg["bashclub_repo"] == {"enabled": True, "url": "https://apt.bashclub.org", "channel": "testing"}
+    files = install.sources(cfg)
+    assert "Components: main non-free-firmware" in files["debian.sources"]
+    assert "Suites: trixie-security" in files["debian.sources"]
+    bashclub = files["bashclub.sources"]
+    assert "URIs: https://apt.bashclub.org/testing/\nSuites: trixie\nComponents: main\n" in bashclub
+    assert "Signed-By: /usr/share/keyrings/bashclub-archive-keyring.gpg" in bashclub
+    cfg["bashclub_repo"].update(channel="release")
+    assert "apt.bashclub.org/release/" in install.sources(cfg)["bashclub.sources"]
+    cfg["bashclub_repo"]["enabled"] = False
+    assert "bashclub.sources" not in install.sources(cfg)
+
+
+def test_iso_channel_from_file(config, disks, tmp_path, monkeypatch):
+    channel = tmp_path / "channel"
+    channel.write_text("release\n")
+    monkeypatch.setattr(config_mod, "CHANNEL_FILE", channel)
+    cfg, _ = config_mod.check(config, disks)
+    assert cfg["bashclub_repo"]["channel"] == "release"
+    config["bashclub_repo"] = {"channel": "testing"}         # Antwortdatei übersteuert
+    assert config_mod.check(config, disks)[0]["bashclub_repo"]["channel"] == "testing"
+
+
+def test_microcode_by_cpu():
+    from bashclub_install.install import microcode
+    assert microcode("vendor_id : AuthenticAMD", ["main", "non-free-firmware"]) == ["amd64-microcode"]
+    assert microcode("vendor_id : GenuineIntel", ["main", "non-free-firmware"]) == ["intel-microcode"]
+    assert microcode("vendor_id : GenuineIntel", ["main"]) == []
+
+
+def test_bashclub_keyring_is_the_known_key():
+    from bashclub_install import install
+    data = install.KEYRING_SOURCE.read_bytes()
+    assert data[:1] == b"\x99"                                # binärer OpenPGP-Schlüssel (dearmored)
+
+
+def test_access_needed(config, disks):
+    config["ssh_authorized_keys"] = []
+    _, findings = check(config, disks)
+    assert any("kein Zugang" in f.message for f in findings if f.level == ERROR)
+    config["users"] = [{"name": "admin", "password_hash": "$6$x$y"}]
+    cfg, findings = check(config, disks)
+    assert not [f for f in findings if f.level == ERROR]
+    assert cfg["users"][0] == {"name": "admin", "password_hash": "$6$x$y", "sudo": True, "ssh_authorized_keys": []}
+    config["users"] = [{"name": "root", "password_hash": "$6$x$y"}]
+    assert any("root ist kein" in f.message for f in check(config, disks)[1])
+
+
+def test_sshd_password_only_without_keys(config, disks):
+    from bashclub_install.install import sshd_config
+    config["ssh_authorized_keys"] = []
+    config["users"] = [{"name": "admin", "password_hash": "$6$x$y"}]
+    cfg, _ = check(config, disks)
+    text = sshd_config(cfg)
+    assert "PasswordAuthentication yes" in text and "PermitRootLogin prohibit-password" in text
+    cfg["users"][0]["ssh_authorized_keys"] = ["ssh-ed25519 AAAA k"]
+    assert "PasswordAuthentication no" in sshd_config(cfg)

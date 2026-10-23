@@ -21,8 +21,73 @@ PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "
             "openzfs-zfs-initramfs", "openzfs-libnvpair3", "openzfs-libuutil3", "openzfs-libzfs7",
             "openzfs-libzfsbootenv1", "openzfs-libzpool7")
 EXTRA = ["openssh-server", "systemd-resolved", "shim-signed", "mokutil", "efibootmgr", "syslinux",
-         "syslinux-common", "dosfstools", "gdisk", "locales"]
+         "syslinux-common", "dosfstools", "gdisk", "locales", "console-setup", "keyboard-configuration"]
+# Werkzeuge für den Betrieb (Wunschliste Thorsten, 2026-10-24); dnsutils heißt
+# in trixie bind9-dnsutils, curl kommt schon mit debootstrap
+TOOLS = ["vim", "htop", "net-tools", "bind9-dnsutils", "sudo", "gpg", "lsb-release", "wget",
+         "apt-transport-https", "ssl-cert", "tmux", "jq"]
 ZBM_FILES = ("zfsbootmenu.EFI", "vmlinuz-bootmenu", "initramfs-bootmenu.img")
+
+
+BASHCLUB_KEYRING = "/usr/share/keyrings/bashclub-archive-keyring.gpg"
+KEYRING_SOURCE = Path(__file__).resolve().parent.parent / "keys" / "bashclub-archive-keyring.gpg"
+
+
+def sources(config):
+    """Paketquellen (deb822) des Zielsystems: Dateiname → Inhalt."""
+    suite, mirror = config["suite"], config["mirror"]
+    components = " ".join(config["components"])
+    security = mirror.replace("/debian", "/debian-security") if mirror.endswith("/debian") else \
+        "http://security.debian.org/debian-security"
+    result = {"debian.sources":
+              f"Types: deb\nURIs: {mirror}\nSuites: {suite} {suite}-updates\nComponents: {components}\n"
+              "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\n"
+              f"Types: deb\nURIs: {security}\nSuites: {suite}-security\nComponents: {components}\n"
+              "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"}
+    repo = config["bashclub_repo"]
+    if repo["enabled"]:
+        result["bashclub.sources"] = (
+            f"# bashclub, Kanal {repo['channel']}\n"
+            f"Types: deb\nURIs: {repo['url'].rstrip('/')}/{repo['channel']}/\nSuites: {suite}\nComponents: main\n"
+            f"Signed-By: {BASHCLUB_KEYRING}\n")
+    return result
+
+
+def sshd_config(config):
+    """root nie per Passwort. Passwort-Anmeldung nur, solange es keinen
+    Schlüssel gibt: Dann kommt man nach der Installation per SSH drauf und
+    legt den Schlüssel nach (z. B. ssh-copy-id)."""
+    keys = config["ssh_authorized_keys"] or any(u["ssh_authorized_keys"] for u in config["users"])
+    password = "no" if keys else "yes"
+    why = "Schlüssel vorhanden" if keys else "noch kein Schlüssel; nach ssh-copy-id auf no stellen"
+    return (f"# bashclub-install: {why}\nPasswordAuthentication {password}\nKbdInteractiveAuthentication no\n"
+            "PermitRootLogin prohibit-password\n")
+
+
+def _create_users(config, runner):
+    for user in config["users"]:
+        name = user["name"]
+        argv = ["useradd", "--create-home", "--shell", "/bin/bash"]
+        if user["sudo"]:
+            argv += ["--groups", "sudo"]
+        if user.get("password_hash"):
+            argv += ["--password", user["password_hash"]]
+        runner.chroot([*argv, name])
+        if user["ssh_authorized_keys"]:
+            _write(f"/home/{name}/.ssh/authorized_keys", "\n".join(user["ssh_authorized_keys"]) + "\n", 0o600)
+            runner.chroot(["chown", "-R", f"{name}:{name}", f"/home/{name}/.ssh"])
+            runner.chroot(["chmod", "700", f"/home/{name}/.ssh"])
+
+
+def microcode(cpuinfo, components):
+    """Microcode-Paket zur CPU, nur mit non-free-firmware."""
+    if "non-free-firmware" not in components:
+        return []
+    if "GenuineIntel" in cpuinfo:
+        return ["intel-microcode"]
+    if "AuthenticAMD" in cpuinfo:
+        return ["amd64-microcode"]
+    return []
 
 
 class InstallError(Exception):
@@ -84,8 +149,11 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
             shutil.copy(f, cache)
         runner.chroot(["apt-get", "update", "-qq"])
         runner.chroot(["apt-get", "install", "-y", "-q", "--no-install-recommends",
-                       *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA])
+                       *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
+                       *microcode(Path("/proc/cpuinfo").read_text(), config["components"])])
         runner.chroot(["systemctl", "enable", "systemd-networkd", "systemd-resolved", "ssh"])
+        out("Benutzer anlegen")
+        _create_users(config, runner)
         runner.run(["zfs", "set", "org.zfsbootmenu:commandline=quiet", f"{boot['name']}/ROOT"])
         for step in config["hooks"]["post_install"]:
             runner.chroot(["sh", "-c", step])
@@ -133,22 +201,22 @@ def _package_files(directory):
 def _write(path, text, mode=0o644):
     path = Path(T, path.lstrip("/"))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    if isinstance(text, bytes):
+        path.write_bytes(text)
+    else:
+        path.write_text(text)
     os.chmod(path, mode)
 
 
 def _write_system_files(config):
-    suite, mirror, host = config["suite"], config["mirror"], config["hostname"]
+    host = config["hostname"]
     _write("/etc/hostname", host + "\n")
     _write("/etc/hosts", f"127.0.0.1 localhost\n127.0.1.1 {host}\n::1 localhost ip6-localhost ip6-loopback\n")
     Path(T, "etc/apt/sources.list").unlink(missing_ok=True)
-    security = mirror.replace("/debian", "/debian-security") if mirror.endswith("/debian") else \
-        "http://security.debian.org/debian-security"
-    _write("/etc/apt/sources.list.d/debian.sources",
-           f"Types: deb\nURIs: {mirror}\nSuites: {suite} {suite}-updates\nComponents: main\n"
-           "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\n"
-           f"Types: deb\nURIs: {security}\nSuites: {suite}-security\nComponents: main\n"
-           "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n")
+    for name, text in sources(config).items():
+        _write(f"/etc/apt/sources.list.d/{name}", text)
+    if config["bashclub_repo"]["enabled"]:
+        _write(BASHCLUB_KEYRING, KEYRING_SOURCE.read_bytes())
     net = config["network"]
     lines = ["[Match]", "Name=en*", "", "[Network]"]
     if net["dhcp"]:
@@ -159,12 +227,13 @@ def _write_system_files(config):
             lines.append(f"Gateway={net['gateway']}")
     lines += [f"DNS={d}" for d in net["dns"]]
     _write("/etc/systemd/network/50-bashclub.network", "\n".join(lines) + "\n")
-    _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
-    os.chmod(Path(T, "root/.ssh"), 0o700)
-    _write("/etc/ssh/sshd_config.d/00-bashclub.conf",
-           "# bashclub-install: nur Schlüssel\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n"
-           "PermitRootLogin prohibit-password\n")
+    if config["ssh_authorized_keys"]:
+        _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
+        os.chmod(Path(T, "root/.ssh"), 0o700)
+    _write("/etc/ssh/sshd_config.d/00-bashclub.conf", sshd_config(config))
     _write("/etc/default/locale", f"LANG={config['locale']}\n")
+    _write("/etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{config["keyboard"]}"\nXKBVARIANT=""\n'
+           'XKBOPTIONS=""\nBACKSPACE="guess"\n')
     Path(T, "etc/localtime").unlink(missing_ok=True)
     os.symlink(f"/usr/share/zoneinfo/{config['timezone']}", Path(T, "etc/localtime"))
     # Root liegt auf ZFS, ZFSBootMenu startet das Boot Environment; keine fstab-Einträge

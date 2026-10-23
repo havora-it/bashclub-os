@@ -6,7 +6,7 @@ SUITE=${SUITE:-trixie}
 cd "$(dirname "$0")/.."
 exec podman run --rm -v "$PWD:/src:ro,Z" "docker.io/library/debian:$SUITE" sh -euc '
 	apt-get update -qq
-	DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
+	DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends openssl \
 		python3-yaml python3-jsonschema python3-pytest pyflakes3 shellcheck >/dev/null
 	cp -a /src /build && cd /build
 	pyflakes3 bashclub_install tests

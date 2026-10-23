@@ -24,7 +24,7 @@ def discover():
     # Flache Liste: lsblk -J verschachtelt nur mit der Spalte NAME; die
     # Zuordnung zur Platte läuft über PKNAME (auch über LVM, LUKS, md)
     result = subprocess.run(
-        ["lsblk", "-J", "-b", "-o", "KNAME,PKNAME,PATH,SIZE,MODEL,ROTA,TYPE,FSTYPE,PTTYPE,MOUNTPOINTS"],
+        ["lsblk", "-J", "-b", "-o", "KNAME,PKNAME,PATH,SIZE,MODEL,ROTA,TYPE,FSTYPE,LABEL,PTTYPE,MOUNTPOINTS"],
         capture_output=True, text=True, check=True)
     return _from_lsblk(json.loads(result.stdout)["blockdevices"], _by_id_links(), _pool_members())
 
@@ -72,7 +72,9 @@ def _from_lsblk(entries, links, pool_members):
         if entry is root and entry.get("pttype"):
             in_use.append(f"Partitionstabelle {entry['pttype']}")
         if entry.get("fstype"):
-            in_use.append(f"{entry['path']}: {entry['fstype']}")
+            # LABEL ist bei zfs_member der Pool-Name, sonst das Dateisystem-Label
+            label = f" „{entry['label']}“" if entry.get("label") else ""
+            in_use.append(f"{entry['path']}: {entry['fstype']}{label}")
         mounted += [m for m in entry.get("mountpoints") or [] if m]
         pool = pool_members.get(entry["path"])
         if pool:

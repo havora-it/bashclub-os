@@ -5,8 +5,7 @@
   "additionalProperties": false,
   "required": [
     "version",
-    "pools",
-    "ssh_authorized_keys"
+    "pools"
   ],
   "$defs": {
     "disk": {
@@ -60,6 +59,44 @@
       "default": "http://deb.debian.org/debian",
       "description": "Debian-Spiegel für debootstrap und apt"
     },
+    "components": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z-]+$"
+      },
+      "minItems": 1,
+      "default": [
+        "main",
+        "non-free-firmware"
+      ],
+      "description": "Debian-Komponenten für apt (main, contrib, non-free, non-free-firmware)"
+    },
+    "bashclub_repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "description": "Paketquelle apt.bashclub.org (Kernel mit ZFS, ZFSBootMenu, bashclub-Werkzeuge)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "channel": {
+          "type": "string",
+          "enum": [
+            "testing",
+            "release"
+          ],
+          "description": "Standard: Kanal der ISO (testing-ISO → testing, Release → release)"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^https?://",
+          "default": "https://apt.bashclub.org"
+        }
+      }
+    },
     "locale": {
       "type": "string",
       "default": "C.UTF-8"
@@ -68,14 +105,59 @@
       "type": "string",
       "default": "Etc/UTC"
     },
+    "keyboard": {
+      "type": "string",
+      "enum": [
+        "de",
+        "us",
+        "ch"
+      ],
+      "default": "de",
+      "description": "Tastaturlayout (XKB): de Deutsch, us English (US), ch Schweiz"
+    },
     "ssh_authorized_keys": {
       "type": "array",
-      "minItems": 1,
       "items": {
         "type": "string",
         "pattern": "^(ssh-|ecdsa-|sk-)"
       },
-      "description": "Schlüssel für root; Anmeldung mit Passwort ist aus"
+      "default": [],
+      "description": "Schlüssel für root (optional); root meldet sich nie mit Passwort an"
+    },
+    "users": {
+      "type": "array",
+      "default": [],
+      "description": "Benutzer, angelegt mit Home und Bash; Passwort nur als Hash (openssl passwd -6)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_-]{0,31}$"
+          },
+          "password_hash": {
+            "type": "string",
+            "pattern": "^\\$(6|y|5)\\$",
+            "description": "crypt-Hash, z. B. aus openssl passwd -6"
+          },
+          "sudo": {
+            "type": "boolean",
+            "default": true
+          },
+          "ssh_authorized_keys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(ssh-|ecdsa-|sk-)"
+            },
+            "default": []
+          }
+        }
+      }
     },
     "network": {
       "type": "object",
