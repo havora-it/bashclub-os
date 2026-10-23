@@ -1,0 +1,94 @@
+"""Plan der Installation: je Platte, was passiert, und die Befehle dazu.
+
+Der Trockenlauf zeigt genau diesen Plan; install führt ihn aus. Pools werden
+mit -R /mnt angelegt, das neue System liegt danach unter /mnt.
+"""
+
+from dataclasses import dataclass, field
+
+from bashclub_install.disks import human
+
+TARGET = "/mnt"
+# Gemeinsame Dataset-Eigenschaften aller Pools (OpenZFS-Empfehlungen für Linux)
+ROOT_PROPERTIES = {"acltype": "posixacl", "xattr": "sa", "dnodesize": "auto", "normalization": "formD",
+                   "relatime": "on", "compression": "zstd"}
+
+
+@dataclass
+class Step:
+    text: str
+    argv: list = field(default_factory=list)
+
+
+def vdevs(layout, devices, width=2):
+    """Vdev-Angabe für zpool create."""
+    if layout == "single":
+        return list(devices)
+    if layout == "mirror":
+        return ["mirror", *devices]
+    if layout == "raid10":
+        spec = []
+        for i in range(0, len(devices), width):
+            spec += ["mirror", *devices[i:i + width]]
+        return spec
+    return [layout, *devices]
+
+
+def build(config, disks):
+    steps = []
+    for pool in config["pools"]:
+        for name in pool["disks"]:
+            disk = disks[name]
+            if disk.in_use:
+                steps.append(Step(f"{name}: löschen ({'; '.join(disk.in_use)})", ["wipefs", "-a", name]))
+                steps.append(Step("", ["sgdisk", "--zap-all", name]))
+    for pool in config["pools"]:
+        steps += _boot_pool(config, pool, disks) if pool["boot"] else _data_pool(pool, disks)
+    return steps
+
+
+def _pool_options(pool):
+    argv = ["-o", f"ashift={pool['ashift']}", "-o", "autotrim=on", "-o", f"compatibility={pool['compatibility']}"]
+    for key, value in {**ROOT_PROPERTIES, **pool["properties"]}.items():
+        argv += ["-O", f"{key}={value}"]
+    return argv
+
+
+def _describe(pool, disks):
+    names = ", ".join(f"{d} ({human(disks[d].size)} {disks[d].model})".rstrip() for d in pool["disks"])
+    shape = pool["layout"] + (f" aus {pool['width']}er-Mirrors" if pool["layout"] == "raid10" else "")
+    return f"Pool {pool['name']}: {shape} über {names}"
+
+
+def _boot_pool(config, pool, disks):
+    steps = [Step(_describe(pool, disks) + f"; je Platte ESP {config['esp_size']} + ZFS")]
+    bios = "bios" in config["firmware"]
+    for name in pool["disks"]:
+        argv = ["sgdisk", "-n", f"1:1M:+{config['esp_size']}", "-t", "1:EF00", "-c", "1:ESP",
+                "-n", "2:0:0", "-t", "2:BF00", "-c", "2:ZFS"]
+        if bios:
+            # syslinux auf der ESP startet nur mit gesetztem „legacy BIOS bootable“
+            argv += ["-A", "1:set:2"]
+        steps.append(Step(f"{name}: partitionieren", argv + [name]))
+    steps.append(Step("Partitionen abwarten", ["udevadm", "settle"]))
+    for name in pool["disks"]:
+        steps.append(Step(f"{name}-part1: FAT32 für die ESP", ["mkfs.vfat", "-F", "32", "-n", "ESP", f"{name}-part1"]))
+    parts = [f"{name}-part2" for name in pool["disks"]]
+    steps.append(Step(f"Pool {pool['name']} anlegen", [
+        "zpool", "create", "-f", *_pool_options(pool), "-O", "canmount=off", "-O", "mountpoint=none",
+        "-R", TARGET, pool["name"], *vdevs(pool["layout"], parts, pool["width"])]))
+    root = f"{pool['name']}/ROOT"
+    steps += [
+        Step("Boot Environments", ["zfs", "create", "-o", "canmount=off", "-o", "mountpoint=none", root]),
+        Step("", ["zfs", "create", "-o", "canmount=noauto", "-o", "mountpoint=/", f"{root}/debian"]),
+        Step("", ["zpool", "set", f"bootfs={root}/debian", pool["name"]]),
+        Step("", ["zfs", "mount", f"{root}/debian"]),
+    ]
+    return steps
+
+
+def _data_pool(pool, disks):
+    # Datenpools: ganze Platten, ZFS legt die Partitionen selbst an
+    return [Step(_describe(pool, disks) + f", eingehängt unter {pool['mountpoint']}", [
+        "zpool", "create", "-f", *_pool_options(pool), "-O", f"mountpoint={pool['mountpoint']}",
+        "-R", TARGET, pool["name"], *vdevs(pool["layout"], pool["disks"], pool["width"])])]

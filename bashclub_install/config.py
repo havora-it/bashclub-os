@@ -1,0 +1,127 @@
+"""Konfiguration lesen, gegen das Schema prüfen, Standardwerte setzen, quer prüfen."""
+
+import copy
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import jsonschema
+import yaml
+
+from bashclub_install.disks import human
+
+SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "install.schema.json"
+ERROR, WARNING = "FEHLER", "WARNUNG"
+BOOT_LAYOUTS = ("single", "mirror", "raid10")
+MIN_DISKS = {"single": 1, "mirror": 2, "raidz1": 3, "raidz2": 4, "raidz3": 5}
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass
+class Finding:
+    level: str
+    path: str
+    message: str
+
+    def __str__(self):
+        return f"{self.level} {self.path}: {self.message}"
+
+
+def load(path):
+    try:
+        data = yaml.safe_load(Path(path).read_text())
+    except OSError as e:
+        raise ConfigError(f"{path}: {e.strerror}") from e
+    except yaml.YAMLError as e:
+        raise ConfigError(f"{path}: kein gültiges YAML: {e}") from e
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: erwartet eine Zuordnung (key: value) auf oberster Ebene")
+    return data
+
+
+def check(data, disks):
+    """Gibt (Konfiguration mit Standardwerten, [Finding]) zurück; disks aus discover()."""
+    schema = json.loads(SCHEMA.read_text())
+    findings = [Finding(ERROR, "/".join(map(str, e.absolute_path)) or "(Wurzel)", e.message)
+                for e in sorted(jsonschema.Draft202012Validator(schema).iter_errors(data),
+                                key=lambda e: list(e.absolute_path))]
+    if findings:
+        return None, findings
+    config = _defaults(schema, copy.deepcopy(data))
+    findings += _pools(config, disks)
+    return config, findings
+
+
+def _defaults(schema, config):
+    for key, prop in schema["properties"].items():
+        if "default" in prop and key not in config:
+            config[key] = copy.deepcopy(prop["default"])
+    pool_schema = schema["properties"]["pools"]["items"]["properties"]
+    for pool in config["pools"]:
+        for key, prop in pool_schema.items():
+            if "default" in prop and key not in pool:
+                pool[key] = copy.deepcopy(prop["default"])
+        if not pool["boot"]:
+            pool.setdefault("mountpoint", f"/{pool['name']}")
+    hooks = schema["properties"]["hooks"]["properties"]
+    for key, prop in hooks.items():
+        config["hooks"].setdefault(key, copy.deepcopy(prop["default"]))
+    return config
+
+
+def _pools(config, disks):
+    findings = []
+    boot = [p for p in config["pools"] if p["boot"]]
+    if len(boot) != 1:
+        findings.append(Finding(ERROR, "pools", f"genau ein Pool braucht boot: true, gefunden {len(boot)}"))
+    names = [p["name"] for p in config["pools"]]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        findings.append(Finding(ERROR, "pools", f"Poolname {name} mehrfach"))
+    owner = {}
+    for i, pool in enumerate(config["pools"]):
+        path = f"pools/{i}"
+        layout, count = pool["layout"], len(pool["disks"])
+        if pool["boot"] and layout not in BOOT_LAYOUTS:
+            findings.append(Finding(ERROR, f"{path}/layout", (
+                f"{layout} taugt nicht für den Boot-Pool; erlaubt sind {', '.join(BOOT_LAYOUTS)}. "
+                "RAIDZ nur für Datenpools")))
+        if layout == "raid10":
+            width = pool["width"]
+            if count < 2 * width or count % width:
+                findings.append(Finding(ERROR, f"{path}/disks", (
+                    f"raid10 mit {width}er-Mirrors braucht ein Vielfaches von {width} Platten, "
+                    f"mindestens {2 * width}; angegeben {count}")))
+        elif layout == "single" and count != 1:
+            findings.append(Finding(ERROR, f"{path}/disks", f"single nimmt genau eine Platte, angegeben {count}"))
+        elif count < MIN_DISKS[layout]:
+            findings.append(Finding(ERROR, f"{path}/disks",
+                                    f"{layout} braucht mindestens {MIN_DISKS[layout]} Platten, angegeben {count}"))
+        sizes = []
+        for j, name in enumerate(pool["disks"]):
+            disk_path = f"{path}/disks/{j}"
+            disk = disks.get(name)
+            if disk is None:
+                findings.append(Finding(ERROR, disk_path, f"{name} nicht gefunden"))
+                continue
+            # Über das echte Gerät: eine Platte hat mehrere by-id-Namen
+            if disk.path in owner:
+                findings.append(Finding(ERROR, disk_path, (
+                    f"{name} ({disk.path}) steckt schon in Pool {owner[disk.path]}")))
+                continue
+            owner[disk.path] = pool["name"]
+            sizes.append(disk.size)
+            if disk.mounted:
+                findings.append(Finding(ERROR, disk_path, (
+                    f"{name} ist in Benutzung ({', '.join(disk.mounted)}); solche Platten löscht "
+                    "der Installer nie, auch nicht mit wipe: true")))
+            elif disk.in_use and not config["wipe"]:
+                findings.append(Finding(ERROR, disk_path, (
+                    f"{name} ist belegt ({'; '.join(disk.in_use)}); löschen nur mit wipe: true")))
+        if len(sizes) > 1 and min(sizes) < 0.9 * max(sizes):
+            findings.append(Finding(WARNING, f"{path}/disks", (
+                f"Platten unterschiedlich groß ({human(min(sizes))} bis {human(max(sizes))}); "
+                "die kleinste bestimmt die nutzbare Größe")))
+    return findings
