@@ -40,9 +40,13 @@ if qm status "$vmid" >/dev/null 2>&1; then
 	qm stop "$vmid" >/dev/null 2>&1
 	qm destroy "$vmid" --purge >/dev/null || exit 1
 fi
-qm clone 9200 "$vmid" --name bashclub-sb-test >/dev/null || exit 1
-# pre-enrolled-keys=1: Microsoft-Schlüssel, Secure Boot an
-qm set "$vmid" --bios ovmf --machine q35 --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 \
+qm clone "${TEMPLATE:-9202}" "$vmid" --name bashclub-sb-test >/dev/null || exit 1
+# pre-enrolled-keys=1: Microsoft-Schlüssel, Secure Boot an (Vorlage 9202 bringt
+# ihren EFI-Speicher mit, dann bleibt er)
+if ! qm config "$vmid" | grep -q '^efidisk0'; then
+	qm set "$vmid" --bios ovmf --machine q35 --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null || exit 1
+fi
+qm set "$vmid" \
 	--ipconfig0 "ip=$live/24,gw=10.91.0.1" --memory 4096 --cores 2 \
 	--scsi1 local-lvm:10 --scsi2 local-lvm:10 >/dev/null || exit 1
 qm start "$vmid" || exit 1
@@ -50,16 +54,21 @@ wait_for "$live" || { echo "Live-System nicht erreichbar"; exit 1; }
 check "Live-System unter Secure Boot" on "$live" "mokutil --sb-state | grep -q 'SecureBoot enabled'"
 
 echo "== Testschlüssel per MokManager einschreiben"
-# shellcheck disable=SC2086
-scp $ssh_opts -q "$mok" "root@$live:/root/mok.der"
-on "$live" "cloud-init status --wait >/dev/null 2>&1; DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -qq -y mokutil >/dev/null; printf 'bashclub\nbashclub\n' | mokutil --import /root/mok.der" >/dev/null 2>&1
-python3 "$here/mokenroll.py" "$vmid" bashclub /tmp/bdi-mok-serial.log >/tmp/bdi-mok.out 2>&1 &
-enroll=$!
-sleep 1
-on "$live" "systemctl reboot" 2>/dev/null
-check "MokManager bedient" wait "$enroll"
-check "Live-System wieder da" wait_for "$live"
-check "Schlüssel eingeschrieben" on "$live" "mokutil --list-enrolled | grep -q 'bashclub TEST'"
+# Vorlage 9202 (secureboot-template.sh) hat ihn schon im EFI-Speicher
+if on "$live" "mokutil --list-enrolled 2>/dev/null | grep -q 'bashclub TEST'"; then
+	echo "OK     Schlüssel schon eingeschrieben (Vorlage)"
+else
+	# shellcheck disable=SC2086
+	scp $ssh_opts -q "$mok" "root@$live:/root/mok.der"
+	on "$live" "cloud-init status --wait >/dev/null 2>&1; DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -qq -y mokutil >/dev/null; printf 'bashclub\nbashclub\n' | mokutil --import /root/mok.der" >/dev/null 2>&1
+	python3 "$here/mokenroll.py" "$vmid" bashclub /tmp/bdi-mok-serial.log >/tmp/bdi-mok.out 2>&1 &
+	enroll=$!
+	sleep 1
+	on "$live" "systemctl reboot" 2>/dev/null
+	check "MokManager bedient" wait "$enroll"
+	check "Live-System wieder da" wait_for "$live"
+	check "Schlüssel eingeschrieben" on "$live" "mokutil --list-enrolled | grep -q 'bashclub TEST'"
+fi
 
 echo "== Live-System mit signierten Modulen, Installation"
 on "$live" "mkdir -p /root/bdi /root/debs /root/zbm"
@@ -81,6 +90,7 @@ on "$live" "cat > /root/install.yaml" <<Y
 version: 1
 hostname: bashclub-sb
 ssh_authorized_keys: ["$key"]
+mirror: ${MIRROR:-http://10.91.0.20:3142/deb.debian.org/debian}
 network: {dhcp: false, address: $installed/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
 pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}

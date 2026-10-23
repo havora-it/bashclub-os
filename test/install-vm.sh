@@ -41,7 +41,7 @@ if qm status "$vmid" >/dev/null 2>&1; then
 	qm stop "$vmid" >/dev/null 2>&1
 	qm destroy "$vmid" --purge >/dev/null || exit 1
 fi
-qm clone 9200 "$vmid" --name bashclub-install-test >/dev/null || exit 1
+qm clone "${TEMPLATE:-9201}" "$vmid" --name bashclub-install-test >/dev/null || exit 1
 qm set "$vmid" --bios ovmf --machine q35 --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=0 \
 	--ipconfig0 "ip=$live/24,gw=10.91.0.1" --memory 4096 --cores 2 \
 	--scsi1 local-lvm:10 --scsi2 local-lvm:10 --scsi3 local-lvm:5 --scsi4 local-lvm:5 --scsi5 local-lvm:5 >/dev/null || exit 1
@@ -60,6 +60,7 @@ on "$live" "cat > /root/install.yaml" <<Y
 version: 1
 hostname: bashclub-test
 ssh_authorized_keys: ["$key"]
+mirror: ${MIRROR:-http://10.91.0.20:3142/deb.debian.org/debian}
 network: {dhcp: false, address: $installed/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
 pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
