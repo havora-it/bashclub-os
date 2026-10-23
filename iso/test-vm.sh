@@ -1,0 +1,117 @@
+#!/bin/sh
+# ISO auf Proxmox der Sandbox prüfen (als root auf dem Proxmox-Host):
+#  1. normaler Start (UEFI): Assistent erscheint auf tty1 → Bildschirmfoto
+#  2. unbeaufsichtigt (UEFI und BIOS): Kernel und initrd aus der ISO direkt
+#     gestartet mit bashclub.config=<URL>, Mirror installiert, danach Start
+#     von den Platten und Prüfung per SSH
+#   iso/test-vm.sh <iso> [--keep]
+set -u
+iso=$1
+keep=${2:-}
+vmid=9250
+installed=10.91.0.150
+web=10.91.0.1
+port=8099
+work=/root/iso-test
+failed=0
+ssh_opts="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
+# shellcheck disable=SC2086,SC2029
+on() { timeout 600 ssh $ssh_opts "root@$installed" "cd /; $*"; }
+check() {
+	name=$1
+	shift
+	if "$@" >/tmp/iso-test.out 2>&1; then
+		echo "OK     $name"
+	else
+		echo "FEHLER $name"
+		sed 's/^/       /' /tmp/iso-test.out | tail -10
+		failed=$((failed + 1))
+	fi
+}
+reachable() {
+	for _ in $(seq 90); do on true 2>/dev/null && return 0; sleep 5; done
+	return 1
+}
+stopped() {
+	for _ in $(seq "$1"); do
+		[ "$(qm status "$vmid" | cut -d' ' -f2)" = stopped ] && return 0
+		sleep 5
+	done
+	return 1
+}
+fresh_vm() { # $1: ovmf|seabios
+	if qm status "$vmid" >/dev/null 2>&1; then
+		qm stop "$vmid" >/dev/null 2>&1
+		qm destroy "$vmid" --purge >/dev/null || exit 1
+	fi
+	qm create "$vmid" --name bashclub-iso-test --memory 4096 --cores 2 --machine q35 \
+		--bios "$1" --scsihw virtio-scsi-single --net0 virtio,bridge=vmbr1 --serial0 socket \
+		--scsi1 local-lvm:10 --scsi2 local-lvm:10 --ide2 "local:iso/$(basename "$iso"),media=cdrom" \
+		--boot "order=ide2;scsi1;scsi2" >/dev/null || exit 1
+	if [ "$1" = ovmf ]; then
+		# Secure Boot aus: das ZFS-Modul der Live-ISO braucht sonst den MOK-Schlüssel
+		qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=0 >/dev/null || exit 1
+	fi
+}
+disk() { echo "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi$1"; }
+
+mkdir -p "$work/mnt" "$work/www"
+cp "$iso" /var/lib/vz/template/iso/
+mount -o loop,ro "$iso" "$work/mnt" || exit 1
+cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/"
+umount "$work/mnt"
+key=$(cat /root/.ssh/id_ed25519.pub)
+hash=$(printf 'bashclub-test\n' | openssl passwd -6 -stdin)
+cat >"$work/www/install.yaml" <<Y
+version: 1
+hostname: bashclub-iso
+ssh_authorized_keys: ["$key"]
+users: [{name: admin, password_hash: '$hash'}]
+mirror: http://10.91.0.20:3142/deb.debian.org/debian
+network: {dhcp: false, address: $installed/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
+pools:
+  - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
+Y
+python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
+httpd=$!
+# DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
+trap 'kill $httpd 2>/dev/null' EXIT
+
+echo "== 1. Start von der ISO (UEFI): Assistent"
+fresh_vm ovmf
+qm start "$vmid"
+# Bootmenü mit bashclub-Logo (Zeitlimit 5 s) als Bild für die Sichtprüfung
+sleep 7
+echo "screendump $work/menu.ppm" | qm monitor "$vmid" >/dev/null 2>&1
+sleep 143
+echo "screendump $work/wizard.ppm" | qm monitor "$vmid" >/dev/null 2>&1
+sleep 2
+# Assistent statt Bootmenü: Fenster in Grafit #3b3e44 und Orange #f07d1a
+# (Markenpalette der Konsole, bashclub-installer-tui)
+check "Assistent auf tty1 in Markenfarben ($work/wizard.ppm)" python3 -c "
+import sys; d = open('$work/wizard.ppm', 'rb').read()
+sys.exit(0 if d.count(bytes([0x3b, 0x3e, 0x44])) > 10000 and d.count(bytes([0xf0, 0x7d, 0x1a])) > 100 else 1)"
+
+for fw in ovmf seabios; do
+	echo "== 2. Unbeaufsichtigt ($fw)"
+	fresh_vm "$fw"
+	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install.yaml"
+	qm set "$vmid" --args "-kernel $work/vmlinuz -initrd $work/initrd.img -append '$cmdline'" >/dev/null
+	qm start "$vmid"
+	check "Installation endet mit Ausschalten ($fw)" stopped 240
+	qm set "$vmid" --delete args >/dev/null
+	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
+	qm start "$vmid"
+	check "installiertes System erreichbar ($fw)" reachable
+	check "Root auf ZFS, Mirror, unser Kernel ($fw)" on "test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && zpool status rpool | grep -q mirror && modinfo -F signer zfs | grep -q bashclub"
+	check "Benutzer admin mit sudo, Passwort gesetzt ($fw)" on "id -nG admin | grep -qw sudo && test \$(passwd -S admin | cut -d' ' -f2) = P"
+	check "Paketquellen: non-free-firmware, bashclub testing ($fw)" on "grep -q 'Components: main non-free-firmware' /etc/apt/sources.list.d/debian.sources && grep -q 'apt.bashclub.org/testing/' /etc/apt/sources.list.d/bashclub.sources && apt-get update -q 2>&1 | grep -q apt.bashclub.org && ! apt-get update -q 2>&1 | grep -qE '^(E|W):'"
+done
+
+if [ "$keep" != --keep ]; then
+	qm stop "$vmid" >/dev/null 2>&1
+	qm destroy "$vmid" --purge >/dev/null
+	echo "== VM $vmid gelöscht"
+fi
+echo "== Ergebnis: $failed Fehler"
+[ "$failed" -eq 0 ]

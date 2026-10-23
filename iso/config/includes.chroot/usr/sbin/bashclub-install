@@ -1,0 +1,2 @@
+#!/bin/sh
+PYTHONPATH=/usr/share/bashclub-install exec python3 -m bashclub_install "$@"

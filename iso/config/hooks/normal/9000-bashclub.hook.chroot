@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+chmod 0755 /usr/sbin/bashclub-install /usr/sbin/bashclub-installer-tui
+systemctl enable bashclub-installer.service dhcpcd.service
+systemctl mask getty@tty1.service
+# Vorhandene Platten nur lesen: kein automatischer Import oder Mount von
+# ZFS-Pools (ein Import schreibt in den Pool), bis der Assistent bestätigt ist
+systemctl mask zfs-import-cache.service zfs-import-scan.service zfs-import.target \
+	zfs-mount.service zfs-share.service zfs-zed.service zfs-volume-wait.service

@@ -1,0 +1,63 @@
+#!/bin/sh
+# Installer der ISO auf tty1. Mit bashclub.config=<URL> auf der Kernel-
+# Befehlszeile unbeaufsichtigt (Konfiguration laden, installieren, ausschalten).
+share=/usr/share/bashclub-install
+cfg=/run/bashclub-install/install.yaml
+log=/var/log/bashclub-install.log
+title="Debian bashclub Edition"
+back=">_ bashclub  ·  Debian bashclub Edition"
+# Farben wie im Assistenten (bashclub_install/wizard.py, NEWT_COLORS)
+NEWT_COLORS=$(PYTHONPATH=/usr/share/bashclub-install python3 -c 'from bashclub_install.wizard import NEWT_COLORS; print(NEWT_COLORS)')
+export NEWT_COLORS
+mkdir -p /run/bashclub-install
+
+# Markenfarben auf die Konsolenpalette legen (nur Linux-Konsole, nicht seriell):
+# 0 black #2a2c30, 3 brown #f07d1a, 4 blue #3b3e44, 7 lightgray #b8bbc0
+if [ "$(tty)" = /dev/tty1 ]; then
+	printf '\033]P02a2c30\033]P3f07d1a\033]P43b3e44\033]P7b8bbc0\033]P83b3e44\033]PBf7a35c'
+	printf '\033[0;37;40m\033[2J\033[H'
+fi
+
+# Nach der Installation direkt über den Kernel ausschalten bzw. neu starten:
+# Das Live-System bleibt sonst nach „Reached target poweroff“ stehen. Sicher,
+# weil die Pools exportiert sind und das Live-System nichts zu sichern hat.
+power() { # o = aus, b = Neustart
+	sync
+	sleep 2
+	echo "$1" >/proc/sysrq-trigger
+}
+
+install_now() {
+	bashclub-install install "$cfg" --packages "$share/packages" --zbm "$share/zbm" --log "$log"
+}
+
+url=$(sed -n 's/.*bashclub\.config=\([^ ]*\).*/\1/p' /proc/cmdline)
+if [ -n "$url" ]; then
+	exec >/dev/console 2>&1
+	echo "bashclub-install: unbeaufsichtigt mit $url"
+	for _ in $(seq 30); do curl -fsS -o "$cfg" "$url" && break; sleep 2; done
+	if install_now; then
+		echo "bashclub-install: FERTIG"
+		power o
+	else
+		echo "bashclub-install: FEHLGESCHLAGEN"
+		tail -30 "$log"
+	fi
+	exit 0
+fi
+
+while :; do
+	if ! bashclub-install wizard --output "$cfg"; then
+		whiptail --title "$title" --backtitle "$back" --yesno "Assistent abgebrochen oder Konfiguration fehlerhaft.\n\nNochmal starten? (Nein: Shell, zurück mit exit)" 12 70 || bash -l
+		continue
+	fi
+	whiptail --title "$title" --backtitle "$back" --defaultno --yesno "Jetzt installieren?\n\nDie gewählten Platten werden GELÖSCHT." 10 70 || continue
+	clear
+	if install_now; then
+		whiptail --title "$title" --backtitle "$back" --msgbox "Installation abgeschlossen.\n\nMedium entfernen; mit OK wird neu gestartet." 10 70
+		power b
+		exit 0
+	fi
+	whiptail --title "$title" --backtitle "$back" --scrolltext --msgbox "Installation fehlgeschlagen:\n\n$(tail -25 "$log")" 24 100
+	whiptail --title "$title" --backtitle "$back" --yesno "Shell öffnen? (Nein: Assistent erneut)" 8 70 && bash -l
+done
