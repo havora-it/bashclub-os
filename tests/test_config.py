@@ -72,7 +72,8 @@ def test_size_warning(config, disks):
 
 
 def test_schema_errors(disks):
-    cfg, findings = check({"version": 1, "pools": [{"name": "rpool", "layout": "raid5", "disks": ["/dev/sda"]}]}, disks)
+    cfg, findings = check({"version": 1, "ssh_authorized_keys": ["ssh-ed25519 x"],
+                           "pools": [{"name": "rpool", "layout": "raid5", "disks": ["/dev/sda"]}]}, disks)
     assert cfg is None and len(findings) == 2
 
 

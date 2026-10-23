@@ -2,7 +2,7 @@
 
 **Debian bashclub Edition:** Debian mit Root auf ZFS, ZFSBootMenu, Boot Environments, Secure Boot. Installer und Live-/Recovery-ISO; Paketquelle `apt.bashclub.org`. Baut auf `bashclub-zfs-kernel` (Kernel mit signierten OpenZFS-Modulen) und `bashclub-zfsbootmenu` (signiertes ZBM-Image).
 
-Stand: erste Bausteine des Installers `bashclub-install`. Konfiguration, Prüfungen, Platten-Erkennung und Trockenlauf; die Installation selbst, der interaktive Assistent und die ISO folgen.
+Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, interaktivem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit Einschreiben des MOK-Schlüssels, Boot-Environment-Werkzeug und die ISO folgen.
 
 ## bashclub-install
 
@@ -10,7 +10,22 @@ Stand: erste Bausteine des Installers `bashclub-install`. Konfiguration, Prüfun
 bashclub-install disks                  # Platten: by-id, Größe, HDD/SSD, Modell, Belegung
 bashclub-install validate install.yaml  # Konfiguration prüfen
 bashclub-install plan install.yaml      # Trockenlauf: was mit welcher Platte passiert, mit Befehlen
+bashclub-install wizard                 # interaktiv (whiptail), erzeugt install.yaml
+bashclub-install install install.yaml --packages DIR --zbm DIR
 ```
+
+`--packages`: bashclub-zfs-kernel und OpenZFS-Pakete, `--zbm`: Ergebnis von bashclub-zfsbootmenu. Beides kommt später aus `apt.bashclub.org` bzw. von der ISO.
+
+- **Assistent:** Er fragt Hostname, Boot-Pool, beliebig viele Datenpools, Netzwerk und SSH-Schlüssel ab und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation. Jede Platte erscheint einmal (lesbarster by-id-Name), Platten in Benutzung gar nicht. Angeboten werden nur Layouts, die zur Plattenzahl passen, für den Boot-Pool nie RAIDZ. Belegte Platten löscht er nur nach ausdrücklicher Rückfrage mit Liste. Am Ende stehen Prüfung und Plan.
+- **Installation:**
+  - Hostid.
+  - Pools und Datasets nach Plan.
+  - debootstrap der Suite.
+  - Pakete: Kernel mit OpenZFS, shim, SSH.
+  - systemd-networkd (DHCP oder fest), Anmeldung nur mit Schlüssel.
+  - Jede ESP des Boot-Pools bekommt shim + signiertes ZFSBootMenu unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag). Dazu je Platte ein UEFI-Booteintrag und für BIOS syslinux mit Kernel und initramfs von ZBM.
+  - Alle Pools stehen in `/etc/zfs/zpool.cache` des neuen Systems und werden beim Start importiert.
+  - Hooks `pre_partition`, `post_install` (im chroot) und `first_boot` (einmalige Unit).
 
 Beispiel: Boot-Pool als Mirror auf zwei NVMe, Datenpool RAIDZ2 auf sechs Festplatten.
 
@@ -52,6 +67,9 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `esp_size:
 - **Nie gelöscht** werden Platten in Benutzung, auch nicht mit `wipe: true`: eingehängte Partitionen (auch über LVM, LUKS, md), Swap, Platten in importierten ZFS-Pools, das Installationsmedium.
 
 ## Tests
+
+`test/install-vm.sh` (Proxmox der Sandbox, frische VM mit UEFI ohne Secure Boot): Installation Mirror-Boot-Pool + RAIDZ1-Datenpool, Start vom Mirror (Root, Kernel, ZFS 2.4.4, Pools ONLINE, Datenpool eingehängt, SSH nur mit Schlüssel, Booteinträge je Platte), Ausfall der ersten Boot-Platte (Start von der zweiten), BIOS über syslinux. Stand 2026-10-23: alle 15 Prüfungen grün. Unterwegs gefunden: Datenpools wurden beim Start nicht importiert (zfs-import-scan läuft nur ohne Cache-Datei) → Pools stehen jetzt in `zpool.cache`.
+
 
 ```
 tests/run-in-container.sh        # pyflakes, shellcheck, pytest in debian:$SUITE (Standard trixie)

@@ -52,6 +52,9 @@ def check(data, disks):
         return None, findings
     config = _defaults(schema, copy.deepcopy(data))
     findings += _pools(config, disks)
+    network = config["network"]
+    if not network["dhcp"] and "address" not in network:
+        findings.append(Finding(ERROR, "network", "ohne dhcp braucht es address (z. B. 192.168.10.5/24)"))
     return config, findings
 
 
@@ -66,6 +69,10 @@ def _defaults(schema, config):
                 pool[key] = copy.deepcopy(prop["default"])
         if not pool["boot"]:
             pool.setdefault("mountpoint", f"/{pool['name']}")
+    network = schema["properties"]["network"]["properties"]
+    for key, prop in network.items():
+        if "default" in prop:
+            config["network"].setdefault(key, copy.deepcopy(prop["default"]))
     hooks = schema["properties"]["hooks"]["properties"]
     for key, prop in hooks.items():
         config["hooks"].setdefault(key, copy.deepcopy(prop["default"]))
