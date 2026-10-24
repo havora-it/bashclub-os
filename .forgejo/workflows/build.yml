@@ -58,6 +58,14 @@ jobs:
           case "$GITHUB_REF" in refs/tags/*) channel=release ;; *) channel=testing ;; esac
           git clone -q --depth 1 --branch v1 https://code.bashclub.org/bashclub/ci-tools.git .ci-tools
           DEB_DISTS=$SUITE RPM_TARGETS= bash .ci-tools/pulp-publish/pulp-publish.sh "$channel" .own
+      - name: Alte Versionen aus apt testing entfernen
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        env:
+          PULP_URL: ${{ secrets.PULP_URL }}
+          PULP_USER: ${{ secrets.PULP_USER }}
+          PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
+          PULP_SIGNING_SERVICE: ${{ secrets.PULP_SIGNING_SERVICE }}
+        run: python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring
       - name: ISO nach Pulp
         env:
           PULP_URL: ${{ secrets.PULP_URL }}
