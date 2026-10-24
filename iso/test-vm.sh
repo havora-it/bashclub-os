@@ -9,7 +9,8 @@
 #  3. Secure Boot ohne bashclub-Schlüssel (9254): Einschreiben aus dem Assistenten
 #  4. Netz im Live-System (9255): DHCP, feste Adresse, WLAN gegen hostapd
 #   iso/test-vm.sh <iso> [--keep]
-#   ONLY=start,install,secureboot,network: nur diese Teile (Komma-Liste)
+#  5. MokManager aus dem Bootmenü der ISO (9256): Darstellung bei Secure Boot
+#   ONLY=start,install,secureboot,network,mokmanager: nur diese Teile (Komma-Liste)
 # Statt fester Wartezeiten wird abgefragt (Bildschirmfoto, serielle Konsole).
 set -u
 iso=$1
@@ -63,7 +64,7 @@ wizard() { # $1: Bilddatei; fragt bis zu 5 min alle 5 s ab
 	done
 	return 1
 }
-memtest() { # $1: Bilddatei; memtest86+ läuft, wenn das Bild überwiegend blau ist
+memtest() { # $1: Bilddatei; memtest86+ bzw. MokManager: Bild überwiegend blau
 	for _ in $(seq 24); do
 		sleep 5
 		screen "$1"
@@ -101,6 +102,28 @@ part_start() { # $1: ovmf|seabios
 	if [ "$fw" = seabios ]; then sleep 3; else sleep 11; fi
 	screen "$work/menu-$fw.ppm"
 	check "Assistent auf tty1 in Markenfarben ($work/wizard-$fw.ppm)" wizard "$work/wizard-$fw.ppm"
+}
+
+part_mokmanager() {
+	echo "== 5. bashclub-Schlüssel aus dem Bootmenü der ISO (Secure Boot an)"
+	fresh_vm ovmf
+	qm set "$vmid" --delete efidisk0 >/dev/null
+	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
+	qm start "$vmid"
+	# Im GRUB-Menü (Zeitlimit 5 s) den Eintrag per Taste k wählen
+	for _ in $(seq 15); do
+		sleep 1
+		qm sendkey "$vmid" k >/dev/null 2>&1
+	done
+	# Live-System merkt vor und meldet es; OK startet neu, shim zeigt MokManager
+	check "Meldung vorgemerkt sichtbar ($work/mok-menu.ppm)" wizard "$work/mok-menu.ppm"
+	python3 "$tests/mokenroll.py" "$vmid" bashclub "$work/mok-menu-serial.log" >"$work/mok-menu.out" 2>&1 &
+	enroll=$!
+	sleep 2
+	qm sendkey "$vmid" ret
+	check "MokManager bedient (von shim gestartet)" wait "$enroll"
+	check "Schlüssel eingeschrieben" sh -c "python3 '$tests/serial-run.py' '$vmid' \
+		'sudo mokutil --test-key /usr/share/bashclub-install/mok.der' 400 | tee /dev/stderr | grep -q 'is already enrolled'"
 }
 
 part_install() { # $1: ovmf|seabios
@@ -221,6 +244,7 @@ if want install; then
 fi
 want secureboot && run 9254 55 part_secureboot
 want network && run 9255 56 part_network
+want mokmanager && run 9256 57 part_mokmanager
 # Nur auf die Teile warten: ein nacktes wait wartete auch auf den Webserver
 # shellcheck disable=SC2086
 wait $pids

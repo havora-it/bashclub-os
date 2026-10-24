@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 chmod 0755 /usr/sbin/bashclub-install /usr/sbin/bashclub-installer-tui
-systemctl enable bashclub-installer.service NetworkManager.service
+systemctl enable bashclub-installer.service NetworkManager.service systemd-timesyncd.service
 # Nur NetworkManager verwaltet die Karten: live-boot schreibt sonst je Karte
 # „iface … inet dhcp“, und ifupdown startet daneben einen eigenen DHCP-Client,
 # der eine feste Adresse aus dem Assistenten wieder überschreibt

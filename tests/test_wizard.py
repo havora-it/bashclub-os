@@ -480,3 +480,15 @@ def test_whiptail_focus_on_button(monkeypatch):
     assert "--scrolltext" not in calls[0] and "--scrolltext" not in calls[1]
     assert "--scrolltext" in calls[2]
     assert calls[0][calls[0].index("--msgbox") + 2] == "10"            # Höhe nach Inhalt
+
+
+def test_mok_import_from_boot_menu(tmp_path):
+    cert = tmp_path / "mok.der"
+    cert.write_bytes(b"x")
+    run = FakeRun()
+    ui = ScriptedUI([])
+    assert secureboot.import_key(ui, run=run, cert=cert) == secureboot.REBOOT
+    assert run.calls[-1][0] == ["mokutil", "--import", str(cert)] and "Enroll MOK" in ui.messages[-1]
+    assert secureboot.import_key(ui, run=FakeRun(enrolled="is already enrolled\n"), cert=cert) == secureboot.READY
+    assert secureboot.import_key(ui, run=FakeRun(sb="SecureBoot disabled\n"), cert=cert) == secureboot.READY
+    assert secureboot.import_key(ui, run=FakeRun(imported=1), cert=cert) == secureboot.SHELL

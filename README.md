@@ -100,6 +100,17 @@ live-build im Container `debian:<suite>`; `<debs>` aus bashclub-zfs-kernel, `<zb
 - **Unbeaufsichtigt:** `bashclub.config=<URL>` auf der Kernel-Befehlszeile lädt die Antwortdatei, installiert und schaltet aus.
 - **Secure Boot:** Unser ZFS-Modul lädt erst, wenn der bashclub-Schlüssel eingeschrieben ist. Ist Secure Boot an und der Schlüssel fehlt, bietet der Installer vor dem Assistenten an, ihn vorzumerken (`mokutil --import`). Danach startet der Rechner in den MokManager: Enroll MOK → Continue → Yes → Passwort `bashclub` → Reboot. Das Zertifikat (`MOK_CERT` beim Build) liegt unter `/usr/share/bashclub-install/mok.der`; MokManager (`mmx64.efi`) ergänzt der Hook `9100-mokmanager`, live-build legt ihn nicht ab.
 - **Konsolen:** tty1 Installer, tty2–6 und seriell (`ttyS0`, 115200) Anmeldung als `user` / `live` mit sudo.
+- **Uhrzeit und Paketquellen:** Die Installation stellt die Uhr per NTP (`systemd-timesyncd`) und schreibt sie in die Hardware-Uhr (`hwclock --systohc`). Mit falscher Uhr (leere CMOS-Batterie) lehnt apt die Signaturen ab; der Assistent warnt deshalb schon bei der Netzprüfung, wenn die Uhr nicht gestellt werden kann. Den Schlüssel des bashclub-Repos lädt der Installer per HTTPS von `https://apt.bashclub.org/gpg/bashclub.pub`, ohne Netz nimmt er den von der ISO.
+
+### Secure Boot: bashclub-Schlüssel einschreiben
+
+Unser ZFS-Modul und ZFSBootMenu sind mit dem bashclub-Schlüssel signiert. Unter Secure Boot muss er einmal je Rechner im MokManager eingeschrieben werden (Passwort beim Vormerken: `bashclub`). Drei Wege, auch beim Start über **Ventoy**:
+
+1. **Im Installer (Standard):** Ist Secure Boot an und der Schlüssel fehlt, fragt der Installer „Jetzt einschreiben?“ → Ja. Der Rechner startet neu; der blaue MokManager erscheint (bei Ventoy aus dessen shim, das funktioniert genauso): Enroll MOK → Continue → Yes → Passwort `bashclub` → Reboot. Danach die ISO erneut starten.
+2. **Aus dem Bootmenü der ISO:** Eintrag „bashclub-Schlüssel einschreiben (Secure Boot, MokManager)“. Das Live-System merkt den Schlüssel ohne weitere Frage vor und startet neu; shim zeigt dann den MokManager wie bei Weg 1. (Aus GRUB direkt gestartet, zeichnete MokManager im Grafikmodus von GRUB nur einen kaputten Bildschirm.)
+3. **Von Hand, falls nach dem Neustart kein MokManager erscheint:** `bashclub-mok.der` (liegt im ISO unter `EFI/boot/`, im Testnetz auch unter `http://192.168.200.138/bashclub-mok.der`) auf die kleine FAT-Partition `VTOYEFI` des Ventoy-Sticks oder einen beliebigen FAT-formatierten Stick kopieren. Beim Start „Enroll key from disk“ im MokManager wählen (den Ventoy beim ersten Start mit Secure Boot ohnehin zeigt) und die Datei auswählen. MokManager liest nur FAT, nicht exFAT/NTFS.
+
+Prüfen: `mokutil --test-key /usr/share/bashclub-install/mok.der` im Live-System (Alt+F2) meldet „is already enrolled“. Secure Boot auszuschalten geht natürlich auch.
 
 ## Tests
 

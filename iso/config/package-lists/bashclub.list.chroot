@@ -23,6 +23,10 @@ openssl
 ca-certificates
 # Netz: NetworkManager allein (Ethernet, WLAN), wie im installierten System
 network-manager
+# Uhrzeit per NTP: falsche Uhr (alte CMOS-Batterie) lässt Signaturprüfungen scheitern
+systemd-timesyncd
+# hwclock: Uhrzeit nach dem NTP-Abgleich in die RTC schreiben
+util-linux-extra
 wpasupplicant
 wireless-regdb
 iw

@@ -30,6 +30,13 @@ power() { # o = aus, b = Neustart
 	echo "$1" >/proc/sysrq-trigger
 }
 
+# Menüeintrag „bashclub-Schlüssel einschreiben“: vormerken, neu starten; shim
+# zeigt dann den MokManager (aus GRUB gestartet war er verzerrt)
+if grep -q 'bashclub\.mok=import' /proc/cmdline; then
+	bashclub-install mok
+	[ $? -eq 11 ] && power b
+fi
+
 url=$(sed -n 's/.*bashclub\.config=\([^ ]*\).*/\1/p' /proc/cmdline)
 if [ -n "$url" ]; then
 	exec >/dev/console 2>&1

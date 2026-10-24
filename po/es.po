@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-24 15:41+0200\n"
+"POT-Creation-Date: 2026-10-24 16:45+0200\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -13,109 +13,122 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: bashclub_install/cli.py:77
+#: bashclub_install/cli.py:78
 msgid "Assistent abgebrochen."
 msgstr "Asistente cancelado."
 
-#: bashclub_install/cli.py:78
+#: bashclub_install/cli.py:79
 msgid "Zurück in den Assistenten? (Nein: Shell, zurück mit exit)"
 msgstr "¿Volver al asistente? (No: shell, volver con exit)"
 
-#: bashclub_install/cli.py:90
+#: bashclub_install/cli.py:91
 msgid "Installation fehlgeschlagen:"
 msgstr "La instalación ha fallado:"
 
-#: bashclub_install/cli.py:91
+#: bashclub_install/cli.py:92
 msgid "Shell öffnen? (Nein: Assistent erneut)"
 msgstr "¿Abrir una shell? (No: repetir el asistente)"
 
-#: bashclub_install/cli.py:94
+#: bashclub_install/cli.py:95
 msgid "Installation abgeschlossen."
 msgstr "Instalación completada."
 
-#: bashclub_install/cli.py:95
+#: bashclub_install/cli.py:96
 msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
 msgstr "Retire el medio de instalación; OK reinicia el equipo."
 
-#: bashclub_install/install.py:162
+#: bashclub_install/clock.py:13
+#, python-brace-format
+msgid ""
+"Uhrzeit nicht per NTP gestellt, gilt: {now}. Weicht sie stark ab, scheitern "
+"Signaturprüfungen."
+msgstr ""
+"Hora no ajustada por NTP, hora actual: {now}. Si está muy desviada, fallan "
+"las comprobaciones de firmas."
+
+#: bashclub_install/install.py:201
 msgid "Hostid festlegen (gleich für Live-System und Installation)"
 msgstr "Fijar el hostid (igual para el sistema live y la instalación)"
 
-#: bashclub_install/install.py:173
+#: bashclub_install/install.py:212
+msgid "Uhrzeit per NTP stellen"
+msgstr "Ajustando la hora por NTP"
+
+#: bashclub_install/install.py:214
 #, python-brace-format
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr "Debian {suite} en {target} (debootstrap)"
 
-#: bashclub_install/install.py:181
+#: bashclub_install/install.py:222
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr "Paquetes: núcleo con OpenZFS, shim, SSH"
 
-#: bashclub_install/install.py:184
+#: bashclub_install/install.py:225
 #, python-brace-format
 msgid "Firmware für diese Hardware: {packages}"
 msgstr "Firmware para este hardware: {packages}"
 
-#: bashclub_install/install.py:198
+#: bashclub_install/install.py:239
 msgid "Benutzer anlegen"
 msgstr "Crear usuarios"
 
-#: bashclub_install/install.py:208
+#: bashclub_install/install.py:249
 msgid "Bootfähig machen: jede ESP des Boot-Pools"
 msgstr "Hacer arrancable: cada ESP del pool de arranque"
 
-#: bashclub_install/install.py:223
+#: bashclub_install/install.py:264
 msgid "Pools in die Cache-Datei, initramfs neu bauen"
 msgstr "Pools en el archivo de caché, reconstruir el initramfs"
 
-#: bashclub_install/install.py:233
+#: bashclub_install/install.py:274
 msgid "Pools exportieren"
 msgstr "Exportar los pools"
 
-#: bashclub_install/install.py:237
+#: bashclub_install/install.py:278
 msgid "Fertig. Nach dem Neustart startet ZFSBootMenu das System."
 msgstr "Listo. Tras el reinicio, ZFSBootMenu arranca el sistema."
 
-#: bashclub_install/install.py:334
+#: bashclub_install/install.py:377
 msgid "Netzwerk"
 msgstr "Red"
 
-#: bashclub_install/install.py:335
+#: bashclub_install/install.py:378
 msgid "UEFI-Setup"
 msgstr "Configuración UEFI"
 
-#: bashclub_install/install.py:335
+#: bashclub_install/install.py:378
 msgid "ZFSBootMenu: Esc, dann Strg+X → Reboot to UEFI Firmware"
 msgstr "ZFSBootMenu: Esc, luego Ctrl+X → Reboot to UEFI Firmware"
 
-#: bashclub_install/install.py:336 bashclub_install/install.py:337
+#: bashclub_install/install.py:379 bashclub_install/install.py:380
 msgid "Speichertest"
 msgstr "Test de memoria"
 
-#: bashclub_install/install.py:336
+#: bashclub_install/install.py:379
 msgid "ZFSBootMenu: Esc, dann Strg+X → Speichertest"
 msgstr "ZFSBootMenu: Esc, luego Ctrl+X → Memory test"
 
-#: bashclub_install/install.py:337
+#: bashclub_install/install.py:380
 msgid "beim Start Umschalt halten, dann memtest eintippen"
 msgstr "mantener Mayús al arrancar y escribir memtest"
 
-#: bashclub_install/install.py:349
+#: bashclub_install/install.py:392
 msgid "Root auf ZFS mit ZFSBootMenu"
 msgstr "Raíz en ZFS con ZFSBootMenu"
 
-#: bashclub_install/install.py:352
+#: bashclub_install/install.py:395
 msgid "Anmeldung per Passwort ist noch erlaubt."
 msgstr "El inicio de sesión con contraseña sigue permitido."
 
-#: bashclub_install/install.py:353
+#: bashclub_install/install.py:396
 msgid "Nach ssh-copy-id abschalten:"
 msgstr "Desactivar tras ssh-copy-id:"
 
-#: bashclub_install/install.py:366
+#: bashclub_install/install.py:409
 msgid "Bitte mit sudo aufrufen."
 msgstr "Ejecútelo con sudo."
 
-#: bashclub_install/install.py:367
+#: bashclub_install/install.py:410
 msgid ""
 "Kein SSH-Schlüssel hinterlegt (authorized_keys von root oder einem "
 "Benutzer). Erst ssh-copy-id, dann erneut; ohne Schlüssel sperrt man sich "
@@ -124,7 +137,7 @@ msgstr ""
 "No hay ninguna clave SSH (authorized_keys de root o de un usuario). Primero "
 "ssh-copy-id y luego de nuevo; sin clave uno se queda fuera. --force lo omite."
 
-#: bashclub_install/install.py:369
+#: bashclub_install/install.py:412
 msgid ""
 "Passwort-Anmeldung per SSH ist abgeschaltet. Neue Anmeldung mit Schlüssel "
 "testen, bevor diese Sitzung geschlossen wird."
@@ -132,28 +145,28 @@ msgstr ""
 "El inicio de sesión SSH con contraseña está desactivado. Pruebe un nuevo "
 "inicio con la clave antes de cerrar esta sesión."
 
-#: bashclub_install/install.py:371
+#: bashclub_install/install.py:414
 msgid "Passwort-Anmeldung per SSH ist bereits abgeschaltet."
 msgstr "El inicio de sesión SSH con contraseña ya está desactivado."
 
-#: bashclub_install/network.py:54 bashclub_install/network.py:57
+#: bashclub_install/network.py:55 bashclub_install/network.py:58
 msgid "Präfix fehlt (z. B. /24)"
 msgstr "falta el prefijo (p. ej. /24)"
 
-#: bashclub_install/network.py:69
+#: bashclub_install/network.py:70
 msgid "Das WLAN-Passwort hat 8 bis 63 Zeichen."
 msgstr "La contraseña Wi-Fi tiene de 8 a 63 caracteres."
 
-#: bashclub_install/network.py:195
+#: bashclub_install/network.py:196
 msgid "WLAN-Passwort falsch?"
 msgstr "¿Contraseña Wi-Fi incorrecta?"
 
-#: bashclub_install/network.py:215
+#: bashclub_install/network.py:216
 #, python-brace-format
 msgid "Gateway {gateway} antwortet nicht auf ping."
 msgstr "La puerta de enlace {gateway} no responde al ping."
 
-#: bashclub_install/network.py:217
+#: bashclub_install/network.py:218
 #, python-brace-format
 msgid "{url} ist nicht erreichbar (DNS oder Internet)."
 msgstr "{url} no es accesible (DNS o Internet)."
@@ -243,7 +256,7 @@ msgid ""
 "Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:"
 msgstr "¿Registrarla ahora? El equipo se reiniciará en el MokManager azul:"
 
-#: bashclub_install/secureboot.py:45
+#: bashclub_install/secureboot.py:45 bashclub_install/secureboot.py:80
 #, python-brace-format
 msgid "Passwort {password}"
 msgstr "contraseña {password}"
@@ -252,9 +265,29 @@ msgstr "contraseña {password}"
 msgid "Nein: Secure Boot im Firmware-Setup ausschalten (Shell)."
 msgstr "No: desactivar Secure Boot en la configuración del firmware (shell)."
 
-#: bashclub_install/secureboot.py:53
+#: bashclub_install/secureboot.py:53 bashclub_install/secureboot.py:77
 msgid "Vormerken fehlgeschlagen:"
 msgstr "La solicitud de registro ha fallado:"
+
+#: bashclub_install/secureboot.py:65
+msgid "Secure Boot ist aus; der bashclub-Schlüssel wird nicht gebraucht."
+msgstr "Secure Boot está desactivado; la clave bashclub no es necesaria."
+
+#: bashclub_install/secureboot.py:68
+msgid "Diese ISO enthält keinen Schlüssel zum Einschreiben."
+msgstr "Esta ISO no contiene ninguna clave para registrar."
+
+#: bashclub_install/secureboot.py:72
+msgid "Der bashclub-Schlüssel ist bereits eingeschrieben."
+msgstr "La clave bashclub ya está registrada."
+
+#: bashclub_install/secureboot.py:79
+msgid ""
+"Der bashclub-Schlüssel ist vorgemerkt. Mit OK startet der Rechner neu in den "
+"blauen MokManager:"
+msgstr ""
+"La clave bashclub está pendiente. Con OK el equipo se reinicia en el "
+"MokManager azul:"
 
 #: bashclub_install/wizard.py:52
 msgid "LÖSCHEN"

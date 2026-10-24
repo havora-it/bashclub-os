@@ -7,14 +7,17 @@ EFI/bashclub und als Rückfall unter EFI/BOOT (startet ohne NVRAM-Eintrag),
 für BIOS syslinux mit Kernel und initramfs von ZBM.
 """
 
+import base64
 import os
 import shlex
 import shutil
 import subprocess
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
-from bashclub_install import console, network, plan, regions
+from bashclub_install import clock, console, network, plan, regions
 from bashclub_install.i18n import _
 
 T = plan.TARGET
@@ -23,7 +26,7 @@ PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "
             "openzfs-libzfsbootenv1", "openzfs-libzpool7")
 # plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
 # fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs
-EXTRA = ["openssh-server", "network-manager", "plymouth", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed",
+EXTRA = ["openssh-server", "network-manager", "plymouth", "systemd-timesyncd", "util-linux-extra", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed",
          # signiertes GRUB nur als Lader für den Speichertest (kein Bootloader)
          "grub-efi-amd64-signed", "mokutil", "efibootmgr", "syslinux",
          "syslinux-common", "dosfstools", "gdisk", "locales", "console-setup", "keyboard-configuration"]
@@ -37,6 +40,9 @@ ZBM_FILES = ("zfsbootmenu.EFI", "vmlinuz-bootmenu", "initramfs-bootmenu.img")
 BASHCLUB_KEYRING = "/usr/share/keyrings/bashclub-archive-keyring.gpg"
 SHARE = Path(__file__).resolve().parent.parent
 KEYRING_SOURCE = SHARE / "keys" / "bashclub-archive-keyring.gpg"
+# Schlüssel des bashclub-Repos direkt vom Server (aktuell, auch nach einem
+# Schlüsselwechsel); ohne Netz der Schlüssel von der ISO
+KEYRING_URL = "https://apt.bashclub.org/gpg/bashclub.pub"
 # Plymouth-Theme (vom ISO-Build mit Logo und Balken als PNG abgelegt)
 PLYMOUTH_THEME = SHARE / "plymouth"
 MEMTEST_EFI, MEMTEST_BIOS = "memtest86+x64.efi", "memtest86+x64.bin"
@@ -66,6 +72,39 @@ def sources(config):
             f"Types: deb\nURIs: {repo['url'].rstrip('/')}/{repo['channel']}/\nSuites: {suite}\nComponents: main\n"
             f"Signed-By: {BASHCLUB_KEYRING}\n")
     return result
+
+
+def dearmor(text):
+    """ASCII-Armor (-----BEGIN PGP PUBLIC KEY BLOCK-----) → binärer Schlüssel
+    wie gpg --dearmor; ValueError, wenn es kein öffentlicher Schlüssel ist."""
+    lines = text.strip().splitlines()
+    if not lines or lines[0].strip() != "-----BEGIN PGP PUBLIC KEY BLOCK-----":
+        raise ValueError("kein öffentlicher PGP-Schlüssel")
+    body, started = [], False
+    for line in lines[1:]:
+        if line.startswith("-----END"):
+            break
+        if not started:
+            started = not line.strip()               # Kopfzeilen bis zur Leerzeile
+            continue
+        if line.startswith("="):                      # Prüfsumme (CRC24)
+            continue
+        body.append(line.strip())
+    data = base64.b64decode("".join(body))
+    if not data:
+        raise ValueError("leerer Schlüssel")
+    return data
+
+
+def bashclub_keyring(fetch=None):
+    """(Schlüssel, Quelle): vom Server per HTTPS, sonst von der ISO."""
+    def download():
+        with urllib.request.urlopen(KEYRING_URL, timeout=15) as r:
+            return r.read().decode()
+    try:
+        return dearmor((fetch or download)()), KEYRING_URL
+    except (OSError, ValueError, UnicodeDecodeError):
+        return KEYRING_SOURCE.read_bytes(), str(KEYRING_SOURCE)
 
 
 def sshd_config(config):
@@ -170,6 +209,8 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         if step.argv:
             runner.run(step.argv)
 
+    out(_("Uhrzeit per NTP stellen"))
+    clock.sync(out)
     out(_("Debian {suite} nach {target} (debootstrap)").format(suite=config["suite"], target=T))
     runner.run(["debootstrap", "--include=ca-certificates,curl", config["suite"], T, config["mirror"]])
     shutil.copy("/etc/hostid", f"{T}/etc/hostid")
@@ -266,7 +307,9 @@ def _write_system_files(config):
     for name, text in sources(config).items():
         _write(f"/etc/apt/sources.list.d/{name}", text)
     if config["bashclub_repo"]["enabled"]:
-        _write(BASHCLUB_KEYRING, KEYRING_SOURCE.read_bytes())
+        key, origin = bashclub_keyring()
+        _write(BASHCLUB_KEYRING, key)
+        print(f"bashclub-Schlüssel aus {origin}", flush=True)
     connection = network.keyfile(config["network"])
     if connection:
         # Nur die gewählte Karte: keine automatischen Verbindungen für die übrigen

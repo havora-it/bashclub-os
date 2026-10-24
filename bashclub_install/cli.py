@@ -26,6 +26,7 @@ def parser():
     d.add_argument("config")
     w = sub.add_parser("wizard", help="interaktiv: erzeugt die Konfigurationsdatei (Platten, Pools, Netz, Zugang)")
     w.add_argument("--output", default="install.yaml", help="Ziel der YAML-Datei (Standard: install.yaml)")
+    sub.add_parser("mok", help="bashclub-Schlüssel für Secure Boot vormerken (Rückgabe 11: neu starten)")
     t = sub.add_parser("tui", help="Installer der ISO: Assistent, Bestätigung, Installation (Rückgabe 0: neu starten)")
     t.add_argument("--packages", required=True)
     t.add_argument("--zbm", required=True)
@@ -114,6 +115,10 @@ def main(argv=None, discover=disks_mod.discover, ui=None):
     args = parser().parse_args(argv)
     if args.command == "tui":
         return tui(args, discover, ui or wizard.WhiptailUI())
+    if args.command == "mok":
+        i18n.set_language(boot_language())
+        state = secureboot.import_key(ui or wizard.WhiptailUI())
+        return {secureboot.REBOOT: REBOOT, secureboot.SHELL: SHELL}.get(state, OK)
     if args.command == "font":
         print(" ".join(console.setfont_args()))
         return OK

@@ -350,3 +350,33 @@ def test_memtest_through_signed_grub():
     # memtest scheiterte unter Secure Boot (gesehen 2026-10-24)
     assert "grub-efi-amd64-signed" in EXTRA
     assert f"linux /memtest/{MEMTEST_EFI}" in MEMTEST_GRUB and "set timeout=0" in MEMTEST_GRUB
+
+
+def test_bashclub_keyring_from_server_or_iso():
+    import base64
+    from bashclub_install import install
+    iso = install.KEYRING_SOURCE.read_bytes()
+    armored = "\n".join(["-----BEGIN PGP PUBLIC KEY BLOCK-----", "Comment: Test", "",
+                         *[base64.b64encode(iso).decode()[i:i + 64] for i in range(0, len(base64.b64encode(iso)), 64)],
+                         "=abcd", "-----END PGP PUBLIC KEY BLOCK-----", ""])
+    assert install.bashclub_keyring(lambda: armored) == (iso, install.KEYRING_URL)
+    def offline():
+        raise OSError("kein Netz")
+    assert install.bashclub_keyring(offline) == (iso, str(install.KEYRING_SOURCE))
+    assert install.bashclub_keyring(lambda: "<html>Fehlerseite</html>")[1] == str(install.KEYRING_SOURCE)
+
+
+def test_sync_clock_waits_for_ntp_and_sets_rtc():
+    import subprocess
+    from bashclub_install import clock
+    answers = iter(["no\n", "no\n", "yes\n"])
+    calls, notes = [], []
+    def run(argv, **kw):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, next(answers) if "show" in argv else "", "")
+    assert clock.sync(notes.append, run, sleep=lambda s: None)
+    assert calls[0] == ["timedatectl", "set-ntp", "true"] and calls[-1] == ["hwclock", "--systohc", "--utc"]
+    assert not notes
+    never = lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "no\n", "")
+    assert not clock.sync(notes.append, never, sleep=lambda s: None, seconds=3)
+    assert "nicht per NTP" in notes[0]

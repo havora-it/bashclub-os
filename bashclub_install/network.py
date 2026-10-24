@@ -16,6 +16,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bashclub_install import clock
 from bashclub_install.i18n import _
 
 PROBE_URL = "http://deb.debian.org/debian/"
@@ -215,4 +216,7 @@ class Live:
             problems.append(_("Gateway {gateway} antwortet nicht auf ping.").format(gateway=gateway))
         if self._out(["curl", "-fsS", "-o", "/dev/null", "-m", "10", PROBE_URL]).returncode != 0:
             problems.append(_("{url} ist nicht erreichbar (DNS oder Internet).").format(url=PROBE_URL))
+        elif not clock.sync(run=self.run, seconds=30):
+            # Netz da, aber keine NTP-Zeit: falsche Uhr lässt die Signaturprüfung scheitern
+            problems.append(clock.warning())
         return problems

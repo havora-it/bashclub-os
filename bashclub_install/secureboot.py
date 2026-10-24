@@ -53,3 +53,30 @@ def check(ui, run=subprocess.run, cert=MOK_CERT):
         ui.message(_("Vormerken fehlgeschlagen:") + f"\n\n{result.stderr}")
         return SHELL
     return REBOOT
+
+
+def import_key(ui, run=subprocess.run, cert=MOK_CERT):
+    """Menüeintrag „bashclub-Schlüssel einschreiben“: ohne Rückfrage vormerken
+    und neu starten; shim startet dann den MokManager selbst. Aus GRUB per
+    chainloader gestartet, zeichnete MokManager im Grafikmodus von GRUB nur
+    einen kaputten Bildschirm (gesehen 2026-10-24). READY, REBOOT oder SHELL."""
+    _rc, state = _out(["mokutil", "--sb-state"], run)
+    if "SecureBoot enabled" not in state:
+        ui.message(_("Secure Boot ist aus; der bashclub-Schlüssel wird nicht gebraucht."))
+        return READY
+    if not cert.is_file():
+        ui.message(_("Diese ISO enthält keinen Schlüssel zum Einschreiben."))
+        return SHELL
+    _rc, enrolled = _out(["mokutil", "--test-key", str(cert)], run)
+    if "is already enrolled" in enrolled:
+        ui.message(_("Der bashclub-Schlüssel ist bereits eingeschrieben."))
+        return READY
+    result = run(["mokutil", "--import", str(cert)], input=f"{MOK_PASSWORD}\n{MOK_PASSWORD}\n",
+                 capture_output=True, text=True)
+    if result.returncode != 0:
+        ui.message(_("Vormerken fehlgeschlagen:") + f"\n\n{result.stderr}")
+        return SHELL
+    ui.message(_("Der bashclub-Schlüssel ist vorgemerkt. Mit OK startet der Rechner neu in den blauen MokManager:")
+               + "\n  Enroll MOK → Continue → Yes → " + _("Passwort {password}").format(password=MOK_PASSWORD)
+               + " → Reboot")
+    return REBOOT

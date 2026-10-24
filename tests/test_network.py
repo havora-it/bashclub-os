@@ -112,8 +112,15 @@ def test_connect_wifi_and_error(sysfs):
         "WLAN-Passwort falsch?")
 
 
-def test_probe():
+def test_probe(monkeypatch):
+    from bashclub_install import clock
+    monkeypatch.setattr(clock, "sync", lambda **kw: True)
     assert network.Live(run=FakeRun()).probe("10.0.0.1") == []
+    # Netz da, Uhr nicht per NTP gestellt: Warnung mit der aktuellen Uhrzeit
+    monkeypatch.setattr(clock, "sync", lambda **kw: False)
+    problems = network.Live(run=FakeRun()).probe("10.0.0.1")
+    assert len(problems) == 1 and "nicht per NTP" in problems[0]
+    monkeypatch.setattr(clock, "sync", lambda **kw: True)
     problems = network.Live(run=FakeRun(fail={"ping", "curl"})).probe("10.0.0.1")
     assert len(problems) == 2 and "10.0.0.1" in problems[0] and "deb.debian.org" in problems[1]
     assert network.Live(run=FakeRun(fail={"ping"})).probe("") == []
