@@ -339,9 +339,10 @@ def test_shell_colors_follow_background(env, expected):
     rc = Path(__file__).resolve().parent.parent / "shell" / "bashrc"
     base = {"PATH": "/usr/bin:/bin", "HOME": "/tmp", "TERM": "xterm-256color"}
     # -i: interaktiv; stdin ist keine Konsole, also keine OSC-11-Abfrage
-    out = subprocess.run(["bash", "--norc", "-i", "-c", f". {rc}; echo \"$PS1\"; alias ls"],
+    out = subprocess.run(["bash", "--norc", "-i", "-c", f". {rc}; echo \"$PS1\"; alias ls; echo \"$NEWT_COLORS\""],
                          capture_output=True, text=True, env={**base, **env}, stdin=subprocess.DEVNULL).stdout
     assert expected in out and "--color=auto" in out
+    assert "actbutton=black,brown" in out                          # nmtui & Co. in bashclub-Farben
 
 
 def test_memtest_through_signed_grub():
@@ -380,3 +381,48 @@ def test_sync_clock_waits_for_ntp_and_sets_rtc():
     never = lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "no\n", "")
     assert not clock.sync(notes.append, never, sleep=lambda s: None, seconds=3)
     assert "nicht per NTP" in notes[0]
+
+
+def test_mok_enroll_command_and_motd_hint(config, disks):
+    from bashclub_install.install import MOK_ENROLL, MOK_TARGET, motd
+    cfg, _ = check(config, disks)
+    files = motd(cfg)
+    hint = files["/etc/update-motd.d/40-bashclub-mok"][0]
+    assert "/sys/firmware/efi" in hint and "is not enrolled" in hint and "bashclub-mok-enroll" in hint
+    command = files[MOK_ENROLL][0]
+    assert f"cert={MOK_TARGET}" in command and "mokutil --import" in command and files[MOK_ENROLL][1] == 0o755
+
+
+def test_wifi_packages_only_with_wifi_hardware(config, disks, tmp_path):
+    from bashclub_install.install import EXTRA, WIFI_PACKAGES, wifi_packages
+    cfg, _ = check(config, disks)
+    net = tmp_path / "net"
+    (net / "enp1s0").mkdir(parents=True)
+    assert wifi_packages(cfg, net) == [] and "wpasupplicant" not in EXTRA
+    (net / "wlp2s0" / "wireless").mkdir(parents=True)                    # WLAN-Karte, per Kabel installiert
+    assert wifi_packages(cfg, net) == WIFI_PACKAGES and "wpasupplicant" in WIFI_PACKAGES
+    cfg["network"]["wifi"] = {"ssid": "Heim"}
+    assert wifi_packages(cfg, tmp_path / "fehlt") == WIFI_PACKAGES
+
+
+def test_wifi_setup_detects_hardware(config, disks, tmp_path):
+    import subprocess
+    from bashclub_install.install import WIFI_SETUP, motd
+    cfg, _ = check(config, disks)
+    files = motd(cfg)
+    script = tmp_path / "wifi-setup"
+    script.write_text(files[WIFI_SETUP][0])
+    root = tmp_path / "root"
+    (root / "sys/class/net/enp1s0").mkdir(parents=True)
+    detect = lambda: subprocess.run(["sh", str(script), "--detect"], env={"PATH": "/usr/bin:/bin", "BASHCLUB_ROOT": str(root)},
+                                    capture_output=True, text=True).returncode
+    assert detect() == 1
+    (root / "sys/class/net/wlp2s0/wireless").mkdir(parents=True)
+    assert detect() == 0
+    hint = files["/etc/update-motd.d/45-bashclub-wifi"][0]
+    assert "dpkg -s wpasupplicant" in hint and "--detect" in hint and "bashclub-wifi-setup" in hint
+    # Treiber → Firmware: Realtek-WLAN ja, Realtek-Ethernet (r8169) nein
+    fw = lambda m: subprocess.run(["sh", "-c", files[WIFI_SETUP][0].split("# Module der")[0] + f'firmware "{m}"'],
+                                  capture_output=True, text=True).stdout.strip()
+    assert fw("iwlwifi") == "firmware-iwlwifi" and fw("rtw88_8822ce") == "firmware-realtek"
+    assert fw("r8169") == "" and fw("mt7921e") == "firmware-mediatek"

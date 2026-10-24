@@ -1,7 +1,9 @@
-"""Secure Boot im Live-System: Ist es an und der bashclub-Schlüssel nicht
-eingeschrieben, lädt unser ZFS-Modul nicht. Der Installer bietet dann an,
-den Schlüssel per MokManager einzuschreiben (ein Neustart mit Bestätigung
-an der Konsole, wie bei DKMS-Modulen unter Debian).
+"""Secure Boot und bashclub-Schlüssel (MOK). Pflicht (Thorsten, 2026-10-24):
+Unter UEFI mit shim wird der Schlüssel immer eingeschrieben, auch wenn Secure
+Boot gerade aus oder im Setup Mode ist. Wird Secure Boot später eingeschaltet
+(z. B. BIOS auf Werkseinstellungen), startet das System sonst nicht mehr:
+ZFSBootMenu und das ZFS-Modul sind mit diesem Schlüssel signiert.
+Einschreiben: mokutil --import, Neustart, Bestätigung im MokManager.
 """
 
 import subprocess
@@ -14,6 +16,10 @@ MOK_CERT = Path(__file__).resolve().parent.parent / "mok.der"
 # Einmal-Passwort für MokManager; schützt nur die Bestätigung an der Konsole
 MOK_PASSWORD = "bashclub"
 READY, REBOOT, SHELL = "ready", "reboot", "shell"
+EFI = Path("/sys/firmware/efi")
+# Legt shim beim Start an (Spiegel der MOK-Liste); fehlt sie, ist kein shim im
+# Startweg und der MokManager nicht erreichbar
+MOKLIST = EFI / "efivars" / "MokListRT-605dab50-e046-4300-abb6-3dd810dd8b23"
 
 
 def _out(argv, run):
@@ -21,62 +27,78 @@ def _out(argv, run):
     return result.returncode, result.stdout
 
 
-def check(ui, run=subprocess.run, cert=MOK_CERT):
-    """READY, wenn das ZFS-Modul lädt; sonst Rückfrage. REBOOT nach dem
-    Vormerken des Schlüssels, SHELL, wenn der Nutzer es selbst lösen will."""
-    if _out(["modprobe", "zfs"], run)[0] == 0:
-        return READY
-    _rc, state = _out(["mokutil", "--sb-state"], run)
-    if "SecureBoot enabled" not in state:
-        ui.message(_("Das ZFS-Modul lädt nicht, obwohl Secure Boot aus ist. Details mit dmesg in der Shell."))
-        return SHELL
-    if not cert.is_file():
-        ui.message(_("Secure Boot ist eingeschaltet, und diese ISO enthält keinen Schlüssel zum Einschreiben. "
-                     "Bitte Secure Boot im Firmware-Setup ausschalten."))
-        return SHELL
-    _rc, enrolled = _out(["mokutil", "--test-key", str(cert)], run)
-    if "is already enrolled" in enrolled:
-        ui.message(_("Der bashclub-Schlüssel ist eingeschrieben, das ZFS-Modul lädt trotzdem nicht. "
-                     "Details mit dmesg in der Shell."))
-        return SHELL
-    text = (_("Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht eingeschrieben. "
-              "Ohne ihn lädt das ZFS-Modul nicht.") + "\n\n"
-            + _("Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:") + "\n"
-            + "  Enroll MOK → Continue → Yes → " + _("Passwort {password}").format(password=MOK_PASSWORD)
-            + " → Reboot\n\n"
-            + _("Nein: Secure Boot im Firmware-Setup ausschalten (Shell)."))
-    if not ui.yesno(text):
-        return SHELL
+def enrolled(run, cert):
+    return "is already enrolled" in _out(["mokutil", "--test-key", str(cert)], run)[1]
+
+
+def queue(run, cert):
+    """Schlüssel vormerken (nächster Start: MokManager). Fehlertext oder ""."""
     result = run(["mokutil", "--import", str(cert)], input=f"{MOK_PASSWORD}\n{MOK_PASSWORD}\n",
                  capture_output=True, text=True)
-    if result.returncode != 0:
-        ui.message(_("Vormerken fehlgeschlagen:") + f"\n\n{result.stderr}")
+    return "" if result.returncode == 0 else (result.stderr or result.stdout or "mokutil").strip()
+
+
+def steps():
+    return ("  Enroll MOK → Continue → Yes → " + _("Passwort {password}").format(password=MOK_PASSWORD)
+            + " → Reboot")
+
+
+def check(ui, run=subprocess.run, cert=MOK_CERT, efi=EFI, moklist=MOKLIST):
+    """Vor dem Assistenten. READY: weiter; REBOOT: Schlüssel vorgemerkt,
+    Neustart in den MokManager; SHELL: Nutzer löst es selbst."""
+    loads = _out(["modprobe", "zfs"], run)[0] == 0
+    def module_problem():
+        ui.message(_("Das ZFS-Modul lädt nicht. Details mit dmesg in der Shell."))
+        return SHELL
+    if not efi.is_dir() or not cert.is_file():       # BIOS: kein Secure Boot
+        return READY if loads else module_problem()
+    if enrolled(run, cert):
+        return READY if loads else module_problem()
+    if not moklist.exists():
+        if not loads:
+            return module_problem()
+        ui.message(_("Ohne shim gestartet: Der bashclub-Schlüssel lässt sich jetzt nicht einschreiben. "
+                     "Wird Secure Boot später eingeschaltet, im installierten System zuerst "
+                     "sudo bashclub-mok-enroll ausführen."))
+        return READY
+    secure = "SecureBoot enabled" in _out(["mokutil", "--sb-state"], run)[1]
+    if secure:
+        why = _("Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht eingeschrieben. "
+                "Ohne ihn lädt das ZFS-Modul nicht.")
+    else:
+        why = _("Secure Boot ist aus oder im Setup Mode. Der bashclub-Schlüssel wird trotzdem eingeschrieben: "
+                "Wird Secure Boot später eingeschaltet (z. B. BIOS auf Werkseinstellungen), startet das System "
+                "sonst nicht mehr.")
+    text = (why + "\n\n" + _("Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:") + "\n"
+            + steps() + "\n\n" + _("Nein: Shell, ohne Installation."))
+    if not ui.yesno(text):
+        return SHELL
+    error = queue(run, cert)
+    if error:
+        ui.message(_("Vormerken fehlgeschlagen:") + f"\n\n{error}")
         return SHELL
     return REBOOT
 
 
-def import_key(ui, run=subprocess.run, cert=MOK_CERT):
+def import_key(ui, run=subprocess.run, cert=MOK_CERT, efi=EFI, moklist=MOKLIST):
     """Menüeintrag „bashclub-Schlüssel einschreiben“: ohne Rückfrage vormerken
     und neu starten; shim startet dann den MokManager selbst. Aus GRUB per
     chainloader gestartet, zeichnete MokManager im Grafikmodus von GRUB nur
-    einen kaputten Bildschirm (gesehen 2026-10-24). READY, REBOOT oder SHELL."""
-    _rc, state = _out(["mokutil", "--sb-state"], run)
-    if "SecureBoot enabled" not in state:
-        ui.message(_("Secure Boot ist aus; der bashclub-Schlüssel wird nicht gebraucht."))
+    einen kaputten Bildschirm (gesehen 2026-10-24). Auch bei ausgeschaltetem
+    Secure Boot (für später). READY, REBOOT oder SHELL."""
+    if not efi.is_dir() or not moklist.exists():
+        ui.message(_("Ohne UEFI und shim lässt sich der bashclub-Schlüssel nicht einschreiben."))
         return READY
     if not cert.is_file():
         ui.message(_("Diese ISO enthält keinen Schlüssel zum Einschreiben."))
         return SHELL
-    _rc, enrolled = _out(["mokutil", "--test-key", str(cert)], run)
-    if "is already enrolled" in enrolled:
+    if enrolled(run, cert):
         ui.message(_("Der bashclub-Schlüssel ist bereits eingeschrieben."))
         return READY
-    result = run(["mokutil", "--import", str(cert)], input=f"{MOK_PASSWORD}\n{MOK_PASSWORD}\n",
-                 capture_output=True, text=True)
-    if result.returncode != 0:
-        ui.message(_("Vormerken fehlgeschlagen:") + f"\n\n{result.stderr}")
+    error = queue(run, cert)
+    if error:
+        ui.message(_("Vormerken fehlgeschlagen:") + f"\n\n{error}")
         return SHELL
     ui.message(_("Der bashclub-Schlüssel ist vorgemerkt. Mit OK startet der Rechner neu in den blauen MokManager:")
-               + "\n  Enroll MOK → Continue → Yes → " + _("Passwort {password}").format(password=MOK_PASSWORD)
-               + " → Reboot")
+               + "\n" + steps())
     return REBOOT

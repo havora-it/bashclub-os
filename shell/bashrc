@@ -70,3 +70,9 @@ if [ -x /usr/bin/dircolors ]; then
 	alias ip='ip -color=auto'
 fi
 export GREP_COLORS='mt=01;38;5;208'
+
+# newt-Programme (nmtui, whiptail …) in bashclub-Farben: nur die 16
+# Terminalfarben, deshalb dunkler Grund mit Akzenten in Gelb/Orange
+# (brown) statt des Grafit-Blaus aus dem Installer, das dort die
+# Konsolenpalette umfärbt; per SSH wäre „blue“ knallblau
+export NEWT_COLORS='root=lightgray,black roottext=brown,black window=white,black border=brown,black shadow=black,black title=brown,black textbox=white,black button=black,lightgray actbutton=black,brown compactbutton=white,black listbox=white,black actlistbox=black,brown sellistbox=brown,black actsellistbox=black,brown checkbox=white,black actcheckbox=black,brown entry=white,black disentry=gray,black label=white,black emptyscale=,black fullscale=,brown helpline=lightgray,black'

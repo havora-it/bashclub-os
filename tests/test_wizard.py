@@ -431,34 +431,52 @@ class FakeRun:
         return subprocess.CompletedProcess(argv, rc, out, "Fehler" if rc else "")
 
 
-def test_secureboot_module_loads(tmp_path):
-    run = FakeRun(modprobe=0)
-    assert secureboot.check(ScriptedUI([]), run=run, cert=tmp_path / "mok.der") == secureboot.READY
-    assert len(run.calls) == 1
-
-
-def test_secureboot_offers_enrollment(tmp_path):
+@pytest.fixture
+def uefi(tmp_path):
+    """UEFI mit shim im Startweg (MokListRT vorhanden) und Zertifikat."""
+    efi = tmp_path / "efi"
+    (efi / "efivars").mkdir(parents=True)
+    moklist = efi / "efivars" / "MokListRT"
+    moklist.write_bytes(b"x")
     cert = tmp_path / "mok.der"
     cert.write_bytes(b"x")
-    run = FakeRun()
+    return {"efi": efi, "moklist": moklist, "cert": cert}
+
+
+def test_secureboot_bios_or_enrolled_needs_nothing(uefi, tmp_path):
+    bios = {**uefi, "efi": tmp_path / "keine-efi"}
+    assert secureboot.check(ScriptedUI([]), run=FakeRun(modprobe=0), **bios) == secureboot.READY
+    run = FakeRun(modprobe=0, enrolled="is already enrolled\n")
+    assert secureboot.check(ScriptedUI([]), run=run, **uefi) == secureboot.READY
+    assert not any(c[0][:2] == ["mokutil", "--import"] for c in run.calls)
+
+
+@pytest.mark.parametrize("sb", ["SecureBoot enabled\n", "SecureBoot disabled\nPlatform is in Setup Mode\n"])
+def test_secureboot_key_is_mandatory(uefi, sb):
+    # Pflicht (2026-10-24): auch bei ausgeschaltetem Secure Boot / Setup Mode
+    run = FakeRun(modprobe=0 if "disabled" in sb else 1, sb=sb)
     ui = ScriptedUI([True])
-    assert secureboot.check(ui, run=run, cert=cert) == secureboot.REBOOT
+    assert secureboot.check(ui, run=run, **uefi) == secureboot.REBOOT
     argv, stdin = run.calls[-1]
-    assert argv == ["mokutil", "--import", str(cert)] and stdin == "bashclub\nbashclub\n"
-    assert "Enroll MOK" in ui.texts[0] and "bashclub" in ui.texts[0]
-    # Abgelehnt → Shell (Secure Boot selbst ausschalten)
-    assert secureboot.check(ScriptedUI([False]), run=FakeRun(), cert=cert) == secureboot.SHELL
+    assert argv == ["mokutil", "--import", str(uefi["cert"])] and stdin == "bashclub\nbashclub\n"
+    assert "Enroll MOK" in ui.texts[0]
+    assert ("später eingeschaltet" in ui.texts[0]) == ("disabled" in sb)
+    # Abgelehnt → Shell, ohne Installation
+    assert secureboot.check(ScriptedUI([False]), run=FakeRun(sb=sb), **uefi) == secureboot.SHELL
 
 
-def test_secureboot_other_cases(tmp_path):
-    cert = tmp_path / "mok.der"
+def test_secureboot_without_shim_warns_and_continues(uefi):
+    uefi["moklist"].unlink()
     ui = ScriptedUI([])
-    assert secureboot.check(ui, run=FakeRun(sb="SecureBoot disabled\n"), cert=cert) == secureboot.SHELL
-    assert secureboot.check(ui, run=FakeRun(), cert=cert) == secureboot.SHELL          # kein Zertifikat
-    cert.write_bytes(b"x")
-    assert secureboot.check(ui, run=FakeRun(enrolled="is already enrolled\n"), cert=cert) == secureboot.SHELL
-    assert secureboot.check(ScriptedUI([True]), run=FakeRun(imported=1), cert=cert) == secureboot.SHELL
-    assert len(ui.messages) == 3
+    assert secureboot.check(ui, run=FakeRun(modprobe=0, sb="SecureBoot disabled\n"), **uefi) == secureboot.READY
+    assert "bashclub-mok-enroll" in ui.messages[0]
+    assert secureboot.check(ScriptedUI([]), run=FakeRun(), **uefi) == secureboot.SHELL     # Modul lädt nicht
+
+
+def test_secureboot_import_fails(uefi):
+    ui = ScriptedUI([True])
+    assert secureboot.check(ui, run=FakeRun(imported=1), **uefi) == secureboot.SHELL
+    assert "Vormerken fehlgeschlagen" in ui.messages[0]
 
 
 def test_tui_reboots_after_mok_import(disks, tmp_path):
@@ -482,13 +500,12 @@ def test_whiptail_focus_on_button(monkeypatch):
     assert calls[0][calls[0].index("--msgbox") + 2] == "10"            # Höhe nach Inhalt
 
 
-def test_mok_import_from_boot_menu(tmp_path):
-    cert = tmp_path / "mok.der"
-    cert.write_bytes(b"x")
+def test_mok_import_from_boot_menu(uefi):
     run = FakeRun()
     ui = ScriptedUI([])
-    assert secureboot.import_key(ui, run=run, cert=cert) == secureboot.REBOOT
-    assert run.calls[-1][0] == ["mokutil", "--import", str(cert)] and "Enroll MOK" in ui.messages[-1]
-    assert secureboot.import_key(ui, run=FakeRun(enrolled="is already enrolled\n"), cert=cert) == secureboot.READY
-    assert secureboot.import_key(ui, run=FakeRun(sb="SecureBoot disabled\n"), cert=cert) == secureboot.READY
-    assert secureboot.import_key(ui, run=FakeRun(imported=1), cert=cert) == secureboot.SHELL
+    assert secureboot.import_key(ui, run=run, **uefi) == secureboot.REBOOT
+    assert run.calls[-1][0] == ["mokutil", "--import", str(uefi["cert"])] and "Enroll MOK" in ui.messages[-1]
+    assert secureboot.import_key(ui, run=FakeRun(enrolled="is already enrolled\n"), **uefi) == secureboot.READY
+    # Auch bei ausgeschaltetem Secure Boot vormerken (für später)
+    assert secureboot.import_key(ui, run=FakeRun(sb="SecureBoot disabled\n"), **uefi) == secureboot.REBOOT
+    assert secureboot.import_key(ui, run=FakeRun(imported=1), **uefi) == secureboot.SHELL

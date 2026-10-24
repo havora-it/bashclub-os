@@ -17,7 +17,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from bashclub_install import clock, console, network, plan, regions
+from bashclub_install import clock, console, network, plan, regions, secureboot
 from bashclub_install.i18n import _
 
 T = plan.TARGET
@@ -133,6 +133,18 @@ def _create_users(config, runner):
             runner.chroot(["chmod", "700", f"/home/{name}/.ssh"])
 
 
+# WLAN-Backend für NetworkManager (dort nur empfohlen, fehlte deshalb; gesehen
+# 2026-10-24, Legion 5): auf Rechnern mit WLAN-Karte immer, auch nach einer
+# Installation per Kabel
+WIFI_PACKAGES = ["wpasupplicant", "wireless-regdb", "iw"]
+
+
+def wifi_packages(config, sysfs=Path("/sys/class/net")):
+    """WLAN-Pakete, wenn der Rechner eine WLAN-Karte hat oder WLAN eingestellt ist."""
+    cards = sysfs.is_dir() and any((d / "wireless").exists() or (d / "phy80211").exists() for d in sysfs.iterdir())
+    return WIFI_PACKAGES if cards or config["network"].get("wifi") else []
+
+
 def microcode(cpuinfo, components):
     """Microcode-Paket zur CPU, nur mit non-free-firmware."""
     if "non-free-firmware" not in components:
@@ -209,6 +221,13 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         if step.argv:
             runner.run(step.argv)
 
+    # Pflicht: bashclub-Schlüssel unter UEFI mit shim immer vormerken (der
+    # Assistent erledigt das vorher; hier für die unbeaufsichtigte Installation)
+    if secureboot.EFI.is_dir() and secureboot.MOKLIST.exists() and secureboot.MOK_CERT.is_file() \
+            and not secureboot.enrolled(subprocess.run, secureboot.MOK_CERT):
+        error = secureboot.queue(subprocess.run, secureboot.MOK_CERT)
+        out(_("bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen") if not error
+            else _("Vormerken fehlgeschlagen:") + f" {error}")
     out(_("Uhrzeit per NTP stellen"))
     clock.sync(out)
     out(_("Debian {suite} nach {target} (debootstrap)").format(suite=config["suite"], target=T))
@@ -231,7 +250,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         runner.chroot(["apt-get", "install", "-y", "-q", "--no-install-recommends",
                        *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
                        *microcode(Path("/proc/cpuinfo").read_text(), config["components"]), *firmware_packages,
-                       *(["wireless-regdb", "iw"] if config["network"].get("wifi") else []),
+                       *wifi_packages(config),
                        # NetworkManager allein; ifupdown aus debootstrap würde Karten mitverwalten
                        "ifupdown-"])
         runner.chroot(["systemctl", "enable", "NetworkManager", "ssh"])
@@ -354,6 +373,13 @@ def _setup_plymouth(runner):
 
 ORANGE, BOLD, RESET = "\033[38;5;208m", "\033[1m", "\033[0m"
 KEYONLY = "/usr/local/sbin/bashclub-ssh-keyonly"
+MOK_ENROLL = "/usr/local/sbin/bashclub-mok-enroll"
+WIFI_SETUP = "/usr/local/sbin/bashclub-wifi-setup"
+# Treiber → Firmware-Paket (non-free-firmware) für bashclub-wifi-setup
+WIFI_FIRMWARE = (("iwlwifi", "firmware-iwlwifi"), ("rtw88_*|rtw89_*|rtl8xxxu|rtl8188*|rtl8192*|rtl8723*|rtl8821*|rtl8822*|r8188eu", "firmware-realtek"),
+                 ("ath9k*|ath10k*|ath11k*|ath12k*|carl9170", "firmware-atheros"),
+                 ("brcmfmac*|brcmsmac", "firmware-brcm80211"), ("mt76*|mt79*", "firmware-mediatek"))
+MOK_TARGET = "/usr/share/bashclub/mok.der"
 
 
 def _table(rows, width):
@@ -397,8 +423,103 @@ def motd(config):
     ssh = ("#!/bin/sh\n# bashclub-install: Hinweis, solange SSH Passwörter annimmt\n"
            "if sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes'; then\n"
            f"\tcat <<'EOF'\n{box}\nEOF\nfi\n")
+    mok_box = _box(_("Secure Boot"), [_("Der bashclub-Schlüssel ist nicht eingeschrieben. Wird Secure Boot"),
+                                       _("eingeschaltet, startet das System nicht mehr:") + "  sudo bashclub-mok-enroll"])
+    mok = ("#!/bin/sh\n# bashclub-install: Hinweis, solange der bashclub-Schlüssel (MOK) fehlt (nur UEFI)\n"
+           f"if [ -d /sys/firmware/efi ] && [ -f {MOK_TARGET} ] && "
+           f"mokutil --test-key {MOK_TARGET} 2>/dev/null | grep -q 'is not enrolled'; then\n"
+           f"\tcat <<'EOF'\n{mok_box}\nEOF\nfi\n")
+    wifi_box = _box(_("WLAN"), [_("WLAN-Karte erkannt, die Unterstützung fehlt:") + "  sudo bashclub-wifi-setup"])
+    wifi = ("#!/bin/sh\n# bashclub-install: Hinweis, wenn WLAN-Hardware da ist, wpasupplicant aber fehlt\n"
+            f"if ! dpkg -s wpasupplicant >/dev/null 2>&1 && {WIFI_SETUP} --detect >/dev/null 2>&1; then\n"
+            f"\tcat <<'EOF'\n{wifi_box}\nEOF\nfi\n")
     return {"/etc/motd": ("", 0o644), "/etc/update-motd.d/20-bashclub": (welcome, 0o755),
-            "/etc/update-motd.d/50-bashclub-ssh": (ssh, 0o755), KEYONLY: (keyonly(), 0o755)}
+            "/etc/update-motd.d/45-bashclub-wifi": (wifi, 0o755), WIFI_SETUP: (wifi_setup(), 0o755),
+            "/etc/update-motd.d/50-bashclub-ssh": (ssh, 0o755), "/etc/update-motd.d/40-bashclub-mok": (mok, 0o755),
+            KEYONLY: (keyonly(), 0o755), MOK_ENROLL: (mok_enroll(), 0o755)}
+
+
+def wifi_setup():
+    """Befehl bashclub-wifi-setup: WLAN-Unterstützung nachinstallieren (z. B.
+    nach dem Einbau einer Karte). Erkennt WLAN über die Hardware-IDs (modalias →
+    Kernelmodul), auch wenn der Treiber mangels Firmware noch keine Schnittstelle
+    hat; installiert wpasupplicant, wireless-regdb, iw und die Firmware zum
+    Treiber, lädt den Treiber neu. --detect: nur prüfen (Rückgabe 0 = WLAN da)."""
+    msgs = {"root": _("Bitte mit sudo aufrufen."),
+            "none": _("Keine WLAN-Hardware erkannt."),
+            "done": _("WLAN-Unterstützung installiert. Verbinden: sudo nmtui oder nmcli device wifi connect <SSID> --ask")}
+    q = {k: shlex.quote(v) for k, v in msgs.items()}
+    cases = "".join(f"\t{pattern}) echo {package} ;;\n" for pattern, package in WIFI_FIRMWARE)
+    return f"""#!/bin/sh
+# Debian bashclub Edition: WLAN-Unterstützung nachinstallieren (bashclub-install)
+set -eu
+root=${{BASHCLUB_ROOT:-}}
+firmware() {{ # Kernelmodul → Firmware-Paket
+	case "$1" in
+{cases}	esac
+}}
+# Module der vorhandenen Hardware (PCI, USB), auch ohne geladenen Treiber
+modules=$(cat "$root"/sys/bus/pci/devices/*/modalias "$root"/sys/bus/usb/devices/*/modalias 2>/dev/null |
+	xargs -r -n1 modprobe -q --resolve-alias 2>/dev/null | sort -u)
+wifi=""
+for dev in "$root"/sys/class/net/*; do
+	if [ -e "$dev/wireless" ] || [ -e "$dev/phy80211" ]; then wifi=yes; fi
+done
+packages=""
+for m in $modules; do
+	p=$(firmware "$m")
+	if [ -n "$p" ]; then
+		wifi=yes
+		packages="$packages $p"
+	fi
+done
+if [ -z "$wifi" ]; then
+	[ "${{1:-}}" = --detect ] || echo {q['none']}
+	exit 1
+fi
+[ "${{1:-}}" = --detect ] && exit 0
+if [ "$(id -u)" != 0 ]; then
+	echo {q['root']} >&2
+	exit 1
+fi
+# shellcheck disable=SC2086
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends {" ".join(WIFI_PACKAGES)} $packages
+for m in $modules; do
+	if [ -n "$(firmware "$m")" ]; then modprobe -r "$m" 2>/dev/null || true; modprobe "$m" || true; fi
+done
+systemctl restart NetworkManager
+echo {q['done']}
+"""
+
+
+def mok_enroll():
+    """Befehl bashclub-mok-enroll: bashclub-Schlüssel vormerken; beim nächsten
+    Start im MokManager bestätigen. Nötig, falls er bei der Installation nicht
+    eingeschrieben wurde (z. B. ohne shim gestartet)."""
+    msgs = {"root": _("Bitte mit sudo aufrufen."),
+            "bios": _("Ohne UEFI gibt es kein Secure Boot; nichts zu tun."),
+            "already": _("Der bashclub-Schlüssel ist bereits eingeschrieben."),
+            "done": _("Vorgemerkt. Beim nächsten Neustart im blauen MokManager:") + "\n" + secureboot.steps()}
+    q = {k: shlex.quote(v) for k, v in msgs.items()}
+    return f"""#!/bin/sh
+# Debian bashclub Edition: bashclub-Schlüssel (MOK) einschreiben (bashclub-install)
+set -eu
+cert={MOK_TARGET}
+if [ "$(id -u)" != 0 ]; then
+	echo {q['root']} >&2
+	exit 1
+fi
+if [ ! -d /sys/firmware/efi ]; then
+	echo {q['bios']}
+	exit 0
+fi
+if mokutil --test-key "$cert" | grep -q 'is already enrolled'; then
+	echo {q['already']}
+	exit 0
+fi
+printf '%s\\n%s\\n' {secureboot.MOK_PASSWORD} {secureboot.MOK_PASSWORD} | mokutil --import "$cert"
+echo {q['done']}
+"""
 
 
 def keyonly():
@@ -470,6 +591,8 @@ def issue(config):
 def _write_motd(config, runner):
     for path, (text, mode) in motd(config).items():
         _write(path, text, mode)
+    if secureboot.MOK_CERT.is_file():
+        _write(MOK_TARGET, secureboot.MOK_CERT.read_bytes())
     # /etc/issue gehört base-files: per Diversion beiseitelegen (Updates landen
     # in /etc/issue.debian, kein Nachfragen von dpkg), dann unsere Fassung.
     # Das Branding-Paket übernimmt die Diversion später (ADR 0010).
