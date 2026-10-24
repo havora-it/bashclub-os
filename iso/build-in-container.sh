@@ -8,7 +8,9 @@ testing | release) ;;
 esac
 version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' /src/bashclub_install/__init__.py)
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext mtools dosfstools >/dev/null
+# MokManager für den Hook 9100-mokmanager (nur entpackt, nicht installiert)
+(cd /tmp && apt-get download -qq shim-helpers-amd64-signed && dpkg-deb -x shim-helpers-amd64-signed_*.deb /tmp/shim)
 # Nur der bekannte bashclub-Schlüssel kommt auf die ISO
 fingerprint=5626758A9F0CF7DC27AD2ADFA18CB1DF03D84EF3
 gpg --show-keys --with-colons /src/keys/bashclub-archive-keyring.gpg 2>/dev/null | grep -q "^fpr:::::::::$fingerprint:" || {
@@ -70,6 +72,11 @@ done
 cp /zbm/zfsbootmenu.EFI /zbm/vmlinuz-bootmenu /zbm/initramfs-bootmenu.img config/includes.chroot/usr/share/bashclub-install/zbm/
 cp -r /src/bashclub_install /src/schema /src/keys config/includes.chroot/usr/share/bashclub-install/
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
+# MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter
+# Secure Boot einzuschreiben
+if [ -f /mok.der ]; then
+	cp /mok.der config/includes.chroot/usr/share/bashclub-install/mok.der
+fi
 find config/includes.chroot/usr/share/bashclub-install -name __pycache__ -prune -exec rm -r {} +
 # Übersetzungen des Installers (po/<sprache>.po → .mo)
 for po in /src/po/*.po; do

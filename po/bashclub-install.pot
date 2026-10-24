@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-23 23:40+0000\n"
+"POT-Creation-Date: 2026-10-24 01:49+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,43 +17,43 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: bashclub_install/cli.py:63
+#: bashclub_install/cli.py:71
 msgid "Assistent abgebrochen."
 msgstr ""
 
-#: bashclub_install/cli.py:64
+#: bashclub_install/cli.py:72
 msgid "Neu beginnen? (Nein: Shell, zurück mit exit)"
 msgstr ""
 
-#: bashclub_install/cli.py:70
+#: bashclub_install/cli.py:78
 msgid "Die Konfiguration hat Fehler:"
 msgstr ""
 
-#: bashclub_install/cli.py:72
+#: bashclub_install/cli.py:80
 msgid "Zusammenfassung"
 msgstr ""
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Jetzt installieren?"
 msgstr ""
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Die gewählten Platten werden GELÖSCHT."
 msgstr ""
 
-#: bashclub_install/cli.py:84
+#: bashclub_install/cli.py:92
 msgid "Installation fehlgeschlagen:"
 msgstr ""
 
-#: bashclub_install/cli.py:85
+#: bashclub_install/cli.py:93
 msgid "Shell öffnen? (Nein: Assistent erneut)"
 msgstr ""
 
-#: bashclub_install/cli.py:88
+#: bashclub_install/cli.py:96
 msgid "Installation abgeschlossen."
 msgstr ""
 
-#: bashclub_install/cli.py:89
+#: bashclub_install/cli.py:97
 msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
 msgstr ""
 
@@ -136,6 +136,48 @@ msgstr ""
 #: bashclub_install/plan.py:96
 #, python-brace-format
 msgid "eingehängt unter {path}"
+msgstr ""
+
+#: bashclub_install/secureboot.py:31
+msgid ""
+"Das ZFS-Modul lädt nicht, obwohl Secure Boot aus ist. Details mit dmesg in "
+"der Shell."
+msgstr ""
+
+#: bashclub_install/secureboot.py:34
+msgid ""
+"Secure Boot ist eingeschaltet, und diese ISO enthält keinen Schlüssel zum "
+"Einschreiben. Bitte Secure Boot im Firmware-Setup ausschalten."
+msgstr ""
+
+#: bashclub_install/secureboot.py:39
+msgid ""
+"Der bashclub-Schlüssel ist eingeschrieben, das ZFS-Modul lädt trotzdem "
+"nicht. Details mit dmesg in der Shell."
+msgstr ""
+
+#: bashclub_install/secureboot.py:42
+msgid ""
+"Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht "
+"eingeschrieben. Ohne ihn lädt das ZFS-Modul nicht."
+msgstr ""
+
+#: bashclub_install/secureboot.py:44
+msgid ""
+"Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:"
+msgstr ""
+
+#: bashclub_install/secureboot.py:45
+#, python-brace-format
+msgid "Passwort {password}"
+msgstr ""
+
+#: bashclub_install/secureboot.py:47
+msgid "Nein: Secure Boot im Firmware-Setup ausschalten (Shell)."
+msgstr ""
+
+#: bashclub_install/secureboot.py:53
+msgid "Vormerken fehlgeschlagen:"
 msgstr ""
 
 #: bashclub_install/wizard.py:49

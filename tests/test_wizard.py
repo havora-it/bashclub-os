@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from bashclub_install import cli, i18n, regions, wizard
+from bashclub_install import cli, i18n, regions, secureboot, wizard
 from bashclub_install.cli import OK, SHELL, USAGE, boot_language, main
 from conftest import ids
 
@@ -201,6 +201,10 @@ def test_boot_language(tmp_path):
     assert boot_language(tmp_path / "fehlt") == "de"
 
 
+def READY(ui):
+    return secureboot.READY
+
+
 class FakeRunner:
     def __init__(self, log):
         self.log = log
@@ -213,7 +217,7 @@ def test_tui_installs_after_confirmation(disks, tmp_path, monkeypatch):
                                     "--output", str(tmp_path / "run" / "install.yaml")])
     # Erst „Nein“ bei „Jetzt installieren?“ → Assistent von vorn; dann „Ja“
     ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False, False, *REGION, *ACCESS, ids("nvme-A"), False, True])
-    assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de") == OK
+    assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de", sb_check=READY) == OK
     assert len(installed) == 1 and installed[0]["timezone"] == "Europe/Berlin"
     assert (tmp_path / "run" / "install.yaml").exists()
     assert "Installation abgeschlossen" in ui.messages[-1]
@@ -222,4 +226,54 @@ def test_tui_installs_after_confirmation(disks, tmp_path, monkeypatch):
 def test_tui_cancel_gives_shell(disks, tmp_path):
     args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
     ui = ScriptedUI([wizard.Cancelled, False])
-    assert cli.tui(args, lambda: disks, ui, language="de") == SHELL
+    assert cli.tui(args, lambda: disks, ui, language="de", sb_check=READY) == SHELL
+
+
+class FakeRun:
+    """Attrappe für subprocess.run: Antworten je Befehl, merkt sich Aufrufe."""
+
+    def __init__(self, modprobe=1, sb="SecureBoot enabled\n", enrolled="is not enrolled\n", imported=0):
+        self.calls, self.answers = [], {"modprobe": (modprobe, ""), "--sb-state": (0, sb),
+                                         "--test-key": (0, enrolled), "--import": (imported, "")}
+
+    def __call__(self, argv, input=None, **kw):
+        self.calls.append((argv, input))
+        key = argv[0] if argv[0] == "modprobe" else argv[1]
+        rc, out = self.answers[key]
+        return subprocess.CompletedProcess(argv, rc, out, "Fehler" if rc else "")
+
+
+def test_secureboot_module_loads(tmp_path):
+    run = FakeRun(modprobe=0)
+    assert secureboot.check(ScriptedUI([]), run=run, cert=tmp_path / "mok.der") == secureboot.READY
+    assert len(run.calls) == 1
+
+
+def test_secureboot_offers_enrollment(tmp_path):
+    cert = tmp_path / "mok.der"
+    cert.write_bytes(b"x")
+    run = FakeRun()
+    ui = ScriptedUI([True])
+    assert secureboot.check(ui, run=run, cert=cert) == secureboot.REBOOT
+    argv, stdin = run.calls[-1]
+    assert argv == ["mokutil", "--import", str(cert)] and stdin == "bashclub\nbashclub\n"
+    assert "Enroll MOK" in ui.texts[0] and "bashclub" in ui.texts[0]
+    # Abgelehnt → Shell (Secure Boot selbst ausschalten)
+    assert secureboot.check(ScriptedUI([False]), run=FakeRun(), cert=cert) == secureboot.SHELL
+
+
+def test_secureboot_other_cases(tmp_path):
+    cert = tmp_path / "mok.der"
+    ui = ScriptedUI([])
+    assert secureboot.check(ui, run=FakeRun(sb="SecureBoot disabled\n"), cert=cert) == secureboot.SHELL
+    assert secureboot.check(ui, run=FakeRun(), cert=cert) == secureboot.SHELL          # kein Zertifikat
+    cert.write_bytes(b"x")
+    assert secureboot.check(ui, run=FakeRun(enrolled="is already enrolled\n"), cert=cert) == secureboot.SHELL
+    assert secureboot.check(ScriptedUI([True]), run=FakeRun(imported=1), cert=cert) == secureboot.SHELL
+    assert len(ui.messages) == 3
+
+
+def test_tui_reboots_after_mok_import(disks, tmp_path):
+    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
+    assert cli.tui(args, lambda: disks, ScriptedUI([]), language="de",
+                   sb_check=lambda ui: secureboot.REBOOT) == cli.REBOOT

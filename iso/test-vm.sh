@@ -4,7 +4,8 @@
 #  2. unbeaufsichtigt (UEFI und BIOS): Kernel und initrd aus der ISO direkt
 #     gestartet mit bashclub.config=<URL>, Mirror installiert, danach Start
 #     von den Platten und Prüfung per SSH
-#   iso/test-vm.sh <iso> [--keep]   (ONLY=start: nur Teil 1, Bootmenü und Assistent)
+#   iso/test-vm.sh <iso> [--keep]
+#   ONLY=start: nur Teil 1 (Bootmenü, Assistent); ONLY=secureboot: nur Teil 3
 set -u
 iso=$1
 keep=${2:-}
@@ -13,6 +14,7 @@ installed=10.91.0.150
 web=10.91.0.1
 port=8099
 work=/root/iso-test
+tests=$(cd "$(dirname "$0")/../test" && pwd)
 failed=0
 ssh_opts="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
 # shellcheck disable=SC2086,SC2029
@@ -77,7 +79,9 @@ httpd=$!
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
 trap 'kill $httpd 2>/dev/null' EXIT
 
-for fw in ovmf seabios; do
+starts="ovmf seabios"
+[ "${ONLY:-}" = secureboot ] && starts=""
+for fw in $starts; do
 	echo "== 1. Start von der ISO ($fw): Bootmenü und Assistent"
 	fresh_vm "$fw"
 	qm start "$vmid"
@@ -98,7 +102,7 @@ sys.exit(0 if d.count(bytes([0x3b, 0x3e, 0x44]) * 50) > 200 and d.count(bytes([0
 done
 
 fws="ovmf seabios"
-[ "${ONLY:-}" = start ] && fws=""
+[ -n "${ONLY:-}" ] && fws=""
 for fw in $fws; do
 	echo "== 2. Unbeaufsichtigt ($fw)"
 	fresh_vm "$fw"
@@ -115,6 +119,27 @@ for fw in $fws; do
 	check "Benutzer admin mit sudo, Passwort gesetzt ($fw)" on "id -nG admin | grep -qw sudo && test \$(passwd -S admin | cut -d' ' -f2) = P"
 	check "Paketquellen: non-free-firmware, bashclub testing ($fw)" on "grep -q 'Components: main non-free-firmware' /etc/apt/sources.list.d/debian.sources && grep -q 'apt.bashclub.org/testing/' /etc/apt/sources.list.d/bashclub.sources && apt-get update -q 2>&1 | grep -q apt.bashclub.org && ! apt-get update -q 2>&1 | grep -qE '^(E|W):'"
 done
+
+if [ -z "${ONLY:-}" ] || [ "${ONLY:-}" = secureboot ]; then
+	echo "== 3. Secure Boot ohne bashclub-Schlüssel: Einschreiben aus dem Assistenten"
+	fresh_vm ovmf
+	qm set "$vmid" --delete efidisk0 >/dev/null
+	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
+	qm start "$vmid"
+	sleep 150
+	echo "screendump $work/secureboot.ppm" | qm monitor "$vmid" >/dev/null 2>&1
+	# Frage „Jetzt einschreiben?“ mit Ja (vorausgewählt) beantworten; MokManager
+	# über die serielle Konsole bedienen (Passwort wie im Installer)
+	python3 "$tests/mokenroll.py" "$vmid" bashclub /tmp/iso-mok-serial.log >/tmp/iso-mok.out 2>&1 &
+	enroll=$!
+	sleep 2
+	qm sendkey "$vmid" ret
+	check "MokManager bedient" wait "$enroll"
+	sleep 120
+	check "Schlüssel eingeschrieben, ZFS-Modul geladen" sh -c "python3 '$tests/serial-run.py' '$vmid' \
+		'sudo mokutil --test-key /usr/share/bashclub-install/mok.der; sudo mokutil --sb-state; lsmod | grep -c ^zfs' 300 \
+		| tee /dev/stderr | grep -q 'is already enrolled'"
+fi
 
 if [ "$keep" != --keep ]; then
 	qm stop "$vmid" >/dev/null 2>&1

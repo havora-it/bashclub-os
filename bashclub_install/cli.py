@@ -5,11 +5,13 @@ import shlex
 import sys
 from pathlib import Path
 
-from bashclub_install import __version__, config, disks as disks_mod, install, plan, regions, wizard
+from bashclub_install import __version__, config, disks as disks_mod, install, plan, regions, secureboot, wizard
+from bashclub_install import i18n
 from bashclub_install.i18n import _
 
 OK, INVALID, USAGE = 0, 1, 2
 SHELL = 10      # tui: Nutzer möchte eine Shell
+REBOOT = 11     # tui: neu starten (MOK-Schlüssel vorgemerkt)
 
 
 def parser():
@@ -51,10 +53,16 @@ def boot_language(cmdline_path="/proc/cmdline"):
     return "de"
 
 
-def tui(args, discover, ui, runner_factory=install.Runner, language=None):
-    """Assistent → Zusammenfassung → Bestätigung → Installation, bis es klappt
-    oder der Nutzer eine Shell möchte."""
+def tui(args, discover, ui, runner_factory=install.Runner, language=None, sb_check=secureboot.check):
+    """Secure Boot prüfen, dann Assistent → Zusammenfassung → Bestätigung →
+    Installation, bis es klappt oder der Nutzer eine Shell möchte."""
     language = language or boot_language()
+    i18n.set_language(language)
+    state = sb_check(ui)
+    if state == secureboot.REBOOT:
+        return REBOOT
+    if state == secureboot.SHELL:
+        return SHELL
     while True:
         found = discover()
         try:

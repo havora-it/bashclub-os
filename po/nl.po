@@ -3,6 +3,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
+"Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
+"POT-Creation-Date: 2026-10-24 01:49+0000\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -11,43 +13,43 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: bashclub_install/cli.py:63
+#: bashclub_install/cli.py:71
 msgid "Assistent abgebrochen."
 msgstr "Installatie afgebroken."
 
-#: bashclub_install/cli.py:64
+#: bashclub_install/cli.py:72
 msgid "Neu beginnen? (Nein: Shell, zurück mit exit)"
 msgstr "Opnieuw beginnen? (Nee: shell, terug met exit)"
 
-#: bashclub_install/cli.py:70
+#: bashclub_install/cli.py:78
 msgid "Die Konfiguration hat Fehler:"
 msgstr "De configuratie bevat fouten:"
 
-#: bashclub_install/cli.py:72
+#: bashclub_install/cli.py:80
 msgid "Zusammenfassung"
 msgstr "Samenvatting"
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Jetzt installieren?"
 msgstr "Nu installeren?"
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Die gewählten Platten werden GELÖSCHT."
 msgstr "De gekozen schijven worden GEWIST."
 
-#: bashclub_install/cli.py:84
+#: bashclub_install/cli.py:92
 msgid "Installation fehlgeschlagen:"
 msgstr "Installatie mislukt:"
 
-#: bashclub_install/cli.py:85
+#: bashclub_install/cli.py:93
 msgid "Shell öffnen? (Nein: Assistent erneut)"
 msgstr "Shell openen? (Nee: installatie opnieuw)"
 
-#: bashclub_install/cli.py:88
+#: bashclub_install/cli.py:96
 msgid "Installation abgeschlossen."
 msgstr "Installatie voltooid."
 
-#: bashclub_install/cli.py:89
+#: bashclub_install/cli.py:97
 msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
 msgstr "Verwijder het installatiemedium; OK start de computer opnieuw."
 
@@ -132,6 +134,48 @@ msgstr "Bootomgevingen"
 msgid "eingehängt unter {path}"
 msgstr "aangekoppeld op {path}"
 
+#: bashclub_install/secureboot.py:31
+msgid ""
+"Das ZFS-Modul lädt nicht, obwohl Secure Boot aus ist. Details mit dmesg in "
+"der Shell."
+msgstr "De ZFS-module laadt niet, hoewel Secure Boot uit staat. Details met dmesg in de shell."
+
+#: bashclub_install/secureboot.py:34
+msgid ""
+"Secure Boot ist eingeschaltet, und diese ISO enthält keinen Schlüssel zum "
+"Einschreiben. Bitte Secure Boot im Firmware-Setup ausschalten."
+msgstr "Secure Boot staat aan en deze ISO bevat geen sleutel om in te schrijven. Schakel Secure Boot uit in de firmware-instellingen."
+
+#: bashclub_install/secureboot.py:39
+msgid ""
+"Der bashclub-Schlüssel ist eingeschrieben, das ZFS-Modul lädt trotzdem "
+"nicht. Details mit dmesg in der Shell."
+msgstr "De bashclub-sleutel is ingeschreven, maar de ZFS-module laadt toch niet. Details met dmesg in de shell."
+
+#: bashclub_install/secureboot.py:42
+msgid ""
+"Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht "
+"eingeschrieben. Ohne ihn lädt das ZFS-Modul nicht."
+msgstr "Secure Boot staat aan, maar de bashclub-sleutel is nog niet ingeschreven. Zonder sleutel laadt de ZFS-module niet."
+
+#: bashclub_install/secureboot.py:44
+msgid ""
+"Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:"
+msgstr "Nu inschrijven? De computer start dan opnieuw in de blauwe MokManager:"
+
+#: bashclub_install/secureboot.py:45
+#, python-brace-format
+msgid "Passwort {password}"
+msgstr "wachtwoord {password}"
+
+#: bashclub_install/secureboot.py:47
+msgid "Nein: Secure Boot im Firmware-Setup ausschalten (Shell)."
+msgstr "Nee: Secure Boot uitschakelen in de firmware-instellingen (shell)."
+
+#: bashclub_install/secureboot.py:53
+msgid "Vormerken fehlgeschlagen:"
+msgstr "Aanvraag tot inschrijven mislukt:"
+
 #: bashclub_install/wizard.py:49
 msgid "LÖSCHEN"
 msgstr "WISSEN"
@@ -189,7 +233,8 @@ msgid "RAIDZ3 (drei Platten dürfen ausfallen)"
 msgstr "RAIDZ3 (drie schijven mogen uitvallen)"
 
 #: bashclub_install/wizard.py:137
-msgid "Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
+msgid ""
+"Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
 msgstr "Er is geen passende indeling voor deze keuze. Kies andere schijven."
 
 #: bashclub_install/wizard.py:139
@@ -215,7 +260,8 @@ msgstr "Toetsenbord:"
 
 #: bashclub_install/wizard.py:193
 msgid "Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"
-msgstr "Gebruiker met sudo-rechten (root meldt zich niet aan met een wachtwoord):"
+msgstr ""
+"Gebruiker met sudo-rechten (root meldt zich niet aan met een wachtwoord):"
 
 #: bashclub_install/wizard.py:196
 msgid "Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."
@@ -264,7 +310,8 @@ msgstr "DNS-servers (gescheiden door spaties):"
 
 #: bashclub_install/wizard.py:234
 msgid "Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition."
-msgstr "Bootpool (systeem): kies schijven. Elke schijf krijgt een EFI-partitie."
+msgstr ""
+"Bootpool (systeem): kies schijven. Elke schijf krijgt een EFI-partitie."
 
 #: bashclub_install/wizard.py:235
 msgid ""
@@ -292,8 +339,10 @@ msgid ""
 "Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
 "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."
 msgstr ""
-"Indeling naar aantal: 1 → single, 2 → mirror (automatisch); vanaf 3 naar keuze,\n"
-"bijv. RAIDZ1 (vanaf 3), RAIDZ2 (vanaf 4), RAIDZ3 (vanaf 5), RAID10 (vanaf 4, even)."
+"Indeling naar aantal: 1 → single, 2 → mirror (automatisch); vanaf 3 naar "
+"keuze,\n"
+"bijv. RAIDZ1 (vanaf 3), RAIDZ2 (vanaf 4), RAIDZ3 (vanaf 5), RAID10 (vanaf 4, "
+"even)."
 
 #: bashclub_install/wizard.py:249
 #, python-brace-format

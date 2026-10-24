@@ -3,6 +3,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
+"Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
+"POT-Creation-Date: 2026-10-24 01:49+0000\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -11,43 +13,43 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: bashclub_install/cli.py:63
+#: bashclub_install/cli.py:71
 msgid "Assistent abgebrochen."
 msgstr "Assistant annulé."
 
-#: bashclub_install/cli.py:64
+#: bashclub_install/cli.py:72
 msgid "Neu beginnen? (Nein: Shell, zurück mit exit)"
 msgstr "Recommencer ? (Non : shell, retour avec exit)"
 
-#: bashclub_install/cli.py:70
+#: bashclub_install/cli.py:78
 msgid "Die Konfiguration hat Fehler:"
 msgstr "La configuration contient des erreurs :"
 
-#: bashclub_install/cli.py:72
+#: bashclub_install/cli.py:80
 msgid "Zusammenfassung"
 msgstr "Résumé"
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Jetzt installieren?"
 msgstr "Installer maintenant ?"
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Die gewählten Platten werden GELÖSCHT."
 msgstr "Les disques sélectionnés seront EFFACÉS."
 
-#: bashclub_install/cli.py:84
+#: bashclub_install/cli.py:92
 msgid "Installation fehlgeschlagen:"
 msgstr "L'installation a échoué :"
 
-#: bashclub_install/cli.py:85
+#: bashclub_install/cli.py:93
 msgid "Shell öffnen? (Nein: Assistent erneut)"
 msgstr "Ouvrir un shell ? (Non : relancer l'assistant)"
 
-#: bashclub_install/cli.py:88
+#: bashclub_install/cli.py:96
 msgid "Installation abgeschlossen."
 msgstr "Installation terminée."
 
-#: bashclub_install/cli.py:89
+#: bashclub_install/cli.py:97
 msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
 msgstr "Retirez le support d'installation ; OK redémarre l'ordinateur."
 
@@ -132,6 +134,48 @@ msgstr "Environnements de démarrage"
 msgid "eingehängt unter {path}"
 msgstr "monté sur {path}"
 
+#: bashclub_install/secureboot.py:31
+msgid ""
+"Das ZFS-Modul lädt nicht, obwohl Secure Boot aus ist. Details mit dmesg in "
+"der Shell."
+msgstr "Le module ZFS ne se charge pas alors que Secure Boot est désactivé. Détails avec dmesg dans le shell."
+
+#: bashclub_install/secureboot.py:34
+msgid ""
+"Secure Boot ist eingeschaltet, und diese ISO enthält keinen Schlüssel zum "
+"Einschreiben. Bitte Secure Boot im Firmware-Setup ausschalten."
+msgstr "Secure Boot est activé et cette ISO ne contient aucune clé à enregistrer. Veuillez désactiver Secure Boot dans le setup du firmware."
+
+#: bashclub_install/secureboot.py:39
+msgid ""
+"Der bashclub-Schlüssel ist eingeschrieben, das ZFS-Modul lädt trotzdem "
+"nicht. Details mit dmesg in der Shell."
+msgstr "La clé bashclub est enregistrée, mais le module ZFS ne se charge toujours pas. Détails avec dmesg dans le shell."
+
+#: bashclub_install/secureboot.py:42
+msgid ""
+"Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht "
+"eingeschrieben. Ohne ihn lädt das ZFS-Modul nicht."
+msgstr "Secure Boot est activé, mais la clé bashclub n'est pas encore enregistrée. Sans elle, le module ZFS ne se charge pas."
+
+#: bashclub_install/secureboot.py:44
+msgid ""
+"Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:"
+msgstr "L'enregistrer maintenant ? L'ordinateur redémarre alors dans le MokManager bleu :"
+
+#: bashclub_install/secureboot.py:45
+#, python-brace-format
+msgid "Passwort {password}"
+msgstr "mot de passe {password}"
+
+#: bashclub_install/secureboot.py:47
+msgid "Nein: Secure Boot im Firmware-Setup ausschalten (Shell)."
+msgstr "Non : désactiver Secure Boot dans le setup du firmware (shell)."
+
+#: bashclub_install/secureboot.py:53
+msgid "Vormerken fehlgeschlagen:"
+msgstr "La demande d'enregistrement a échoué :"
+
 #: bashclub_install/wizard.py:49
 msgid "LÖSCHEN"
 msgstr "EFFACER"
@@ -189,8 +233,11 @@ msgid "RAIDZ3 (drei Platten dürfen ausfallen)"
 msgstr "RAIDZ3 (trois disques peuvent tomber en panne)"
 
 #: bashclub_install/wizard.py:137
-msgid "Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
-msgstr "Aucune disposition ne convient à cette sélection. Veuillez choisir d'autres disques."
+msgid ""
+"Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
+msgstr ""
+"Aucune disposition ne convient à cette sélection. Veuillez choisir d'autres "
+"disques."
 
 #: bashclub_install/wizard.py:139
 #, python-brace-format
@@ -215,7 +262,8 @@ msgstr "Clavier :"
 
 #: bashclub_install/wizard.py:193
 msgid "Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"
-msgstr "Utilisateur avec droits sudo (root ne se connecte pas par mot de passe) :"
+msgstr ""
+"Utilisateur avec droits sudo (root ne se connecte pas par mot de passe) :"
 
 #: bashclub_install/wizard.py:196
 msgid "Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."
@@ -264,14 +312,17 @@ msgstr "Serveurs DNS (séparés par des espaces) :"
 
 #: bashclub_install/wizard.py:234
 msgid "Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition."
-msgstr "Pool de démarrage (système) : choisissez les disques. Chacun reçoit une partition EFI."
+msgstr ""
+"Pool de démarrage (système) : choisissez les disques. Chacun reçoit une "
+"partition EFI."
 
 #: bashclub_install/wizard.py:235
 msgid ""
 "Layout nach Anzahl: 1 Platte → Single, 2 oder 3 → Mirror (automatisch);\n"
 "ab 4 (gerade Anzahl) Auswahl Mirror oder RAID10."
 msgstr ""
-"Disposition selon le nombre : 1 disque → single, 2 ou 3 → miroir (automatique) ;\n"
+"Disposition selon le nombre : 1 disque → single, 2 ou 3 → miroir "
+"(automatique) ;\n"
 "à partir de 4 (nombre pair) : choix entre miroir et RAID10."
 
 #: bashclub_install/wizard.py:242
@@ -292,7 +343,8 @@ msgid ""
 "Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
 "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."
 msgstr ""
-"Disposition selon le nombre : 1 → single, 2 → miroir (automatique) ; à partir de 3 au choix,\n"
+"Disposition selon le nombre : 1 → single, 2 → miroir (automatique) ; à "
+"partir de 3 au choix,\n"
 "p. ex. RAIDZ1 (dès 3), RAIDZ2 (dès 4), RAIDZ3 (dès 5), RAID10 (dès 4, pair)."
 
 #: bashclub_install/wizard.py:249

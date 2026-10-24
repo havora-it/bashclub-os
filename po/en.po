@@ -3,6 +3,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
+"Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
+"POT-Creation-Date: 2026-10-24 01:49+0000\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -11,43 +13,43 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: bashclub_install/cli.py:63
+#: bashclub_install/cli.py:71
 msgid "Assistent abgebrochen."
 msgstr "Setup cancelled."
 
-#: bashclub_install/cli.py:64
+#: bashclub_install/cli.py:72
 msgid "Neu beginnen? (Nein: Shell, zurück mit exit)"
 msgstr "Start again? (No: shell, return with exit)"
 
-#: bashclub_install/cli.py:70
+#: bashclub_install/cli.py:78
 msgid "Die Konfiguration hat Fehler:"
 msgstr "The configuration has errors:"
 
-#: bashclub_install/cli.py:72
+#: bashclub_install/cli.py:80
 msgid "Zusammenfassung"
 msgstr "Summary"
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Jetzt installieren?"
 msgstr "Install now?"
 
-#: bashclub_install/cli.py:73
+#: bashclub_install/cli.py:81
 msgid "Die gewählten Platten werden GELÖSCHT."
 msgstr "The selected disks will be ERASED."
 
-#: bashclub_install/cli.py:84
+#: bashclub_install/cli.py:92
 msgid "Installation fehlgeschlagen:"
 msgstr "Installation failed:"
 
-#: bashclub_install/cli.py:85
+#: bashclub_install/cli.py:93
 msgid "Shell öffnen? (Nein: Assistent erneut)"
 msgstr "Open a shell? (No: run setup again)"
 
-#: bashclub_install/cli.py:88
+#: bashclub_install/cli.py:96
 msgid "Installation abgeschlossen."
 msgstr "Installation complete."
 
-#: bashclub_install/cli.py:89
+#: bashclub_install/cli.py:97
 msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
 msgstr "Remove the installation medium; OK restarts the computer."
 
@@ -132,6 +134,48 @@ msgstr "Boot environments"
 msgid "eingehängt unter {path}"
 msgstr "mounted at {path}"
 
+#: bashclub_install/secureboot.py:31
+msgid ""
+"Das ZFS-Modul lädt nicht, obwohl Secure Boot aus ist. Details mit dmesg in "
+"der Shell."
+msgstr "The ZFS module does not load although Secure Boot is off. Details with dmesg in the shell."
+
+#: bashclub_install/secureboot.py:34
+msgid ""
+"Secure Boot ist eingeschaltet, und diese ISO enthält keinen Schlüssel zum "
+"Einschreiben. Bitte Secure Boot im Firmware-Setup ausschalten."
+msgstr "Secure Boot is on, and this ISO contains no key to enroll. Please turn off Secure Boot in the firmware setup."
+
+#: bashclub_install/secureboot.py:39
+msgid ""
+"Der bashclub-Schlüssel ist eingeschrieben, das ZFS-Modul lädt trotzdem "
+"nicht. Details mit dmesg in der Shell."
+msgstr "The bashclub key is enrolled, but the ZFS module still does not load. Details with dmesg in the shell."
+
+#: bashclub_install/secureboot.py:42
+msgid ""
+"Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht "
+"eingeschrieben. Ohne ihn lädt das ZFS-Modul nicht."
+msgstr "Secure Boot is on, but the bashclub key is not enrolled yet. Without it, the ZFS module does not load."
+
+#: bashclub_install/secureboot.py:44
+msgid ""
+"Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:"
+msgstr "Enroll it now? The computer then restarts into the blue MokManager:"
+
+#: bashclub_install/secureboot.py:45
+#, python-brace-format
+msgid "Passwort {password}"
+msgstr "password {password}"
+
+#: bashclub_install/secureboot.py:47
+msgid "Nein: Secure Boot im Firmware-Setup ausschalten (Shell)."
+msgstr "No: turn off Secure Boot in the firmware setup (shell)."
+
+#: bashclub_install/secureboot.py:53
+msgid "Vormerken fehlgeschlagen:"
+msgstr "Enrollment request failed:"
+
 #: bashclub_install/wizard.py:49
 msgid "LÖSCHEN"
 msgstr "DELETE"
@@ -189,8 +233,10 @@ msgid "RAIDZ3 (drei Platten dürfen ausfallen)"
 msgstr "RAIDZ3 (three disks may fail)"
 
 #: bashclub_install/wizard.py:137
-msgid "Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
-msgstr "There is no suitable layout for this selection. Please choose other disks."
+msgid ""
+"Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
+msgstr ""
+"There is no suitable layout for this selection. Please choose other disks."
 
 #: bashclub_install/wizard.py:139
 #, python-brace-format
@@ -293,7 +339,8 @@ msgid ""
 "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."
 msgstr ""
 "Layout by number: 1 → single, 2 → mirror (automatic); from 3 a choice,\n"
-"e.g. RAIDZ1 (from 3), RAIDZ2 (from 4), RAIDZ3 (from 5), RAID10 (from 4, even)."
+"e.g. RAIDZ1 (from 3), RAIDZ2 (from 4), RAIDZ3 (from 5), RAID10 (from 4, "
+"even)."
 
 #: bashclub_install/wizard.py:249
 #, python-brace-format

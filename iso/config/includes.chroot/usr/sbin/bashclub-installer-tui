@@ -40,7 +40,7 @@ fi
 while :; do
 	bashclub-install tui --packages "$share/packages" --zbm "$share/zbm" --log "$log" --output "$cfg"
 	case $? in
-	0) power b ;;
+	0 | 11) power b ;;
 	*) clear; bash -l ;;
 	esac
 done

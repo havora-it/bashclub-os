@@ -1,0 +1,18 @@
+#!/bin/sh
+# MokManager (mmx64.efi) neben shim auf die ISO: live-build legt nur shim und
+# GRUB ab, ohne MokManager startet shim beim Einschreiben eines MOK-Schlüssels
+# einfach weiter. Das EFI-Bootimage ist randvoll und wird größer neu angelegt.
+set -eu
+[ -d binary ] && cd binary
+mm=/tmp/shim/usr/lib/shim/mmx64.efi.signed
+img=boot/grub/efi.img
+cp "$mm" EFI/boot/mmx64.efi
+tmp=$(mktemp -d)
+mcopy -s -n -i "$img" '::*' "$tmp/"
+cp "$mm" "$tmp/EFI/boot/mmx64.efi"
+size=$(($(du -sk "$tmp" | cut -f1) + 1024))
+rm -f "$img"
+mkfs.msdos -C "$img" "$size" >/dev/null
+mcopy -s -m -i "$img" "$tmp"/* ::/
+rm -rf "$tmp"
+mdir -/ -i "$img" ::EFI/boot

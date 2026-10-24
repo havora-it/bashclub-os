@@ -75,7 +75,7 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language:
 ## ISO
 
 ```
-CHANNEL=testing APT_PROXY=http://10.91.0.20:3142 iso/build.sh trixie <debs> <zbm> <out>
+CHANNEL=testing MOK_CERT=<mok.der> APT_PROXY=http://10.91.0.20:3142 iso/build.sh trixie <debs> <zbm> <out>
 ```
 
 live-build im Container `debian:<suite>`; `<debs>` aus bashclub-zfs-kernel, `<zbm>` aus bashclub-zfsbootmenu. Ergebnis `bashclub-debian-<suite>-<kanal>-<version>-<datum>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
@@ -83,7 +83,8 @@ live-build im Container `debian:<suite>`; `<debs>` aus bashclub-zfs-kernel, `<zb
 - **Bootmenü** im bashclub-Design: Installieren (Deutsch, Standard nach 5 s), Install (English), Grafik-Kompatibilitätsmodus (`nomodeset`), Speichertest (memtest86+), unter UEFI Firmware-Einstellungen.
 - **Live-System:** unser Kernel mit OpenZFS, Netz per DHCP; auf tty1 startet der Assistent in den Markenfarben, auf tty2–6 eine Konsole (`user`/`live`). Vorhandene Pools werden nicht importiert oder eingehängt, bis die Installation bestätigt ist.
 - **Unbeaufsichtigt:** `bashclub.config=<URL>` auf der Kernel-Befehlszeile lädt die Antwortdatei, installiert und schaltet aus.
-- Secure Boot: Unser ZFS-Modul lädt im Live-System erst, wenn der bashclub-Schlüssel eingeschrieben ist; bis der Assistent das anbietet, zum Installieren Secure Boot ausschalten.
+- **Secure Boot:** Unser ZFS-Modul lädt erst, wenn der bashclub-Schlüssel eingeschrieben ist. Ist Secure Boot an und der Schlüssel fehlt, bietet der Installer vor dem Assistenten an, ihn vorzumerken (`mokutil --import`). Danach startet der Rechner in den MokManager: Enroll MOK → Continue → Yes → Passwort `bashclub` → Reboot. Das Zertifikat (`MOK_CERT` beim Build) liegt unter `/usr/share/bashclub-install/mok.der`; MokManager (`mmx64.efi`) ergänzt der Hook `9100-mokmanager`, live-build legt ihn nicht ab.
+- **Konsolen:** tty1 Installer, tty2–6 und seriell (`ttyS0`, 115200) Anmeldung als `user` / `live` mit sudo.
 
 ## Tests
 
@@ -101,6 +102,7 @@ Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennun
 `iso/test-vm.sh <iso>` (Proxmox der Sandbox, `ONLY=start` nur Teil 1):
 1. Start von der ISO unter UEFI (GRUB) und BIOS (isolinux): Bildschirmfotos von Bootmenü und Assistent; geprüft wird, dass der Assistent in den Markenfarben als zusammenhängende Fläche erscheint (nicht zerrissen, kein Bootmenü, keine Fehlermeldung).
 2. Unbeaufsichtigt unter UEFI und BIOS (Kernel direkt, `bashclub.config=<URL>`): Installation endet mit Ausschalten, Start von den Platten, Root auf ZFS im Mirror, signiertes Modul, Land DE → `Europe/Berlin`, Tastatur `de`, Locale `de_DE`, Benutzer mit sudo und Passwort, Paketquellen mit `apt update`.
+3. Secure Boot ohne bashclub-Schlüssel (`ONLY=secureboot`): Frage im Assistenten, Bestätigung, MokManager (`test/mokenroll.py` über die serielle Konsole), nach dem Neustart Anmeldung über die serielle Konsole (`test/serial-run.py`): Schlüssel eingeschrieben, ZFS-Modul geladen.
 
 Stand 2026-10-24: alle Prüfungen grün. Unterwegs gefunden: Das Live-System blieb nach `poweroff.target` stehen (jetzt sysrq nach der Installation); `live-media-timeout=60` verhinderte die Suche nach dem Medium ganz (live-boot beginnt die Suche erst nach dieser Zeit, sucht aber nur 60 s); `noprompt` gegen „Medium entfernen“.
 
