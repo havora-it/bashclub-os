@@ -2,7 +2,7 @@
 
 **Debian bashclub Edition:** Debian mit Root auf ZFS, ZFSBootMenu, Boot Environments, Secure Boot. Installer und Live-/Recovery-ISO; Paketquelle `apt.bashclub.org`. Baut auf `bashclub-zfs-kernel` (Kernel mit signierten OpenZFS-Modulen) und `bashclub-zfsbootmenu` (signiertes ZBM-Image).
 
-Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, interaktivem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. Boot-Environment-Werkzeug mit Probe-Boot und die ISO folgen.
+Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, geführtem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. ISO „Debian bashclub Edition“ (Live-System mit Installer). Boot-Environment-Werkzeug mit Probe-Boot, Offline-Installation und Recovery folgen.
 
 ## bashclub-install
 
@@ -11,18 +11,24 @@ bashclub-install disks                  # Platten: by-id, Größe, HDD/SSD, Mode
 bashclub-install validate install.yaml  # Konfiguration prüfen
 bashclub-install plan install.yaml      # Trockenlauf: was mit welcher Platte passiert, mit Befehlen
 bashclub-install wizard                 # interaktiv (whiptail), erzeugt install.yaml
+bashclub-install tui --packages DIR --zbm DIR   # Installer der ISO: Assistent, Bestätigung, Installation
 bashclub-install install install.yaml --packages DIR --zbm DIR
 ```
 
 `--packages`: bashclub-zfs-kernel und OpenZFS-Pakete, `--zbm`: Ergebnis von bashclub-zfsbootmenu. Beides kommt später aus `apt.bashclub.org` bzw. von der ISO.
 
-- **Assistent:** Er fragt Hostname, Boot-Pool, beliebig viele Datenpools, Netzwerk und SSH-Schlüssel ab und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation. Jede Platte erscheint einmal (lesbarster by-id-Name), Platten in Benutzung gar nicht. Angeboten werden nur Layouts, die zur Plattenzahl passen, für den Boot-Pool nie RAIDZ. Belegte Platten löscht er nur nach ausdrücklicher Rückfrage mit Liste. Am Ende stehen Prüfung und Plan.
+- **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
+  - **Sprachen:** Deutsch (Standard) und Englisch; Französisch, Italienisch, Spanisch, Niederländisch und Polnisch als Entwurf. Übersetzungen in `po/<sprache>.po` (gettext); `po/update.sh` zieht neue Texte nach, `po/build.sh` erzeugt die `.mo`-Dateien.
+  - **Land:** EU-27, EFTA und Vereinigtes Königreich; es belegt Zeitzone, Tastatur und Locale vor. Länder- und Tastaturnamen kommen übersetzt aus Debian (`iso-codes`, `xkb-data`). Über „Andere …“ sind alle europäischen Zeitzonen erreichbar.
+  - **Benutzer:** Name und Passwort (mindestens 8 Zeichen, gespeichert nur als SHA-512-Hash), mit sudo. Ohne SSH-Schlüssel darf sich der Benutzer per Passwort anmelden; danach `ssh-copy-id` und in `/etc/ssh/sshd_config.d/00-bashclub.conf` auf `PasswordAuthentication no` stellen. root meldet sich nie per Passwort an.
+  - **Platten:** Jede Platte erscheint einmal (lesbarster by-id-Name), Platten in Benutzung gar nicht; Pool-Namen und Labels vorhandener Inhalte sind sichtbar. Über der Auswahl steht, welches Layout bei welcher Anzahl entsteht; gibt es nur eines, wählt der Assistent es selbst, für den Boot-Pool nie RAIDZ. Belegte Platten löscht er nur nach Eintippen des Bestätigungsworts (z. B. `LÖSCHEN`, auch ohne Umlaut). Am Ende stehen Zusammenfassung und Plan.
 - **Installation:**
   - Hostid.
   - Pools und Datasets nach Plan.
   - debootstrap der Suite.
   - Pakete: Kernel mit OpenZFS, shim, SSH.
-  - systemd-networkd (DHCP oder fest), Anmeldung nur mit Schlüssel.
+  - systemd-networkd (DHCP oder fest), Benutzer, SSH (siehe oben), Zeitzone, Tastatur, Locale, Konsolenschrift mit allen lateinischen Sonderzeichen.
+  - Paketquellen: Debian `main non-free-firmware`, bashclub `https://apt.bashclub.org/<kanal>/` (`testing` oder `release`, Standard: Kanal der ISO). Microcode passend zur CPU.
   - Jede ESP des Boot-Pools bekommt shim + signiertes ZFSBootMenu unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag). Dazu je Platte ein UEFI-Booteintrag und für BIOS syslinux mit Kernel und initramfs von ZBM.
   - Alle Pools stehen in `/etc/zfs/zpool.cache` des neuen Systems und werden beim Start importiert.
   - Hooks `pre_partition`, `post_install` (im chroot) und `first_boot` (einmalige Unit).
@@ -43,7 +49,7 @@ pools:
             /dev/disk/by-id/ata-4, /dev/disk/by-id/ata-5, /dev/disk/by-id/ata-6]
 ```
 
-Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `esp_size: 2G`, `firmware: uefi+bios`, `ashift: 12`, Kompression zstd.
+Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language: de`, `country: DE` (daraus `timezone`, `keyboard`, `locale`), `esp_size: 2G`, `firmware: uefi+bios`, `ashift: 12`, Kompression zstd. Zugang über `users` (Name, `password_hash` aus `openssl passwd -6`, optional Schlüssel) oder `ssh_authorized_keys` für root; eins von beiden ist Pflicht.
 
 - **Layouts:**
 
@@ -66,6 +72,19 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `esp_size:
   - Belegte Platten nur mit `wipe: true`.
 - **Nie gelöscht** werden Platten in Benutzung, auch nicht mit `wipe: true`: eingehängte Partitionen (auch über LVM, LUKS, md), Swap, Platten in importierten ZFS-Pools, das Installationsmedium.
 
+## ISO
+
+```
+CHANNEL=testing APT_PROXY=http://10.91.0.20:3142 iso/build.sh trixie <debs> <zbm> <out>
+```
+
+live-build im Container `debian:<suite>`; `<debs>` aus bashclub-zfs-kernel, `<zbm>` aus bashclub-zfsbootmenu. Ergebnis `bashclub-debian-<suite>-<kanal>-<version>-<datum>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
+
+- **Bootmenü** im bashclub-Design: Installieren (Deutsch, Standard nach 5 s), Install (English), Grafik-Kompatibilitätsmodus (`nomodeset`), Speichertest (memtest86+), unter UEFI Firmware-Einstellungen.
+- **Live-System:** unser Kernel mit OpenZFS, Netz per DHCP; auf tty1 startet der Assistent in den Markenfarben, auf tty2–6 eine Konsole (`user`/`live`). Vorhandene Pools werden nicht importiert oder eingehängt, bis die Installation bestätigt ist.
+- **Unbeaufsichtigt:** `bashclub.config=<URL>` auf der Kernel-Befehlszeile lädt die Antwortdatei, installiert und schaltet aus.
+- Secure Boot: Unser ZFS-Modul lädt im Live-System erst, wenn der bashclub-Schlüssel eingeschrieben ist; bis der Assistent das anbietet, zum Installieren Secure Boot ausschalten.
+
 ## Tests
 
 `test/install-vm.sh` (Proxmox der Sandbox, frische VM mit UEFI ohne Secure Boot): Installation Mirror-Boot-Pool + RAIDZ1-Datenpool, Start vom Mirror (Root, Kernel, ZFS 2.4.4, Pools ONLINE, Datenpool eingehängt, SSH nur mit Schlüssel, Booteinträge je Platte), Ausfall der ersten Boot-Platte (Start von der zweiten), BIOS über syslinux. Stand 2026-10-23: alle 15 Prüfungen grün. Unterwegs gefunden: Datenpools wurden beim Start nicht importiert (zfs-import-scan läuft nur ohne Cache-Datei) → Pools stehen jetzt in `zpool.cache`.
@@ -78,6 +97,12 @@ tests/run-in-container.sh        # pyflakes, shellcheck, pytest in debian:$SUITE
 Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennung mit by-id, Plan für Mirror + RAIDZ2; die laufende Systemplatte (`/`, `/boot/efi`) und eine Platte in einem importierten Pool werden auch mit `wipe: true` abgelehnt. Der erste Versuch hatte die Systemplatte nur als „belegt“ erkannt: `lsblk -J` liefert ohne die Spalte NAME eine flache Liste, die Zuordnung läuft jetzt über `PKNAME`.
 
 `test/secureboot-vm.sh` (frische VM, OVMF mit Microsoft-Schlüsseln, Secure Boot an): Der Testschlüssel wird per MokManager eingeschrieben, `test/mokenroll.py` bedient ihn über die serielle Konsole. Danach lädt das signierte OpenZFS-Modul im Live-System, und die Installation läuft durch (Mirror). Das installierte System startet über shim → ZFSBootMenu (MOK) → kexec Debian-Kernel → ZFS-Modul (MOK), mit Lockdown. Ohne NVRAM-Einträge startet es über `EFI/BOOT/BOOTX64.EFI`. Stand 2026-10-23: alle 13 Prüfungen grün. Hinweis: Ein zusätzlich installiertes `zfs-dkms` überdeckt die signierten Module (`updates/dkms` hat Vorrang); das Metapaket `bashclub-zfs-kernel` schließt es deshalb aus.
+
+`iso/test-vm.sh <iso>` (Proxmox der Sandbox, `ONLY=start` nur Teil 1):
+1. Start von der ISO unter UEFI (GRUB) und BIOS (isolinux): Bildschirmfotos von Bootmenü und Assistent; geprüft wird, dass der Assistent in den Markenfarben als zusammenhängende Fläche erscheint (nicht zerrissen, kein Bootmenü, keine Fehlermeldung).
+2. Unbeaufsichtigt unter UEFI und BIOS (Kernel direkt, `bashclub.config=<URL>`): Installation endet mit Ausschalten, Start von den Platten, Root auf ZFS im Mirror, signiertes Modul, Land DE → `Europe/Berlin`, Tastatur `de`, Locale `de_DE`, Benutzer mit sudo und Passwort, Paketquellen mit `apt update`.
+
+Stand 2026-10-24: alle Prüfungen grün. Unterwegs gefunden: Das Live-System blieb nach `poweroff.target` stehen (jetzt sysrq nach der Installation); `live-media-timeout=60` verhinderte die Suche nach dem Medium ganz (live-boot beginnt die Suche erst nach dieser Zeit, sucht aber nur 60 s); `noprompt` gegen „Medium entfernen“.
 
 ## Lizenz
 

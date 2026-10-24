@@ -3,18 +3,18 @@ label live-de
 	menu default
 	linux @LINUX@
 	initrd @INITRD@
-	append boot=live components noprompt live-media-timeout=60 timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de video=1024x768
+	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de
 
 label live-en
 	menu label ^Install Debian bashclub Edition (English, US keyboard)
 	linux @LINUX@
 	initrd @INITRD@
-	append boot=live components noprompt live-media-timeout=60 timezone=Europe/Berlin locales=en_US.UTF-8 keyboard-layouts=us video=1024x768
+	append boot=live components noprompt timezone=Europe/Berlin locales=en_US.UTF-8 keyboard-layouts=us
 
 label live-safe
 	menu label Installieren, ^Grafik-Kompatibilitätsmodus (nomodeset)
 	linux @LINUX@
 	initrd @INITRD@
-	append boot=live components noprompt live-media-timeout=60 timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de nomodeset vga=788
+	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de nomodeset vga=788
 
 include memtest.cfg

@@ -4,7 +4,7 @@
 #  2. unbeaufsichtigt (UEFI und BIOS): Kernel und initrd aus der ISO direkt
 #     gestartet mit bashclub.config=<URL>, Mirror installiert, danach Start
 #     von den Platten und Prüfung per SSH
-#   iso/test-vm.sh <iso> [--keep]
+#   iso/test-vm.sh <iso> [--keep]   (ONLY=start: nur Teil 1, Bootmenü und Assistent)
 set -u
 iso=$1
 keep=${2:-}
@@ -77,22 +77,29 @@ httpd=$!
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
 trap 'kill $httpd 2>/dev/null' EXIT
 
-echo "== 1. Start von der ISO (UEFI): Assistent"
-fresh_vm ovmf
-qm start "$vmid"
-# Bootmenü mit bashclub-Logo (Zeitlimit 5 s) als Bild für die Sichtprüfung
-sleep 7
-echo "screendump $work/menu.ppm" | qm monitor "$vmid" >/dev/null 2>&1
-sleep 143
-echo "screendump $work/wizard.ppm" | qm monitor "$vmid" >/dev/null 2>&1
-sleep 2
-# Assistent statt Bootmenü: Fenster in Grafit #3b3e44 und Orange #f07d1a
-# (Markenpalette der Konsole, bashclub-installer-tui)
-check "Assistent auf tty1 in Markenfarben ($work/wizard.ppm)" python3 -c "
-import sys; d = open('$work/wizard.ppm', 'rb').read()
-sys.exit(0 if d.count(bytes([0x3b, 0x3e, 0x44])) > 10000 and d.count(bytes([0xf0, 0x7d, 0x1a])) > 100 else 1)"
-
 for fw in ovmf seabios; do
+	echo "== 1. Start von der ISO ($fw): Bootmenü und Assistent"
+	fresh_vm "$fw"
+	qm start "$vmid"
+	# Bootmenü mit bashclub-Logo (Zeitlimit 5 s) als Bild für die Sichtprüfung
+	# GRUB unter OVMF erscheint nach etwa 10 s, isolinux unter SeaBIOS nach 2 s
+	menu=11
+	[ "$fw" = seabios ] && menu=3
+	sleep "$menu"
+	echo "screendump $work/menu-$fw.ppm" | qm monitor "$vmid" >/dev/null 2>&1
+	sleep $((150 - menu))
+	echo "screendump $work/wizard-$fw.ppm" | qm monitor "$vmid" >/dev/null 2>&1
+	sleep 2
+	# Assistent statt Bootmenü und nicht zerrissen: Fenster in Grafit #3b3e44
+	# als zusammenhängende Fläche und Orange #f07d1a (Markenpalette der Konsole)
+	check "Assistent auf tty1 in Markenfarben ($work/wizard-$fw.ppm)" python3 -c "
+import sys; d = open('$work/wizard-$fw.ppm', 'rb').read()
+sys.exit(0 if d.count(bytes([0x3b, 0x3e, 0x44]) * 50) > 200 and d.count(bytes([0xf0, 0x7d, 0x1a])) > 100 else 1)"
+done
+
+fws="ovmf seabios"
+[ "${ONLY:-}" = start ] && fws=""
+for fw in $fws; do
 	echo "== 2. Unbeaufsichtigt ($fw)"
 	fresh_vm "$fw"
 	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install.yaml"
@@ -104,6 +111,7 @@ for fw in ovmf seabios; do
 	qm start "$vmid"
 	check "installiertes System erreichbar ($fw)" reachable
 	check "Root auf ZFS, Mirror, unser Kernel ($fw)" on "test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && zpool status rpool | grep -q mirror && modinfo -F signer zfs | grep -q bashclub"
+	check "Land DE: Europe/Berlin, Tastatur de, Locale de_DE ($fw)" on "test \$(readlink /etc/localtime) = /usr/share/zoneinfo/Europe/Berlin && grep -q 'XKBLAYOUT=\"de\"' /etc/default/keyboard && grep -q LANG=de_DE.UTF-8 /etc/default/locale && locale -a | grep -qi de_DE.utf8"
 	check "Benutzer admin mit sudo, Passwort gesetzt ($fw)" on "id -nG admin | grep -qw sudo && test \$(passwd -S admin | cut -d' ' -f2) = P"
 	check "Paketquellen: non-free-firmware, bashclub testing ($fw)" on "grep -q 'Components: main non-free-firmware' /etc/apt/sources.list.d/debian.sources && grep -q 'apt.bashclub.org/testing/' /etc/apt/sources.list.d/bashclub.sources && apt-get update -q 2>&1 | grep -q apt.bashclub.org && ! apt-get update -q 2>&1 | grep -qE '^(E|W):'"
 done

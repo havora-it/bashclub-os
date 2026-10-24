@@ -8,7 +8,7 @@ testing | release) ;;
 esac
 version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' /src/bashclub_install/__init__.py)
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext >/dev/null
 # Nur der bekannte bashclub-Schlüssel kommt auf die ISO
 fingerprint=5626758A9F0CF7DC27AD2ADFA18CB1DF03D84EF3
 gpg --show-keys --with-colons /src/keys/bashclub-archive-keyring.gpg 2>/dev/null | grep -q "^fpr:::::::::$fingerprint:" || {
@@ -29,7 +29,7 @@ lb config --distribution "$suite" --archive-areas "main contrib non-free-firmwar
 	--bootloaders "syslinux,grub-efi" --uefi-secure-boot enable --memtest memtest86+ \
 	--iso-volume "BASHCLUB_DEBIAN" --iso-application "Debian bashclub Edition" \
 	--iso-publisher "bashclub" --apt-recommends false $proxy \
-	--bootappend-live "boot=live components noprompt live-media-timeout=60 locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin" \
+	--bootappend-live "boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin" \
 	>/dev/null
 cp -r /src/iso/config/. config/
 # Bootloader: Zeitlimit 5 s (sonst wartet das Menü ewig), eigener Menütext,
@@ -38,7 +38,10 @@ lb_share=/usr/share/live/build/bootloaders
 mkdir -p config/bootloaders
 cp -r "$lb_share/grub-pc" "$lb_share/isolinux" "$lb_share/syslinux_common" config/bootloaders/
 rm -f config/bootloaders/grub-pc/splash.png config/bootloaders/isolinux/splash.png
-sed -i -e 's/^set default=0$/set default=0\nset timeout=5/' -e '/^insmod play$/d' -e '/^play /d' config/bootloaders/grub-pc/config.cfg
+# gfxpayload=keep weg: Der Kernel wählt die Auflösung selbst, statt GRUBs
+# 800x600 zu übernehmen und danach umzuschalten
+sed -i -e 's/^set default=0$/set default=0\nset timeout=5/' -e '/^insmod play$/d' -e '/^play /d' \
+	-e '/gfxpayload=keep/d' config/bootloaders/grub-pc/config.cfg
 sed -i 's/^timeout 0$/timeout 50/' config/bootloaders/isolinux/isolinux.cfg
 # bashclub-Branding: Splash mit Logo, Auswahl und Fortschritt in Orange
 cp /src/iso/branding/splash.svg config/bootloaders/splash.svg
@@ -51,6 +54,10 @@ cp /src/iso/bootloaders/live.cfg.in config/bootloaders/syslinux_common/live.cfg.
 sed -i 's/Memory Diagnostic Tool (@MEMTEST_VERSION@)/Speichertest \/ Memory test (@MEMTEST_VERSION@)/; s/\^Memory Diagnostic Tool/^Speichertest \/ Memory test/' \
 	config/bootloaders/grub-pc/memtest.cfg config/bootloaders/syslinux_common/memtest.cfg
 sed -i '/memtest/Id' config/bootloaders/syslinux_common/utilities.cfg
+# isolinux kennt kein UTF-8, nur CP437 (Umlaute); Titel weg, das Logo steht darüber
+iconv -f UTF-8 -t CP437 config/bootloaders/syslinux_common/live.cfg.in >/tmp/live.cfg.in
+mv /tmp/live.cfg.in config/bootloaders/syslinux_common/live.cfg.in
+sed -i 's/^menu title.*/menu title/' config/bootloaders/syslinux_common/menu.cfg
 # Pakete für das Live-System (lokales Repo) und für die Zielinstallation
 mkdir -p config/packages.chroot config/includes.chroot/usr/share/bashclub-install/packages \
 	config/includes.chroot/usr/share/bashclub-install/zbm
@@ -64,6 +71,13 @@ cp /zbm/zfsbootmenu.EFI /zbm/vmlinuz-bootmenu /zbm/initramfs-bootmenu.img config
 cp -r /src/bashclub_install /src/schema /src/keys config/includes.chroot/usr/share/bashclub-install/
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
 find config/includes.chroot/usr/share/bashclub-install -name __pycache__ -prune -exec rm -r {} +
+# Übersetzungen des Installers (po/<sprache>.po → .mo)
+for po in /src/po/*.po; do
+	language=$(basename "$po" .po)
+	mo=config/includes.chroot/usr/share/bashclub-install/bashclub_install/locale/$language/LC_MESSAGES
+	mkdir -p "$mo"
+	msgfmt --check -o "$mo/bashclub-install.mo" "$po"
+done
 lb build >/build/lb.log 2>&1 || { tail -40 /build/lb.log; exit 1; }
 iso="bashclub-debian-$suite-$CHANNEL-$version-$(date +%Y%m%d)-amd64.iso"
 mv live-image-amd64.hybrid.iso "/out/$iso"
