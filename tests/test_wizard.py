@@ -1,17 +1,23 @@
 """Assistent mit vorgegebenen Antworten (Attrappe statt whiptail)."""
 
+import shutil
+import subprocess
+from pathlib import Path
+
 import pytest
 import yaml
 
-from bashclub_install import wizard
-from bashclub_install.cli import OK, USAGE, main
-from conftest import TB, disk, ids
+from bashclub_install import cli, i18n, regions, wizard
+from bashclub_install.cli import OK, SHELL, USAGE, boot_language, main
+from conftest import ids
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class ScriptedUI:
     def __init__(self, answers):
         self.answers = list(answers)
-        self.messages, self.choices, self.texts = [], [], []
+        self.messages, self.choices, self.texts, self.defaults = [], [], [], []
 
     def _next(self):
         answer = self.answers.pop(0)
@@ -23,19 +29,23 @@ class ScriptedUI:
         self.messages.append(text)
 
     def ask(self, text, default=""):
+        self.texts.append(text)
         answer = self._next()
         return default if answer is None else answer
 
     def password(self, text):
         return self._next()
 
-    def yesno(self, text):
+    def yesno(self, text, default_no=False):
+        self.texts.append(text)
         return self._next()
 
-    def choose(self, text, options):
+    def choose(self, text, options, default=None):
         self.texts.append(text)
         self.choices.append([k for k, _ in options])
-        return self._next()
+        self.defaults.append(default)
+        answer = self._next()
+        return default if answer is None else answer
 
     def choose_many(self, text, options):
         self.texts.append(text)
@@ -43,52 +53,84 @@ class ScriptedUI:
         return self._next()
 
 
-KEY = "ssh-ed25519 AAAAtest test"
 PW = "geheim123"
 REAL_HASH = wizard.hash_password
+# Sprache, Land, Zeitzone, Tastatur jeweils mit der Vorauswahl; Rechnername
+REGION = [None, None, None, None, "h"]
+# DHCP, Benutzer admin mit Passwort
+ACCESS = [True, None, PW, PW]
 
 
 @pytest.fixture(autouse=True)
-def fake_hash(monkeypatch):
+def fakes(monkeypatch):
     monkeypatch.setattr(wizard, "hash_password", lambda p: f"$6$test${p}")
     monkeypatch.setattr(wizard, "apply_keyboard", lambda layout: None)
+    yield
+    i18n.set_language("de")
 
 
-def test_mirror_and_raidz2(disks, tmp_path):
+def test_full_run_defaults_german(disks, tmp_path):
     ui = ScriptedUI([
-        "de",                                          # Tastatur
-        "server",                                      # Hostname
+        *REGION, *ACCESS,
         ids("nvme-A", "nvme-B"),                       # Boot-Pool (2 Platten: nur mirror, keine Frage)
         True, None, ids(*(f"ata-HDD{i}" for i in range(1, 7))), "raidz2", None,   # tank
         False,                                         # kein weiterer Pool
-        True,                                          # DHCP
-        None, PW, PW, KEY,
     ])
     cfg = wizard.run(ui, disks)
+    assert (cfg["language"], cfg["country"], cfg["timezone"], cfg["keyboard"]) == ("de", "DE", "Europe/Berlin", "de")
+    assert cfg["users"] == [{"name": "admin", "password_hash": f"$6$test${PW}", "sudo": True}]
     assert cfg["pools"][0] == {"name": "rpool", "boot": True, "layout": "mirror", "disks": ids("nvme-A", "nvme-B")}
     assert cfg["pools"][1]["layout"] == "raidz2" and cfg["pools"][1]["mountpoint"] == "/tank"
-    assert "wipe" not in cfg
-    # Installationsmedium nie in der Auswahl; Boot-Platten für tank nicht mehr angeboten
-    assert "/dev/disk/by-id/usb-Stick" not in ui.choices[1]
-    assert "/dev/disk/by-id/nvme-A" not in ui.choices[2]
-    assert "raidz2" in ui.choices[3] and "raidz1" in ui.choices[3]
+    assert "wipe" not in cfg and "ssh_authorized_keys" not in cfg
+    # Reihenfolge: Sprache, Land, Zeitzone, Tastatur, …, Boot-Platten, Datenpool-Platten
+    assert ui.defaults[:4] == ["de", "DE", "Europe/Berlin", "de"]
+    assert "/dev/disk/by-id/usb-Stick" not in ui.choices[4]          # Installationsmedium nie angeboten
+    assert "/dev/disk/by-id/nvme-A" not in ui.choices[5]             # Boot-Platten nicht mehr für tank
+    assert "raidz2" in ui.choices[6] and "raidz1" in ui.choices[6]
+    assert "2 oder 3 → Mirror (automatisch)" in next(t for t in ui.texts if t.startswith("Boot-Pool"))
     ok, text = wizard.summary(cfg, disks)
-    assert ok and "Pool tank: raidz2" in text
+    assert ok and "Pool tank: raidz2" in text and "Zeitzone: Europe/Berlin" in text
     path = tmp_path / "install.yaml"
     wizard.save(cfg, path)
     assert yaml.safe_load(path.read_text())["pools"][1]["disks"] == cfg["pools"][1]["disks"]
 
 
+def test_country_sets_suggestions(disks):
+    applied = []
+    ui = ScriptedUI(["fr", "LU", None, None, "h", *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, keyboard=applied.append)
+    assert cfg["timezone"] == "Europe/Luxembourg" and cfg["keyboard"] == "ch(fr)" and applied == ["ch(fr)"]
+    assert ui.defaults[1] == "FR"                                     # Land passend zur Sprache vorgeschlagen
+    assert ui.choices[3][0] == "ch(fr)"                               # Tastatur des Landes zuerst
+    assert set(ui.choices[1]) == set(regions.COUNTRIES)
+
+
+def test_timezone_other(disks):
+    ui = ScriptedUI([None, "PT", wizard.OTHER, "Europe/Dublin", None, "h", *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks)
+    assert cfg["timezone"] == "Europe/Dublin"
+    assert ui.choices[2] == ["Europe/Lisbon", "Atlantic/Madeira", "Atlantic/Azores", wizard.OTHER]
+
+
+def test_language_switches_texts(disks):
+    if not shutil.which("msgfmt"):
+        pytest.skip("msgfmt fehlt")
+    subprocess.run(["sh", str(ROOT / "po" / "build.sh")], check=True)
+    ui = ScriptedUI(["en", None, None, None, "h", *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks)
+    assert cfg["language"] == "en" and cfg["country"] == "GB" and cfg["keyboard"] == "gb"
+    assert any(t.startswith("Country") for t in ui.texts)
+    assert ui.texts[0].endswith("Sprache / Language:")
+
+
 def test_single_layout_chosen_automatically(disks):
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, True, None, PW, PW, KEY])
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False])
     assert wizard.run(ui, disks)["pools"][0]["layout"] == "single"
-    # Die Regel steht über der Plattenauswahl
-    assert "2 oder 3 → Mirror (automatisch)" in ui.texts[1]
 
 
 def test_no_layout_asks_again(disks):
     # Erst keine Platte gewählt, dann eine
-    ui = ScriptedUI(["de", "h", [], ids("nvme-A"), False, True, None, PW, PW, KEY])
+    ui = ScriptedUI([*REGION, *ACCESS, [], ids("nvme-A"), False])
     assert wizard.run(ui, disks)["pools"][0]["disks"] == ids("nvme-A")
     assert "kein passendes Layout" in ui.messages[0]
 
@@ -96,28 +138,31 @@ def test_no_layout_asks_again(disks):
 def test_used_disk_needs_confirmation(disks):
     # Nur das eingetippte Wort zählt, ein „ja“ oder leeres OK nicht
     for answer in ("", "ja", "löschen"):
-        ui = ScriptedUI(["de", "h", ids("ata-Alt"), False, True, None, PW, PW, KEY, answer])
+        ui = ScriptedUI([*REGION, *ACCESS, ids("ata-Alt"), False, answer])
         with pytest.raises(wizard.Cancelled):
             wizard.run(ui, disks)
-    ui = ScriptedUI(["de", "h", ids("ata-Alt"), False, True, None, PW, PW, KEY, "LÖSCHEN"])
-    assert wizard.run(ui, disks)["wipe"] is True
+    for answer in ("LÖSCHEN", "LOSCHEN"):                             # auch ohne Ö (US-Tastatur)
+        ui = ScriptedUI([*REGION, *ACCESS, ids("ata-Alt"), False, answer])
+        assert wizard.run(ui, disks)["wipe"] is True
 
 
 def test_static_network(disks):
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, False, "192.168.10.5/24", "192.168.10.1", "9.9.9.9 1.1.1.1", None, PW, PW, KEY])
+    ui = ScriptedUI([*REGION, False, "192.168.10.5/24", "192.168.10.1", "9.9.9.9 1.1.1.1", None, PW, PW,
+                     ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["network"] == {"dhcp": False, "address": "192.168.10.5/24", "gateway": "192.168.10.1",
                               "dns": ["9.9.9.9", "1.1.1.1"]}
 
 
 def test_one_entry_per_physical_disk(disks):
+    from conftest import TB, disk
     disks["/dev/disk/by-id/wwn-0xA"] = disk("wwn-0xA", 2 * TB, path="/dev/nvme-A")
     names = wizard.physical_disks(disks)
     assert "/dev/disk/by-id/nvme-A" in names and "/dev/disk/by-id/wwn-0xA" not in names
 
 
 def test_cli_wizard(disks, tmp_path):
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, True, None, PW, PW, KEY])
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False])
     out = tmp_path / "x.yaml"
     assert main(["wizard", "--output", str(out)], discover=lambda: disks, ui=ui) == OK
     assert out.exists() and "Gespeichert" in ui.messages[-1]
@@ -127,60 +172,54 @@ def test_cli_wizard(disks, tmp_path):
 
 
 def test_boot_pool_never_offers_raidz(disks):
-    ui = ScriptedUI(["de", "h", ids(*(f"ata-HDD{i}" for i in range(1, 5))), "raid10", False, True, None, PW, PW, KEY])
+    ui = ScriptedUI([*REGION, *ACCESS, ids(*(f"ata-HDD{i}" for i in range(1, 5))), "raid10", False])
     cfg = wizard.run(ui, disks)
-    assert ui.choices[2] == ["mirror", "raid10"] and cfg["pools"][0]["layout"] == "raid10"
-
-
-def test_user_with_password_key_optional(disks):
-    # Ohne Schlüssel: Benutzer mit Passwort, sudo
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, True, "thorsten", PW, PW, ""])
-    cfg = wizard.run(ui, disks)
-    assert cfg["users"] == [{"name": "thorsten", "password_hash": f"$6$test${PW}", "sudo": True}]
-    assert "ssh_authorized_keys" not in cfg
-    ok, _ = wizard.summary(cfg, disks)
-    assert ok
+    assert ui.choices[5] == ["mirror", "raid10"] and cfg["pools"][0]["layout"] == "raid10"
 
 
 def test_password_too_short_or_mismatch_asks_again(disks):
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, True, "root", "admin", "kurz", PW, "anders123", PW, PW, ""])
+    ui = ScriptedUI([*REGION, True, "root", "admin", "kurz", PW, "anders123", PW, PW, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["users"][0]["name"] == "admin"
     assert [m for m in ui.messages if "Ungültiger Name" in m]
     assert [m for m in ui.messages if "zu kurz" in m] and [m for m in ui.messages if "stimmen nicht" in m]
 
 
-def test_keys_from_url(disks):
-    fetched = []
-
-    def fetch(url):
-        fetched.append(url)
-        return "ssh-ed25519 AAAAone a\n\nssh-rsa AAAAtwo b\n"
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, True, None, PW, PW, "https://github.com/thorsten.keys"])
-    cfg = wizard.run(ui, disks, fetch=fetch)
-    assert fetched == ["https://github.com/thorsten.keys"]
-    assert cfg["users"][0]["ssh_authorized_keys"] == ["ssh-ed25519 AAAAone a", "ssh-rsa AAAAtwo b"]
-
-
-def test_not_a_key_asks_again(disks):
-    ui = ScriptedUI(["de", "h", ids("nvme-A"), False, True, None, PW, PW, "hallo", KEY])
-    cfg = wizard.run(ui, disks)
-    assert cfg["users"][0]["ssh_authorized_keys"] == [KEY]
-    assert "kein SSH-Schlüssel" in ui.messages[-1]
-
-
-
 def test_hash_password_real():
-    import shutil
     if not shutil.which("openssl"):
         pytest.skip("openssl fehlt")
     value = REAL_HASH("geheim123")
     assert value.startswith("$6$") and "geheim123" not in value
 
 
-def test_keyboard_first_and_applied(disks):
-    applied = []
-    ui = ScriptedUI(["us", "h", ids("nvme-A"), False, True, None, PW, PW, ""])
-    cfg = wizard.run(ui, disks, keyboard=applied.append)
-    assert applied == ["us"] and cfg["keyboard"] == "us"
-    assert ui.choices[0] == ["de", "us", "ch"]
+def test_boot_language(tmp_path):
+    cmdline = tmp_path / "cmdline"
+    cmdline.write_text("boot=live locales=fr_FR.UTF-8 keyboard-layouts=fr\n")
+    assert boot_language(cmdline) == "fr"
+    cmdline.write_text("boot=live locales=sv_SE.UTF-8\n")             # nicht übersetzt → Deutsch
+    assert boot_language(cmdline) == "de"
+    assert boot_language(tmp_path / "fehlt") == "de"
+
+
+class FakeRunner:
+    def __init__(self, log):
+        self.log = log
+
+
+def test_tui_installs_after_confirmation(disks, tmp_path, monkeypatch):
+    installed = []
+    monkeypatch.setattr(cli.install, "install", lambda cfg, *a, **kw: installed.append(cfg))
+    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z", "--log", str(tmp_path / "log"),
+                                    "--output", str(tmp_path / "run" / "install.yaml")])
+    # Erst „Nein“ bei „Jetzt installieren?“ → Assistent von vorn; dann „Ja“
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False, False, *REGION, *ACCESS, ids("nvme-A"), False, True])
+    assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de") == OK
+    assert len(installed) == 1 and installed[0]["timezone"] == "Europe/Berlin"
+    assert (tmp_path / "run" / "install.yaml").exists()
+    assert "Installation abgeschlossen" in ui.messages[-1]
+
+
+def test_tui_cancel_gives_shell(disks, tmp_path):
+    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
+    ui = ScriptedUI([wizard.Cancelled, False])
+    assert cli.tui(args, lambda: disks, ui, language="de") == SHELL

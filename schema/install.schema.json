@@ -97,23 +97,40 @@
         }
       }
     },
-    "locale": {
-      "type": "string",
-      "default": "C.UTF-8"
-    },
-    "timezone": {
-      "type": "string",
-      "default": "Etc/UTC"
-    },
-    "keyboard": {
+    "language": {
       "type": "string",
       "enum": [
         "de",
-        "us",
-        "ch"
+        "en",
+        "fr",
+        "it",
+        "es",
+        "nl",
+        "pl"
       ],
       "default": "de",
-      "description": "Tastaturlayout (XKB): de Deutsch, us English (US), ch Schweiz"
+      "description": "Sprache des Assistenten und Vorgabe für locale"
+    },
+    "country": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}$",
+      "default": "DE",
+      "description": "Land (ISO 3166-1); Vorgabe für timezone, keyboard und locale"
+    },
+    "timezone": {
+      "type": "string",
+      "pattern": "^[A-Za-z_]+(/[A-Za-z_+-]+)*$",
+      "description": "Zeitzone (tzdata); Standard: erste Zeitzone des Landes"
+    },
+    "keyboard": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(\\([a-z_]+\\))?$",
+      "description": "Tastatur als XKB-Layout, Variante in Klammern, z. B. de, ch(fr); Standard aus dem Land"
+    },
+    "locale": {
+      "type": "string",
+      "pattern": "^[A-Za-z_]+\\.UTF-8$",
+      "description": "z. B. de_DE.UTF-8; Standard aus language und country"
     },
     "ssh_authorized_keys": {
       "type": "array",

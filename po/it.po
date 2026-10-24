@@ -1,0 +1,330 @@
+# Italian translations for bashclub-install.
+# Entwurf (Claude, 2026-10-24); Korrekturen von Muttersprachlern willkommen.
+msgid ""
+msgstr ""
+"Project-Id-Version: bashclub-install\n"
+"PO-Revision-Date: 2026-10-24 00:00+0200\n"
+"Last-Translator: Claude (Entwurf)\n"
+"Language-Team: bashclub <thorsten@bashclub.org>\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: bashclub_install/cli.py:63
+msgid "Assistent abgebrochen."
+msgstr "Procedura annullata."
+
+#: bashclub_install/cli.py:64
+msgid "Neu beginnen? (Nein: Shell, zurück mit exit)"
+msgstr "Ricominciare? (No: shell, ritorno con exit)"
+
+#: bashclub_install/cli.py:70
+msgid "Die Konfiguration hat Fehler:"
+msgstr "La configurazione contiene errori:"
+
+#: bashclub_install/cli.py:72
+msgid "Zusammenfassung"
+msgstr "Riepilogo"
+
+#: bashclub_install/cli.py:73
+msgid "Jetzt installieren?"
+msgstr "Installare ora?"
+
+#: bashclub_install/cli.py:73
+msgid "Die gewählten Platten werden GELÖSCHT."
+msgstr "I dischi selezionati verranno CANCELLATI."
+
+#: bashclub_install/cli.py:84
+msgid "Installation fehlgeschlagen:"
+msgstr "Installazione non riuscita:"
+
+#: bashclub_install/cli.py:85
+msgid "Shell öffnen? (Nein: Assistent erneut)"
+msgstr "Aprire una shell? (No: ripeti la procedura)"
+
+#: bashclub_install/cli.py:88
+msgid "Installation abgeschlossen."
+msgstr "Installazione completata."
+
+#: bashclub_install/cli.py:89
+msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
+msgstr "Rimuovere il supporto di installazione; OK riavvia il computer."
+
+#: bashclub_install/install.py:127
+msgid "Hostid festlegen (gleich für Live-System und Installation)"
+msgstr "Impostare l'hostid (uguale per sistema live e installazione)"
+
+#: bashclub_install/install.py:138
+#, python-brace-format
+msgid "Debian {suite} nach {target} (debootstrap)"
+msgstr "Debian {suite} in {target} (debootstrap)"
+
+#: bashclub_install/install.py:146
+msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
+msgstr "Pacchetti: kernel con OpenZFS, shim, SSH"
+
+#: bashclub_install/install.py:157
+msgid "Benutzer anlegen"
+msgstr "Creare gli utenti"
+
+#: bashclub_install/install.py:163
+msgid "Bootfähig machen: jede ESP des Boot-Pools"
+msgstr "Rendere avviabile: ogni ESP del pool di avvio"
+
+#: bashclub_install/install.py:175
+msgid "Pools in die Cache-Datei, initramfs neu bauen"
+msgstr "Pool nel file di cache, ricostruire l'initramfs"
+
+#: bashclub_install/install.py:185
+msgid "Pools exportieren"
+msgstr "Esportare i pool"
+
+#: bashclub_install/install.py:189
+msgid "Fertig. Nach dem Neustart startet ZFSBootMenu das System."
+msgstr "Fatto. Dopo il riavvio ZFSBootMenu avvia il sistema."
+
+#: bashclub_install/plan.py:44
+#, python-brace-format
+msgid "{disk}: löschen ({content})"
+msgstr "{disk}: cancellare ({content})"
+
+#: bashclub_install/plan.py:63
+#, python-brace-format
+msgid "aus {width}er-Mirrors"
+msgstr "di mirror da {width}"
+
+#: bashclub_install/plan.py:64
+#, python-brace-format
+msgid "Pool {name}: {shape} über {disks}"
+msgstr "Pool {name}: {shape} su {disks}"
+
+#: bashclub_install/plan.py:68
+#, python-brace-format
+msgid "je Platte ESP {size} + ZFS"
+msgstr "per disco ESP {size} + ZFS"
+
+#: bashclub_install/plan.py:76
+#, python-brace-format
+msgid "{disk}: partitionieren"
+msgstr "{disk}: partizionare"
+
+#: bashclub_install/plan.py:77
+msgid "Partitionen abwarten"
+msgstr "Attendere le partizioni"
+
+#: bashclub_install/plan.py:79
+#, python-brace-format
+msgid "{disk}: FAT32 für die ESP"
+msgstr "{disk}: FAT32 per l'ESP"
+
+#: bashclub_install/plan.py:81
+#, python-brace-format
+msgid "Pool {name} anlegen"
+msgstr "Creare il pool {name}"
+
+#: bashclub_install/plan.py:86
+msgid "Boot Environments"
+msgstr "Ambienti di avvio"
+
+#: bashclub_install/plan.py:96
+#, python-brace-format
+msgid "eingehängt unter {path}"
+msgstr "montato su {path}"
+
+#: bashclub_install/wizard.py:49
+msgid "LÖSCHEN"
+msgstr "CANCELLA"
+
+#: bashclub_install/wizard.py:61
+msgid "OK"
+msgstr "OK"
+
+#: bashclub_install/wizard.py:61
+msgid "Abbrechen"
+msgstr "Annulla"
+
+#: bashclub_install/wizard.py:62
+msgid "Ja"
+msgstr "Sì"
+
+#: bashclub_install/wizard.py:62
+msgid "Nein"
+msgstr "No"
+
+#: bashclub_install/wizard.py:110
+msgid "in Benutzung"
+msgstr "in uso"
+
+#: bashclub_install/wizard.py:110
+msgid "belegt"
+msgstr "contiene dati"
+
+#: bashclub_install/wizard.py:110
+msgid "leer"
+msgstr "vuoto"
+
+#: bashclub_install/wizard.py:115
+msgid "eine Platte"
+msgstr "un disco"
+
+#: bashclub_install/wizard.py:115
+msgid "Spiegel über alle Platten"
+msgstr "mirror su tutti i dischi"
+
+#: bashclub_install/wizard.py:116
+msgid "gestreifte 2er-Spiegel"
+msgstr "mirror da 2 in striping"
+
+#: bashclub_install/wizard.py:120
+msgid "RAIDZ1 (eine Platte darf ausfallen)"
+msgstr "RAIDZ1 (può guastarsi un disco)"
+
+#: bashclub_install/wizard.py:121
+msgid "RAIDZ2 (zwei Platten dürfen ausfallen)"
+msgstr "RAIDZ2 (possono guastarsi due dischi)"
+
+#: bashclub_install/wizard.py:122
+msgid "RAIDZ3 (drei Platten dürfen ausfallen)"
+msgstr "RAIDZ3 (possono guastarsi tre dischi)"
+
+#: bashclub_install/wizard.py:137
+msgid "Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
+msgstr "Nessun layout adatto a questa selezione. Scegliere altri dischi."
+
+#: bashclub_install/wizard.py:139
+#, python-brace-format
+msgid "Layout für {count} Platte(n):"
+msgstr "Layout per {count} disco/i:"
+
+#: bashclub_install/wizard.py:170
+msgid "Land (bestimmt Vorschläge für Zeitzone und Tastatur):"
+msgstr "Paese (determina i suggerimenti per fuso orario e tastiera):"
+
+#: bashclub_install/wizard.py:176
+msgid "Andere …"
+msgstr "Altro …"
+
+#: bashclub_install/wizard.py:177 bashclub_install/wizard.py:179
+msgid "Zeitzone:"
+msgstr "Fuso orario:"
+
+#: bashclub_install/wizard.py:188
+msgid "Tastatur:"
+msgstr "Tastiera:"
+
+#: bashclub_install/wizard.py:193
+msgid "Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"
+msgstr "Utente con diritti sudo (root non accede con password):"
+
+#: bashclub_install/wizard.py:196
+msgid "Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."
+msgstr "Nome non valido: lettere minuscole, cifre, - e _, non root."
+
+#: bashclub_install/wizard.py:198
+#, python-brace-format
+msgid "Passwort für {name} (mindestens 8 Zeichen):"
+msgstr "Password per {name} (almeno 8 caratteri):"
+
+#: bashclub_install/wizard.py:200
+msgid "Das Passwort ist zu kurz."
+msgstr "La password è troppo corta."
+
+#: bashclub_install/wizard.py:201
+msgid "Passwort wiederholen:"
+msgstr "Ripetere la password:"
+
+#: bashclub_install/wizard.py:202
+msgid "Die Passwörter stimmen nicht überein."
+msgstr "Le password non coincidono."
+
+#: bashclub_install/wizard.py:215
+msgid "keine freie Platte gefunden"
+msgstr "nessun disco libero trovato"
+
+#: bashclub_install/wizard.py:223
+msgid "Rechnername (Hostname):"
+msgstr "Nome del computer (hostname):"
+
+#: bashclub_install/wizard.py:225
+msgid "Netzwerk per DHCP?"
+msgstr "Configurare la rete tramite DHCP?"
+
+#: bashclub_install/wizard.py:228
+msgid "Adresse mit Präfix (z. B. 192.168.10.5/24):"
+msgstr "Indirizzo con prefisso (ad es. 192.168.10.5/24):"
+
+#: bashclub_install/wizard.py:229
+msgid "Gateway:"
+msgstr "Gateway:"
+
+#: bashclub_install/wizard.py:230
+msgid "DNS-Server (Leerzeichen getrennt):"
+msgstr "Server DNS (separati da spazi):"
+
+#: bashclub_install/wizard.py:234
+msgid "Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition."
+msgstr "Pool di avvio (sistema): scegliere i dischi. Ognuno riceve una partizione EFI."
+
+#: bashclub_install/wizard.py:235
+msgid ""
+"Layout nach Anzahl: 1 Platte → Single, 2 oder 3 → Mirror (automatisch);\n"
+"ab 4 (gerade Anzahl) Auswahl Mirror oder RAID10."
+msgstr ""
+"Layout in base al numero: 1 disco → single, 2 o 3 → mirror (automatico);\n"
+"da 4 (numero pari) scelta tra mirror e RAID10."
+
+#: bashclub_install/wizard.py:242
+msgid "Weiteren Datenpool aus den übrigen Platten anlegen?"
+msgstr "Creare un altro pool di dati con i dischi rimanenti?"
+
+#: bashclub_install/wizard.py:244
+msgid "Name des Pools:"
+msgstr "Nome del pool:"
+
+#: bashclub_install/wizard.py:245
+#, python-brace-format
+msgid "Platten für Pool {name}:"
+msgstr "Dischi per il pool {name}:"
+
+#: bashclub_install/wizard.py:246
+msgid ""
+"Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
+"u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."
+msgstr ""
+"Layout in base al numero: 1 → single, 2 → mirror (automatico); da 3 a scelta,\n"
+"ad es. RAIDZ1 (da 3), RAIDZ2 (da 4), RAIDZ3 (da 5), RAID10 (da 4, pari)."
+
+#: bashclub_install/wizard.py:249
+#, python-brace-format
+msgid "Mountpoint von {name}:"
+msgstr "Punto di montaggio di {name}:"
+
+#: bashclub_install/wizard.py:258
+msgid "Diese Platten sind belegt und werden GELÖSCHT:"
+msgstr "Questi dischi contengono dati e verranno CANCELLATI:"
+
+#: bashclub_install/wizard.py:259
+#, python-brace-format
+msgid "Zum Bestätigen {word} eintippen:"
+msgstr "Digitare {word} per confermare:"
+
+#: bashclub_install/wizard.py:272
+msgid "Sprache"
+msgstr "Lingua"
+
+#: bashclub_install/wizard.py:272
+msgid "Zeitzone"
+msgstr "Fuso orario"
+
+#: bashclub_install/wizard.py:273
+msgid "Tastatur"
+msgstr "Tastiera"
+
+#: bashclub_install/wizard.py:274
+msgid "Rechnername"
+msgstr "Nome del computer"
+
+#: bashclub_install/wizard.py:274
+msgid "Benutzer"
+msgstr "Utenti"

@@ -8,6 +8,7 @@ from pathlib import Path
 import jsonschema
 import yaml
 
+from bashclub_install import regions
 from bashclub_install.disks import human
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "install.schema.json"
@@ -62,6 +63,12 @@ def check(data, disks):
         return None, findings
     config = _defaults(schema, copy.deepcopy(data))
     findings += _pools(config, disks)
+    if config["country"] not in regions.COUNTRIES:
+        findings.append(Finding(WARNING, "country", f"{config['country']} ist nicht in der Länderliste; "
+                                "timezone und keyboard bitte angeben"))
+    zoneinfo = Path("/usr/share/zoneinfo")
+    if zoneinfo.is_dir() and not (zoneinfo / config["timezone"]).is_file():
+        findings.append(Finding(ERROR, "timezone", f"unbekannte Zeitzone {config['timezone']}"))
     for user in config["users"]:
         if user["name"] == "root":
             findings.append(Finding(ERROR, "users", "root ist kein zusätzlicher Benutzer (Schlüssel für root: ssh_authorized_keys)"))
@@ -89,6 +96,13 @@ def _defaults(schema, config):
     for key, prop in network.items():
         if "default" in prop:
             config["network"].setdefault(key, copy.deepcopy(prop["default"]))
+    country = regions.COUNTRIES.get(config["country"])
+    if country:
+        config.setdefault("timezone", country[1][0])
+        config.setdefault("keyboard", country[2])
+    config.setdefault("timezone", "Etc/UTC")
+    config.setdefault("keyboard", "us")
+    config.setdefault("locale", regions.locale_for(config["language"], config["country"]))
     repo = schema["properties"]["bashclub_repo"]["properties"]
     for key, prop in repo.items():
         if "default" in prop:

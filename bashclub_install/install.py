@@ -14,7 +14,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from bashclub_install import plan
+from bashclub_install import plan, regions
+from bashclub_install.i18n import _
 
 T = plan.TARGET
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
@@ -123,7 +124,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         raise InstallError(f"{zbm_dir}: es fehlt {', '.join(missing)}")
     boot = next(p for p in config["pools"] if p["boot"])
 
-    out("Hostid festlegen (gleich für Live-System und Installation)")
+    out(_("Hostid festlegen (gleich für Live-System und Installation)"))
     if not Path("/etc/hostid").exists():
         runner.run(["zgenhostid"])
     for step in config["hooks"]["pre_partition"]:
@@ -134,7 +135,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         if step.argv:
             runner.run(step.argv)
 
-    out(f"Debian {config['suite']} nach {T} (debootstrap)")
+    out(_("Debian {suite} nach {target} (debootstrap)").format(suite=config["suite"], target=T))
     runner.run(["debootstrap", "--include=ca-certificates,curl", config["suite"], T, config["mirror"]])
     shutil.copy("/etc/hostid", f"{T}/etc/hostid")
     _write_system_files(config)
@@ -142,7 +143,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
     shutil.copy("/etc/resolv.conf", f"{T}/etc/resolv.conf", follow_symlinks=True)
     mounts = _bind_mounts(runner)
     try:
-        out("Pakete: Kernel mit OpenZFS, shim, SSH")
+        out(_("Pakete: Kernel mit OpenZFS, shim, SSH"))
         cache = Path(T, "var/cache/bashclub-install")
         cache.mkdir(parents=True, exist_ok=True)
         for f in packages:
@@ -152,13 +153,14 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
                        *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
                        *microcode(Path("/proc/cpuinfo").read_text(), config["components"])])
         runner.chroot(["systemctl", "enable", "systemd-networkd", "systemd-resolved", "ssh"])
-        out("Benutzer anlegen")
+        runner.chroot(["locale-gen"])
+        out(_("Benutzer anlegen"))
         _create_users(config, runner)
         runner.run(["zfs", "set", "org.zfsbootmenu:commandline=quiet", f"{boot['name']}/ROOT"])
         for step in config["hooks"]["post_install"]:
             runner.chroot(["sh", "-c", step])
         _write_first_boot(config)
-        out("Bootfähig machen: jede ESP des Boot-Pools")
+        out(_("Bootfähig machen: jede ESP des Boot-Pools"))
         for index, name in enumerate(boot["disks"], 1):
             _setup_esp(config, name, index, zbm, runner)
         if Path("/sys/firmware/efi").is_dir() and "uefi" in config["firmware"]:
@@ -170,7 +172,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
                                "-L", f"bashclub {index}", "-l", r"\EFI\bashclub\shimx64.efi"])
         # Alle Pools in die Cache-Datei des neuen Systems: zfs-import-cache
         # importiert sie beim Start (zfs-import-scan läuft nur ohne Cache)
-        out("Pools in die Cache-Datei, initramfs neu bauen")
+        out(_("Pools in die Cache-Datei, initramfs neu bauen"))
         for pool in config["pools"]:
             runner.run(["zpool", "set", "cachefile=/etc/zfs/zpool.cache", pool["name"]])
         Path(T, "etc/zfs").mkdir(parents=True, exist_ok=True)
@@ -180,11 +182,11 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         for target in reversed(mounts):
             runner.run(["umount", "-l", target])
 
-    out("Pools exportieren")
+    out(_("Pools exportieren"))
     runner.run(["zfs", "umount", "-a"])
     for pool in reversed(config["pools"]):
         runner.run(["zpool", "export", pool["name"]])
-    out("Fertig. Nach dem Neustart startet ZFSBootMenu das System.")
+    out(_("Fertig. Nach dem Neustart startet ZFSBootMenu das System."))
 
 
 def _package_files(directory):
@@ -232,8 +234,15 @@ def _write_system_files(config):
         os.chmod(Path(T, "root/.ssh"), 0o700)
     _write("/etc/ssh/sshd_config.d/00-bashclub.conf", sshd_config(config))
     _write("/etc/default/locale", f"LANG={config['locale']}\n")
-    _write("/etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{config["keyboard"]}"\nXKBVARIANT=""\n'
+    layout, variant = regions.split_keyboard(config["keyboard"])
+    _write("/etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{layout}"\nXKBVARIANT="{variant}"\n'
            'XKBOPTIONS=""\nBACKSPACE="guess"\n')
+    # Schrift mit allen lateinischen Sonderzeichen (ą, ł, ő, č …) auf der Konsole
+    _write("/etc/default/console-setup", 'ACTIVE_CONSOLES="/dev/tty[1-6]"\nCHARMAP="UTF-8"\nCODESET="Uni2"\n'
+           'FONTFACE="Terminus"\nFONTSIZE="8x16"\n')
+    # Gewählte Locale und en_US als Rückfall erzeugen
+    locales = dict.fromkeys([config["locale"], "en_US.UTF-8"])
+    _write("/etc/locale.gen", "".join(f"{name} UTF-8\n" for name in locales))
     Path(T, "etc/localtime").unlink(missing_ok=True)
     os.symlink(f"/usr/share/zoneinfo/{config['timezone']}", Path(T, "etc/localtime"))
     # Root liegt auf ZFS, ZFSBootMenu startet das Boot Environment; keine fstab-Einträge

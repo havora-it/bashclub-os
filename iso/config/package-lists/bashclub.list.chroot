@@ -30,5 +30,9 @@ openssh-client
 pciutils
 smartmontools
 nvme-cli
+# Länder- und Tastaturnamen in der Sprache des Assistenten
+iso-codes
+xkb-data
+tzdata
 # Schrift für das Splash-Bild (rsvg im chroot)
 fonts-dejavu-core

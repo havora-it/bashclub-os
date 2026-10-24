@@ -2,6 +2,13 @@
 set -e
 chmod 0755 /usr/sbin/bashclub-install /usr/sbin/bashclub-installer-tui
 systemctl enable bashclub-installer.service dhcpcd.service
+# Übersetzungen nur für die Sprachen des Assistenten behalten (spart Platz)
+for dir in /usr/share/locale/*/; do
+	case $(basename "$dir") in
+	de* | en* | fr* | it* | es* | nl* | pl* | locale.alias) ;;
+	*) rm -rf "$dir" ;;
+	esac
+done
 systemctl mask getty@tty1.service
 # Vorhandene Platten nur lesen: kein automatischer Import oder Mount von
 # ZFS-Pools (ein Import schreibt in den Pool), bis der Assistent bestätigt ist

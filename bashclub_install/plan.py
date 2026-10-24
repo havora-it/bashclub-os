@@ -7,6 +7,7 @@ mit -R /mnt angelegt, das neue System liegt danach unter /mnt.
 from dataclasses import dataclass, field
 
 from bashclub_install.disks import human
+from bashclub_install.i18n import _
 
 TARGET = "/mnt"
 # Gemeinsame Dataset-Eigenschaften aller Pools (OpenZFS-Empfehlungen für Linux)
@@ -40,7 +41,8 @@ def build(config, disks):
         for name in pool["disks"]:
             disk = disks[name]
             if disk.in_use:
-                steps.append(Step(f"{name}: löschen ({'; '.join(disk.in_use)})", ["wipefs", "-a", name]))
+                steps.append(Step(_("{disk}: löschen ({content})").format(disk=name, content="; ".join(disk.in_use)),
+                                  ["wipefs", "-a", name]))
                 steps.append(Step("", ["sgdisk", "--zap-all", name]))
     for pool in config["pools"]:
         steps += _boot_pool(config, pool, disks) if pool["boot"] else _data_pool(pool, disks)
@@ -56,12 +58,14 @@ def _pool_options(pool):
 
 def _describe(pool, disks):
     names = ", ".join(f"{d} ({human(disks[d].size)} {disks[d].model})".rstrip() for d in pool["disks"])
-    shape = pool["layout"] + (f" aus {pool['width']}er-Mirrors" if pool["layout"] == "raid10" else "")
-    return f"Pool {pool['name']}: {shape} über {names}"
+    shape = pool["layout"]
+    if pool["layout"] == "raid10":
+        shape += " " + _("aus {width}er-Mirrors").format(width=pool["width"])
+    return _("Pool {name}: {shape} über {disks}").format(name=pool["name"], shape=shape, disks=names)
 
 
 def _boot_pool(config, pool, disks):
-    steps = [Step(_describe(pool, disks) + f"; je Platte ESP {config['esp_size']} + ZFS")]
+    steps = [Step(_describe(pool, disks) + "; " + _("je Platte ESP {size} + ZFS").format(size=config["esp_size"]))]
     bios = "bios" in config["firmware"]
     for name in pool["disks"]:
         argv = ["sgdisk", "-n", f"1:1M:+{config['esp_size']}", "-t", "1:EF00", "-c", "1:ESP",
@@ -69,17 +73,17 @@ def _boot_pool(config, pool, disks):
         if bios:
             # syslinux auf der ESP startet nur mit gesetztem „legacy BIOS bootable“
             argv += ["-A", "1:set:2"]
-        steps.append(Step(f"{name}: partitionieren", argv + [name]))
-    steps.append(Step("Partitionen abwarten", ["udevadm", "settle"]))
+        steps.append(Step(_("{disk}: partitionieren").format(disk=name), argv + [name]))
+    steps.append(Step(_("Partitionen abwarten"), ["udevadm", "settle"]))
     for name in pool["disks"]:
-        steps.append(Step(f"{name}-part1: FAT32 für die ESP", ["mkfs.vfat", "-F", "32", "-n", "ESP", f"{name}-part1"]))
+        steps.append(Step(_("{disk}: FAT32 für die ESP").format(disk=f"{name}-part1"), ["mkfs.vfat", "-F", "32", "-n", "ESP", f"{name}-part1"]))
     parts = [f"{name}-part2" for name in pool["disks"]]
-    steps.append(Step(f"Pool {pool['name']} anlegen", [
+    steps.append(Step(_("Pool {name} anlegen").format(name=pool["name"]), [
         "zpool", "create", "-f", *_pool_options(pool), "-O", "canmount=off", "-O", "mountpoint=none",
         "-R", TARGET, pool["name"], *vdevs(pool["layout"], parts, pool["width"])]))
     root = f"{pool['name']}/ROOT"
     steps += [
-        Step("Boot Environments", ["zfs", "create", "-o", "canmount=off", "-o", "mountpoint=none", root]),
+        Step(_("Boot Environments"), ["zfs", "create", "-o", "canmount=off", "-o", "mountpoint=none", root]),
         Step("", ["zfs", "create", "-o", "canmount=noauto", "-o", "mountpoint=/", f"{root}/debian"]),
         Step("", ["zpool", "set", f"bootfs={root}/debian", pool["name"]]),
         Step("", ["zfs", "mount", f"{root}/debian"]),
@@ -89,6 +93,6 @@ def _boot_pool(config, pool, disks):
 
 def _data_pool(pool, disks):
     # Datenpools: ganze Platten, ZFS legt die Partitionen selbst an
-    return [Step(_describe(pool, disks) + f", eingehängt unter {pool['mountpoint']}", [
+    return [Step(_describe(pool, disks) + ", " + _("eingehängt unter {path}").format(path=pool["mountpoint"]), [
         "zpool", "create", "-f", *_pool_options(pool), "-O", f"mountpoint={pool['mountpoint']}",
         "-R", TARGET, pool["name"], *vdevs(pool["layout"], pool["disks"], pool["width"])])]
