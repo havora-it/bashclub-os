@@ -29,14 +29,12 @@ def parser():
     sub.add_parser("mok", help="bashclub-Schlüssel für Secure Boot vormerken (Rückgabe 11: neu starten)")
     t = sub.add_parser("tui", help="Installer der ISO: Assistent, Bestätigung, Installation (Rückgabe 0: neu starten)")
     t.add_argument("--packages", required=True)
-    t.add_argument("--zbm", required=True)
     t.add_argument("--log", default="/var/log/bashclub-install.log")
     t.add_argument("--output", default="/run/bashclub-install/install.yaml")
     sub.add_parser("font", help="setfont-Argumente für die Konsole passend zur Auflösung (Live-System)")
     i = sub.add_parser("install", help="installieren (löscht die Platten des Plans)")
     i.add_argument("config")
-    i.add_argument("--packages", required=True, help="Verzeichnis mit bashclub-zfs-kernel und OpenZFS-Paketen")
-    i.add_argument("--zbm", required=True, help="Verzeichnis mit zfsbootmenu.EFI, vmlinuz-bootmenu, initramfs-bootmenu.img")
+    i.add_argument("--packages", required=True, help="Verzeichnis mit unseren Paketen (Kernel, OpenZFS, bashclub-zfsbootmenu, bashclub-base …)")
     i.add_argument("--log", default="/var/log/bashclub-install.log")
     return p
 
@@ -85,7 +83,7 @@ def tui(args, discover, ui, runner_factory=install.Runner, language=None, sb_che
         checked, _findings = config.check(cfg, found)
         print("\033[2J\033[H", end="", flush=True)
         try:
-            install.install(checked, found, args.packages, args.zbm, runner_factory(args.log),
+            install.install(checked, found, args.packages, runner_factory(args.log),
                             out=lambda line: print(f"* {line}", flush=True))
         except install.InstallError as e:
             ui.message(_("Installation fehlgeschlagen:") + f"\n\n{e}\n\n" + _tail(args.log))
@@ -160,7 +158,7 @@ def main(argv=None, discover=disks_mod.discover, ui=None):
         return OK
     if args.command == "install":
         try:
-            install.install(cfg, found, args.packages, args.zbm, install.Runner(args.log),
+            install.install(cfg, found, args.packages, install.Runner(args.log),
                             out=lambda text: print(f"* {text}", flush=True))
         except install.InstallError as e:
             print(f"FEHLER {e}", file=sys.stderr)

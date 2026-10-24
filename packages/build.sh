@@ -1,0 +1,67 @@
+#!/bin/sh
+# Pakete bashclub-base, bashclub-branding-default und bashclub-archive-keyring
+# bauen (Inhalt aus bashclub_install/system.py), in einem Container
+# debian:<suite>.
+#   packages/build.sh <suite> <ausgabe>
+#   MOK_CERT: Zertifikat (DER) des Modulschlüssels, kommt nach bashclub-base
+#   BUILD_NUMBER: Zähler (CI: Laufnummer), Version <bashclub-install>+b<n>
+set -eu
+suite=$1
+mkdir -p "$2"
+out=$(cd "$2" && pwd)
+here=$(cd "$(dirname "$0")/.." && pwd)
+: "${MOK_CERT:?MOK_CERT fehlt (Zertifikat des Modulschlüssels, DER)}"
+mok=$(cd "$(dirname "$MOK_CERT")" && pwd)/$(basename "$MOK_CERT")
+podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e BUILD_NUMBER="${BUILD_NUMBER:-0}" \
+	-e http_proxy="${APT_PROXY:-}" "docker.io/library/debian:$suite" sh -euc '
+	apt-get update -qq
+	DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends python3 gettext librsvg2-bin netpbm >/dev/null
+	cp -a /src /build && cd /build
+	sh po/build.sh
+	version=$(sed -n "s/^__version__ = \"\(.*\)\"/\1/p" bashclub_install/__init__.py)+b$BUILD_NUMBER
+	python3 -m bashclub_install.system /tmp/roots /mok.der
+	# Plymouth: Logo und Balken als PNG
+	theme=/tmp/roots/bashclub-branding-default/usr/share/plymouth/themes/bashclub
+	rsvg-convert -w 480 iso/branding/bashclub-logo-horizontal-dark.svg -o "$theme/logo.png"
+	ppmmake "#3b3e44" 320 6 | pnmtopng >"$theme/bar.png"
+	ppmmake "#f07d1a" 320 6 | pnmtopng >"$theme/fill.png"
+	control() { # <paket> <architektur> <felder> <beschreibung>
+		root=/tmp/roots/$1
+		mkdir -p "$root/DEBIAN" "$root/usr/share/doc/$1"
+		cp LICENSE "$root/usr/share/doc/$1/copyright"
+		for s in preinst postinst postrm; do
+			if [ -f "packages/$1/$s" ]; then install -m 0755 "packages/$1/$s" "$root/DEBIAN/$s"; fi
+		done
+		{
+			echo "Package: $1"
+			echo "Version: $version"
+			echo "Architecture: $2"
+			echo "Maintainer: bashclub <noreply@bashclub.org>"
+			printf "%s" "$3"
+			echo "Section: admin"
+			echo "Priority: optional"
+			echo "Installed-Size: $(du -sk "$root" | cut -f1)"
+			printf "%s\n" "$4"
+		} >"$root/DEBIAN/control"
+		find "$root" -name __pycache__ -prune -exec rm -r {} +
+		dpkg-deb --root-owner-group -b "$root" "/out/$1_${version}_$2.deb" >/dev/null
+	}
+	control bashclub-archive-keyring all "" "Description: Schlüssel der Paketquelle apt.bashclub.org
+ Öffentlicher Schlüssel, mit dem apt.bashclub.org signiert ist; ein Wechsel
+ des Schlüssels kommt so per apt."
+	control bashclub-branding-default all "Provides: bashclub-branding
+Conflicts: bashclub-branding
+Replaces: bashclub-branding
+Recommends: plymouth
+" "Description: Branding von Debian bashclub Edition
+ Name der Marke für Begrüßung und Anmeldung, /etc/issue, Plymouth-Theme.
+ Andere Brandings (z. B. freehold-branding) ersetzen dieses Paket."
+	control bashclub-base all "Depends: bashclub-archive-keyring, bashclub-branding-default | bashclub-branding
+Recommends: mokutil, openssh-server, kmod
+" "Description: Grundsystem von Debian bashclub Edition
+ Begrüßung (motd) mit Hinweisen passend zu UEFI oder BIOS, Secure Boot, WLAN
+ und SSH; Befehle bashclub-ssh-keyonly, bashclub-mok-enroll und
+ bashclub-wifi-setup; Prompt und Farben der Shell; Zertifikat des
+ bashclub-Schlüssels (MOK). Texte in allen Sprachen des Installers."
+	ls -l /out
+'

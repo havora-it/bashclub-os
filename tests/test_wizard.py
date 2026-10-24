@@ -392,7 +392,7 @@ class FakeRunner:
 def test_tui_installs_after_confirmation(disks, tmp_path, monkeypatch):
     installed = []
     monkeypatch.setattr(cli.install, "install", lambda cfg, *a, **kw: installed.append(cfg))
-    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z", "--log", str(tmp_path / "log"),
+    args = cli.parser().parse_args(["tui", "--packages", "p", "--log", str(tmp_path / "log"),
                                     "--output", str(tmp_path / "run" / "install.yaml")])
     # „Zurück“ in der Zusammenfassung → Frage nach Datenpools erneut, dann „Installieren“
     ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False, False, False, True])
@@ -404,13 +404,13 @@ def test_tui_installs_after_confirmation(disks, tmp_path, monkeypatch):
 
 
 def test_tui_cancel_gives_shell_or_keeps_values(disks, tmp_path, monkeypatch):
-    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
+    args = cli.parser().parse_args(["tui", "--packages", "p"])
     ui = ScriptedUI([BACK, False])                                   # Zurück im ersten Schritt, dann Shell
     assert cli.tui(args, lambda: disks, ui, language="de", sb_check=READY) == SHELL
     # Abbruch nach der Sprache, zurück in den Assistenten: Werte bleiben
     installed = []
     monkeypatch.setattr(cli.install, "install", lambda cfg, *a, **kw: installed.append(cfg))
-    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z", "--log", str(tmp_path / "log"),
+    args = cli.parser().parse_args(["tui", "--packages", "p", "--log", str(tmp_path / "log"),
                                     "--output", str(tmp_path / "i.yaml")])
     ui = ScriptedUI(["fr", BACK, BACK, True, None, *([None] * 3), "h", *ACCESS, ids("nvme-A"), False, True])
     assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de", sb_check=READY) == OK
@@ -480,7 +480,7 @@ def test_secureboot_import_fails(uefi):
 
 
 def test_tui_reboots_after_mok_import(disks, tmp_path):
-    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
+    args = cli.parser().parse_args(["tui", "--packages", "p"])
     assert cli.tui(args, lambda: disks, ScriptedUI([]), language="de",
                    sb_check=lambda ui: secureboot.REBOOT) == cli.REBOOT
 

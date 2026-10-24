@@ -1,0 +1,11 @@
+#!/bin/sh
+# Plymouth-Theme bashclub als Standard; das initramfs braucht es für den
+# frühen Splash. Im Installer baut bashclub-install das initramfs selbst.
+set -e
+if [ "$1" = configure ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
+	plymouth-set-default-theme bashclub
+	if [ -z "${BASHCLUB_INSTALL:-}" ] && command -v update-initramfs >/dev/null 2>&1; then
+		update-initramfs -u
+	fi
+fi
+exit 0

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Debians /etc/issue zurück, wenn das Branding entfernt wird
+set -e
+case "$1" in
+remove | purge | abort-install | disappear)
+	dpkg-divert --quiet --package bashclub-branding-default --remove --rename --divert /etc/issue.debian /etc/issue
+	;;
+esac
+exit 0

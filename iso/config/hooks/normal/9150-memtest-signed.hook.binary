@@ -7,6 +7,6 @@ set -eu
 # live-build ruft Binary-Hooks im Build- oder im binary-Verzeichnis auf
 root=.
 [ -d binary ] || root=..
-signed=$root/chroot/usr/share/bashclub-install/zbm/memtest86+x64.efi
+signed=$root/chroot/usr/share/bashclub-install/memtest86+x64.efi
 [ -f "$signed" ] || { echo "kein signiertes memtest, unsigniertes bleibt"; exit 0; }
 cp "$signed" "$root/binary/live/memtest.efi"

@@ -1,0 +1,18 @@
+#!/bin/sh
+# bashclub-base: Fassungen aus dem Installer (Prototyp-ISOs bis Oktober 2026)
+# ablösen und die Shell-Farben für neue Benutzer und root einbinden.
+set -e
+if [ "$1" = configure ]; then
+	for f in bashclub-ssh-keyonly bashclub-mok-enroll bashclub-wifi-setup; do
+		if grep -q '(bashclub-install)' "/usr/local/sbin/$f" 2>/dev/null; then
+			rm -f "/usr/local/sbin/$f"
+		fi
+	done
+	for rc in /etc/skel/.bashrc /root/.bashrc; do
+		[ -e "$rc" ] || [ "$rc" = /root/.bashrc ] || continue
+		if ! grep -qF /etc/bashclub/bashrc "$rc" 2>/dev/null; then
+			printf '\n# Debian bashclub Edition: Prompt, Farben, Vervollständigung\n[ -r /etc/bashclub/bashrc ] && . /etc/bashclub/bashrc\n' >>"$rc"
+		fi
+	done
+fi
+exit 0

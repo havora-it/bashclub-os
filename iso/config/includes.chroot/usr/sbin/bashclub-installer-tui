@@ -42,7 +42,7 @@ if [ -n "$url" ]; then
 	exec >/dev/console 2>&1
 	echo "bashclub-install: unbeaufsichtigt mit $url"
 	for _ in $(seq 30); do curl -fsS -o "$cfg" "$url" && break; sleep 2; done
-	if bashclub-install install "$cfg" --packages "$share/packages" --zbm "$share/zbm" --log "$log"; then
+	if bashclub-install install "$cfg" --packages "$share/packages" --log "$log"; then
 		echo "bashclub-install: FERTIG"
 		power o
 	else
@@ -53,7 +53,7 @@ if [ -n "$url" ]; then
 fi
 
 while :; do
-	bashclub-install tui --packages "$share/packages" --zbm "$share/zbm" --log "$log" --output "$cfg"
+	bashclub-install tui --packages "$share/packages" --log "$log" --output "$cfg"
 	case $? in
 	0 | 11) power b ;;
 	*) clear; bash -l ;;

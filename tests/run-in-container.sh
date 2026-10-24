@@ -4,7 +4,7 @@
 set -eu
 SUITE=${SUITE:-trixie}
 cd "$(dirname "$0")/.."
-exec podman run --rm -v "$PWD:/src:ro,Z" "docker.io/library/debian:$SUITE" sh -euc '
+exec podman run --rm -v "$PWD:/src:ro,z" "docker.io/library/debian:$SUITE" sh -euc '
 	apt-get update -qq
 	DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends openssl gettext \
 		python3-yaml python3-jsonschema python3-pytest pyflakes3 shellcheck >/dev/null

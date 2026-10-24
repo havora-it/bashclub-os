@@ -61,28 +61,21 @@ sed -i '/memtest/Id' config/bootloaders/syslinux_common/utilities.cfg
 iconv -f UTF-8 -t CP437 config/bootloaders/syslinux_common/live.cfg.in >/tmp/live.cfg.in
 mv /tmp/live.cfg.in config/bootloaders/syslinux_common/live.cfg.in
 sed -i 's/^menu title.*/menu title/' config/bootloaders/syslinux_common/menu.cfg
-# Pakete für das Live-System (lokales Repo) und für die Zielinstallation
-mkdir -p config/packages.chroot config/includes.chroot/usr/share/bashclub-install/packages \
-	config/includes.chroot/usr/share/bashclub-install/zbm
+# Pakete für das Live-System (lokales Repo) und für die Zielinstallation; das
+# Live-System braucht nur Kernel und OpenZFS, nicht ZBM und das Grundsystem
+mkdir -p config/packages.chroot config/includes.chroot/usr/share/bashclub-install/packages
 for deb in /debs/*.deb; do
 	case $(basename "$deb") in
 	*-dbgsym_* | *-dev_* | *-test_* | *-doc_* | *-dkms_* | *-dracut_* | *pyzfs*) ;;
+	bashclub-zfsbootmenu_* | bashclub-base_* | bashclub-branding-* | bashclub-archive-keyring_*)
+		cp "$deb" config/includes.chroot/usr/share/bashclub-install/packages/ ;;
 	*) cp "$deb" config/packages.chroot/ && cp "$deb" config/includes.chroot/usr/share/bashclub-install/packages/ ;;
 	esac
 done
-cp /zbm/zfsbootmenu.EFI /zbm/vmlinuz-bootmenu /zbm/initramfs-bootmenu.img config/includes.chroot/usr/share/bashclub-install/zbm/
-# Speichertest für das installierte System (signiert, aus bashclub-zfsbootmenu), falls vorhanden
-for f in memtest86+x64.efi memtest86+x64.bin; do
-	if [ -f "/zbm/$f" ]; then cp "/zbm/$f" config/includes.chroot/usr/share/bashclub-install/zbm/; fi
-done
-# Plymouth-Theme für das installierte System: Logo und Balken als PNG
-theme=config/includes.chroot/usr/share/bashclub-install/plymouth
-mkdir -p "$theme"
-cp /src/plymouth/bashclub.plymouth /src/plymouth/bashclub.script "$theme/"
-rsvg-convert -w 480 /src/iso/branding/bashclub-logo-horizontal-dark.svg -o "$theme/logo.png"
-ppmmake '#3b3e44' 320 6 | pnmtopng >"$theme/bar.png"
-ppmmake '#f07d1a' 320 6 | pnmtopng >"$theme/fill.png"
-cp -r /src/bashclub_install /src/schema /src/keys /src/shell config/includes.chroot/usr/share/bashclub-install/
+# Signierter Speichertest für das Bootmenü der ISO (Hook 9150), aus bashclub-zfsbootmenu
+dpkg-deb --fsys-tarfile /debs/bashclub-zfsbootmenu_*.deb |
+	tar -xO ./usr/lib/bashclub-zfsbootmenu/memtest86+x64.efi >config/includes.chroot/usr/share/bashclub-install/memtest86+x64.efi
+cp -r /src/bashclub_install /src/schema /src/keys config/includes.chroot/usr/share/bashclub-install/
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
 # MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter
 # Secure Boot einzuschreiben

@@ -1,0 +1,17 @@
+#!/bin/sh
+# /etc/issue gehört base-files: per Diversion beiseitelegen (Updates landen in
+# /etc/issue.debian, dpkg fragt nicht nach), dann liefert dieses Paket seine
+# Fassung. Installationen aus den Prototyp-ISOs haben eine lokale Diversion
+# (bashclub-install), die das Paket übernimmt.
+set -e
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+	case $(dpkg-divert --listpackage /etc/issue) in
+	bashclub-branding-default) ;;
+	LOCAL)
+		dpkg-divert --quiet --local --remove --no-rename /etc/issue
+		dpkg-divert --quiet --package bashclub-branding-default --add --no-rename --divert /etc/issue.debian /etc/issue
+		;;
+	"") dpkg-divert --quiet --package bashclub-branding-default --add --rename --divert /etc/issue.debian /etc/issue ;;
+	esac
+fi
+exit 0

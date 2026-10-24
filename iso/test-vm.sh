@@ -25,7 +25,8 @@ vmid='' mac='' installed=''
 
 want() { [ -z "${ONLY:-}" ] || case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 # shellcheck disable=SC2086,SC2029
-on() { timeout 600 ssh $ssh_opts "root@$installed" "cd /; $*"; }
+# Deutsch wie die Installation; LANG des SSH-Clients (SendEnv) gilt nicht
+on() { timeout 600 ssh $ssh_opts "root@$installed" "cd /; unset LC_ALL LC_MESSAGES; export LANG=de_DE.UTF-8; $*"; }
 check() {
 	name=$1
 	shift
@@ -158,8 +159,12 @@ part_install() { # $1: ovmf|seabios
 	# Unbeaufsichtigt wird der Schlüssel nur vorgemerkt (niemand bestätigt den MokManager):
 	# unter UEFI Hinweis und Befehl, unter BIOS kein Hinweis
 	if [ "$fw" = ovmf ]; then mok="grep -q bashclub-mok-enroll"; else mok="test -z \"\$(cat)\""; fi
-	check "MOK-Hinweis in der motd passend zur Firmware ($fw)" on "test -f /usr/share/bashclub/mok.der && test -x /usr/local/sbin/bashclub-mok-enroll && sh /etc/update-motd.d/40-bashclub-mok | $mok && test -x /usr/local/sbin/bashclub-wifi-setup && test -z \"\$(sh /etc/update-motd.d/45-bashclub-wifi)\""
+	check "MOK-Hinweis in der motd passend zur Firmware ($fw)" on "test -f /usr/share/bashclub/mok.der && test -x /usr/sbin/bashclub-mok-enroll && sh /etc/update-motd.d/40-bashclub-mok | $mok && test -x /usr/sbin/bashclub-wifi-setup && test -z \"\$(sh /etc/update-motd.d/45-bashclub-wifi)\""
 	check "motd passend zur Firmware, bashclub-ssh-keyonly ($fw)" on "sh /etc/update-motd.d/20-bashclub | grep -q $hint && ! sh /etc/update-motd.d/20-bashclub | grep -q $other && bashclub-ssh-keyonly | grep -q bereits"
+	# Alles von uns kommt als Paket (ADR 0010) und gehört dpkg
+	check "Pakete bashclub-base, -branding-default, -archive-keyring, -zfsbootmenu ($fw)" on "for p in bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-zfsbootmenu; do dpkg -s \$p | grep -q 'Status: install ok installed' || exit 1; done && dpkg -S /etc/update-motd.d/20-bashclub /usr/sbin/bashclub-ssh-keyonly /usr/share/keyrings/bashclub-archive-keyring.gpg /usr/share/plymouth/themes/bashclub/logo.png >/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && ! ls /usr/local/sbin/bashclub-* 2>/dev/null"
+	check "motd in der Sprache des Systems ohne LANG, Englisch mit LANG=en ($fw)" on "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh /etc/update-motd.d/20-bashclub | grep -q Speichertest && LANG=en_US.UTF-8 sh /etc/update-motd.d/20-bashclub | grep -q 'Memory test'"
+	check "ZBM auf beiden ESPs aktuell, ohne Rückfall nach Neuinstallation ($fw)" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! bashclub-zbm-update --list | grep -q 'vorige Version'"
 	check "Speichertest auf der ESP ($fw)" on "mount $(disk 1)-part1 /mnt && test -f /mnt/EFI/memtest/grubx64.efi && test -f /mnt/memtest/memtest86+x64.bin && grep -q 'LABEL memtest' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; exit \$r"
 	if [ "$fw" = ovmf ]; then
 		check "UEFI-Einträge: bashclub zuerst, memtest dahinter ($fw)" on "efibootmgr | grep -q 'bashclub memtest' && test \"\$(efibootmgr | sed -n 's/^BootOrder: //p' | cut -d, -f1)\" = \"\$(efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1.*/\\1/p')\""

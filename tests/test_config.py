@@ -249,23 +249,28 @@ def test_firmware_for_loaded_drivers(tmp_path):
     assert firmware(["main"], run, modules) == []
 
 
-def test_motd_and_ssh_hint(config, disks, tmp_path):
+def test_motd_and_ssh_hint(tmp_path):
     import subprocess
-    from bashclub_install.install import KEYONLY, motd
-    cfg, _ = check(config, disks)
-    files = motd(cfg)
-    assert files["/etc/motd"][0] == "" and files[KEYONLY][1] == 0o755
-    welcome = files["/etc/update-motd.d/20-bashclub"][0]
-    assert "Debian bashclub Edition" in welcome and "(trixie)" in welcome and "nmtui" in welcome
+    from bashclub_install.system import motd
+    files = motd()
+    welcome = files["20-bashclub"]
+    assert "Debian bashclub Edition" in welcome and "nmtui" in welcome
     assert "Strg+X" in welcome and "Strg+P" not in welcome          # Power-Menü von ZBM
-    out = subprocess.run(["sh", "-c", welcome], capture_output=True, text=True).stdout
-    assert "Root auf ZFS" in out
+    import re
+    plain = lambda text: re.sub(r"\x1b\[[0-9;]*m", "", text)
+    out = plain(subprocess.run(["sh", "-c", welcome], capture_output=True, text=True).stdout)
+    assert "Root auf ZFS" in out and "Debian bashclub Edition (" in out
+    # Name der Marke aus dem Branding-Paket, Debian-Version aus os-release
+    branded = welcome.replace("/usr/share/bashclub/branding.sh", str(tmp_path / "branding.sh"))
+    (tmp_path / "branding.sh").write_text("BRAND_NAME='Freehold Office'\n")
+    out = plain(subprocess.run(["sh", "-c", branded], capture_output=True, text=True).stdout)
+    assert "Freehold Office (" in out and "Debian bashclub Edition" not in out
     # SSH-Kasten nur, solange sshd Passwörter annimmt
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     sshd = bin_dir / "sshd"
     path = tmp_path / "50-bashclub-ssh"
-    path.write_text(files["/etc/update-motd.d/50-bashclub-ssh"][0])
+    path.write_text(files["50-bashclub-ssh"])
     for setting, shown in (("passwordauthentication yes", True), ("passwordauthentication no", False)):
         sshd.write_text(f"#!/bin/sh\necho '{setting}'\n")
         sshd.chmod(0o755)
@@ -274,10 +279,9 @@ def test_motd_and_ssh_hint(config, disks, tmp_path):
         assert ("bashclub-ssh-keyonly" in out) == shown, setting
 
 
-def test_motd_firmware_branch(config, disks):
-    from bashclub_install.install import motd
-    cfg, _ = check(config, disks)
-    welcome = motd(cfg)["/etc/update-motd.d/20-bashclub"][0]
+def test_motd_firmware_branch():
+    from bashclub_install.system import motd
+    welcome = motd()["20-bashclub"]
     tail = welcome.split('if [ "$fw" = BIOS ]; then')[1]
     bios, uefi = tail.split("\nelse\n")
     assert "Umschalt" in bios and "UEFI-Setup" not in bios and "Strg+X" not in bios
@@ -287,10 +291,11 @@ def test_motd_firmware_branch(config, disks):
 
 def test_ssh_keyonly(config, disks, tmp_path):
     import subprocess
-    from bashclub_install.install import KEYONLY, motd, sshd_config
+    from bashclub_install.install import sshd_config
+    from bashclub_install.system import keyonly
     cfg, _ = check({**config, "ssh_authorized_keys": [], "users": [{"name": "admin", "password_hash": "$6$x"}]}, disks)
     script = tmp_path / "keyonly"
-    script.write_text(motd(cfg)[KEYONLY][0])
+    script.write_text(keyonly())
     conf = tmp_path / "etc/ssh/sshd_config.d/00-bashclub.conf"
     conf.parent.mkdir(parents=True)
     conf.write_text(sshd_config(cfg))
@@ -317,11 +322,12 @@ def test_plymouth_brings_what_its_initramfs_hook_needs():
     assert {"plymouth", "fontconfig", "fonts-dejavu-core", "zstd"} <= set(EXTRA)
 
 
-def test_issue_branding(config, disks):
-    from bashclub_install.install import issue
-    cfg, _ = check(config, disks)
-    text = issue(cfg)
-    assert "Debian bashclub Edition (trixie)" in text and "\\4" in text and "\\n" in text
+def test_issue_branding():
+    from bashclub_install.system import issue
+    text = issue()
+    # agetty setzt die Debian-Version aus /etc/os-release ein
+    assert "Debian bashclub Edition (\\S{VERSION_CODENAME})" in text and "\\4" in text and "\\n" in text
+    assert "Freehold Office (" in issue("Freehold Office")
 
 
 @pytest.mark.parametrize("env,expected", [
@@ -346,11 +352,10 @@ def test_shell_colors_follow_background(env, expected):
 
 
 def test_memtest_through_signed_grub():
-    from bashclub_install.install import EXTRA, MEMTEST_EFI, MEMTEST_GRUB
-    # shim → signiertes GRUB → linux memtest (wie auf der ISO); shim direkt auf
-    # memtest scheiterte unter Secure Boot (gesehen 2026-10-24)
-    assert "grub-efi-amd64-signed" in EXTRA
-    assert f"linux /memtest/{MEMTEST_EFI}" in MEMTEST_GRUB and "set timeout=0" in MEMTEST_GRUB
+    from bashclub_install.install import EXTRA, PACKAGES
+    # shim → signiertes GRUB → linux memtest; das legt bashclub-zbm-update ab
+    # (shim direkt auf memtest scheiterte unter Secure Boot, gesehen 2026-10-24)
+    assert "grub-efi-amd64-signed" in EXTRA and "bashclub-zfsbootmenu" in PACKAGES
 
 
 def test_bashclub_keyring_from_server_or_iso():
@@ -383,14 +388,13 @@ def test_sync_clock_waits_for_ntp_and_sets_rtc():
     assert "nicht per NTP" in notes[0]
 
 
-def test_mok_enroll_command_and_motd_hint(config, disks):
-    from bashclub_install.install import MOK_ENROLL, MOK_TARGET, motd
-    cfg, _ = check(config, disks)
-    files = motd(cfg)
-    hint = files["/etc/update-motd.d/40-bashclub-mok"][0]
+def test_mok_enroll_command_and_motd_hint():
+    from bashclub_install.system import MOK_TARGET, motd
+    files = motd()
+    hint = files["40-bashclub-mok"]
     assert "/sys/firmware/efi" in hint and "is not enrolled" in hint and "bashclub-mok-enroll" in hint
-    command = files[MOK_ENROLL][0]
-    assert f"cert={MOK_TARGET}" in command and "mokutil --import" in command and files[MOK_ENROLL][1] == 0o755
+    command = files["bashclub-mok-enroll"]
+    assert f"cert={MOK_TARGET}" in command and "mokutil --import" in command
 
 
 def test_wifi_packages_only_with_wifi_hardware(config, disks, tmp_path):
@@ -405,13 +409,12 @@ def test_wifi_packages_only_with_wifi_hardware(config, disks, tmp_path):
     assert wifi_packages(cfg, tmp_path / "fehlt") == WIFI_PACKAGES
 
 
-def test_wifi_setup_detects_hardware(config, disks, tmp_path):
+def test_wifi_setup_detects_hardware(tmp_path):
     import subprocess
-    from bashclub_install.install import WIFI_SETUP, motd
-    cfg, _ = check(config, disks)
-    files = motd(cfg)
+    from bashclub_install.system import motd
+    files = motd()
     script = tmp_path / "wifi-setup"
-    script.write_text(files[WIFI_SETUP][0])
+    script.write_text(files["bashclub-wifi-setup"])
     root = tmp_path / "root"
     (root / "sys/class/net/enp1s0").mkdir(parents=True)
     detect = lambda: subprocess.run(["sh", str(script), "--detect"], env={"PATH": "/usr/bin:/bin", "BASHCLUB_ROOT": str(root)},
@@ -419,10 +422,38 @@ def test_wifi_setup_detects_hardware(config, disks, tmp_path):
     assert detect() == 1
     (root / "sys/class/net/wlp2s0/wireless").mkdir(parents=True)
     assert detect() == 0
-    hint = files["/etc/update-motd.d/45-bashclub-wifi"][0]
+    hint = files["45-bashclub-wifi"]
     assert "dpkg -s wpasupplicant" in hint and "--detect" in hint and "bashclub-wifi-setup" in hint
     # Treiber → Firmware: Realtek-WLAN ja, Realtek-Ethernet (r8169) nein
-    fw = lambda m: subprocess.run(["sh", "-c", files[WIFI_SETUP][0].split("# Module der")[0] + f'firmware "{m}"'],
+    fw = lambda m: subprocess.run(["sh", "-c", files["bashclub-wifi-setup"].split("# Module der")[0] + f'firmware "{m}"'],
                                   capture_output=True, text=True).stdout.strip()
     assert fw("iwlwifi") == "firmware-iwlwifi" and fw("rtw88_8822ce") == "firmware-realtek"
     assert fw("r8169") == "" and fw("mt7921e") == "firmware-mediatek"
+
+
+def test_package_roots_with_language_dispatch(tmp_path):
+    """bashclub-base: je Sprache eine Fassung, Weichen wählen zur Laufzeit;
+    Branding und Keyring als eigene Pakete (ADR 0010)."""
+    import subprocess
+    from bashclub_install import system
+    mok = tmp_path / "mok.der"
+    mok.write_bytes(b"\x30\x82")
+    out = system.roots(tmp_path / "out", mok)
+    base = out / "bashclub-base"
+    assert {"de", "en", "fr"} <= {p.name for p in (base / "usr/lib/bashclub/l10n").iterdir()}
+    for name in system.MOTD:
+        assert (base / "etc/update-motd.d" / name).stat().st_mode & 0o111
+    for command in system.COMMANDS:
+        assert (base / command.lstrip("/")).stat().st_mode & 0o111
+    assert (base / "usr/share/bashclub/mok.der").read_bytes() == b"\x30\x82"
+    assert (out / "bashclub-branding-default/etc/issue").is_file()
+    assert (out / "bashclub-branding-default/usr/share/plymouth/themes/bashclub/bashclub.plymouth").is_file()
+    assert (out / "bashclub-archive-keyring/usr/share/keyrings/bashclub-archive-keyring.gpg").stat().st_size > 1000
+    # Sprachwahl: LANG der Sitzung, sonst /etc/default/locale, unbekannt → en
+    lang = lambda env: subprocess.run(["sh", "-c", (base / "usr/lib/bashclub/l10n.sh").read_text().replace(
+        "/usr/lib/bashclub/l10n", str(base / "usr/lib/bashclub/l10n")) + "bashclub_lang"],
+        capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", **env}).stdout.strip()
+    assert lang({"LANG": "de_DE.UTF-8"}) == "de" and lang({"LANG": "fr_FR.UTF-8"}) == "fr"
+    assert lang({"LANG": "xx_XX.UTF-8"}) == "en"
+    en = (base / "usr/lib/bashclub/l10n/en/bashclub-ssh-keyonly").read_text()
+    assert "Please" in en or "sudo" in en
