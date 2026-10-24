@@ -1,8 +1,8 @@
 # Debian bashclub Edition: Unit-Tests, ISO bauen (Pakete und ZFSBootMenu aus
 # Pulp), VM-Test auf pvebuild (6 VMs parallel), ISO nach Pulp mit fester
 # Adresse …-latest-amd64.iso: Push auf main → testing, Tag v* → release.
-# Variablen der Orga: ZBM_URL (z. B. https://apt.bashclub.org/zbm/testing/),
-# PULP_ISO_REPO_TESTING/_RELEASE.
+# Pulp-Repositories iso-testing/iso-release, öffentlich unter
+# https://repo.bashclub.org/iso/<kanal>/; ZFSBootMenu aus zbm/testing.
 name: ISO
 on:
   push:
@@ -15,6 +15,7 @@ jobs:
     runs-on: bashclub-kvm
     env:
       APT_PROXY: http://10.91.0.20:3142
+      ZBM_URL: https://repo.bashclub.org/zbm/testing/
     steps:
       - uses: actions/checkout@v4
       - name: CI-Skripte
@@ -22,8 +23,6 @@ jobs:
       - name: Unit-Tests
         run: sh tests/run-in-container.sh
       - name: Pakete und ZFSBootMenu holen
-        env:
-          ZBM_URL: ${{ vars.ZBM_URL }}
         run: |
           . ./versions-current
           rm -rf .debs .zbm && mkdir -p .zbm
@@ -51,13 +50,11 @@ jobs:
           PULP_URL: ${{ secrets.PULP_URL }}
           PULP_USER: ${{ secrets.PULP_USER }}
           PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
-          REPO_TESTING: ${{ vars.PULP_ISO_REPO_TESTING }}
-          REPO_RELEASE: ${{ vars.PULP_ISO_REPO_RELEASE }}
         run: |
           . ./versions-current
           case "$GITHUB_REF" in
-          refs/tags/*) repo=$REPO_RELEASE keep=1000 ;;
-          *) repo=$REPO_TESTING keep=5 ;;
+          refs/tags/*) repo=iso-release keep=1000 ;;
+          *) repo=iso-testing keep=5 ;;
           esac
           cd .out
           iso=$(ls *.iso)
