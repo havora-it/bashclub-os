@@ -8,7 +8,15 @@ mkdir -p /run/bashclub-install
 
 # Markenfarben auf die Konsolenpalette legen (nur Linux-Konsole, nicht seriell):
 # 0 black #2a2c30, 3 brown #f07d1a, 4 blue #3b3e44, 7 lightgray #b8bbc0
+# Kernel-Meldungen nicht auf die Konsole (z. B. WLAN-Treiber beim Verbinden),
+# sie überschreiben sonst die Dialoge; im Journal und in dmesg bleiben sie
+dmesg -n 1 2>/dev/null || true
+
 if [ "$(tty)" = /dev/tty1 ]; then
+	# Große Schrift bei hoher Auflösung (sonst ist der Assistent winzig);
+	# FONTSIZE für das installierte System misst der Installer selbst
+	# shellcheck disable=SC2046
+	setfont $(bashclub-install font) 2>/dev/null || true
 	printf '\033]P02a2c30\033]P3f07d1a\033]P43b3e44\033]P7b8bbc0\033]P83b3e44\033]PBf7a35c'
 	printf '\033[0;37;40m\033[2J\033[H'
 fi

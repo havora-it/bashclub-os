@@ -14,24 +14,30 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from bashclub_install import plan, regions
+from bashclub_install import console, network, plan, regions
 from bashclub_install.i18n import _
 
 T = plan.TARGET
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
             "openzfs-zfs-initramfs", "openzfs-libnvpair3", "openzfs-libuutil3", "openzfs-libzfs7",
             "openzfs-libzfsbootenv1", "openzfs-libzpool7")
-EXTRA = ["openssh-server", "systemd-resolved", "shim-signed", "mokutil", "efibootmgr", "syslinux",
+# plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
+# fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs
+EXTRA = ["openssh-server", "network-manager", "plymouth", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed", "mokutil", "efibootmgr", "syslinux",
          "syslinux-common", "dosfstools", "gdisk", "locales", "console-setup", "keyboard-configuration"]
 # Werkzeuge für den Betrieb (Wunschliste Thorsten, 2026-10-24); dnsutils heißt
 # in trixie bind9-dnsutils, curl kommt schon mit debootstrap
-TOOLS = ["vim", "htop", "net-tools", "bind9-dnsutils", "sudo", "gpg", "lsb-release", "wget",
+TOOLS = ["bash-completion", "vim", "htop", "net-tools", "bind9-dnsutils", "sudo", "gpg", "lsb-release", "wget",
          "apt-transport-https", "ssl-cert", "tmux", "jq"]
 ZBM_FILES = ("zfsbootmenu.EFI", "vmlinuz-bootmenu", "initramfs-bootmenu.img")
 
 
 BASHCLUB_KEYRING = "/usr/share/keyrings/bashclub-archive-keyring.gpg"
-KEYRING_SOURCE = Path(__file__).resolve().parent.parent / "keys" / "bashclub-archive-keyring.gpg"
+SHARE = Path(__file__).resolve().parent.parent
+KEYRING_SOURCE = SHARE / "keys" / "bashclub-archive-keyring.gpg"
+# Plymouth-Theme (vom ISO-Build mit Logo und Balken als PNG abgelegt)
+PLYMOUTH_THEME = SHARE / "plymouth"
+MEMTEST_EFI, MEMTEST_BIOS = "memtest86+x64.efi", "memtest86+x64.bin"
 
 
 def sources(config):
@@ -64,19 +70,6 @@ def sshd_config(config):
     return (f"# bashclub-install: {why}\nPasswordAuthentication {password}\nKbdInteractiveAuthentication no\n"
             "PermitRootLogin prohibit-password\n")
 
-
-def networkd(net):
-    """systemd-networkd: die gewählte Karte (MAC), sonst alle Ethernet-Karten."""
-    match = f"MACAddress={net['mac']}" if net.get("mac") else "Name=en*"
-    lines = ["[Match]", match, "", "[Network]"]
-    if net["dhcp"]:
-        lines.append("DHCP=yes")
-    else:
-        lines.append(f"Address={net['address']}")
-        if net.get("gateway"):
-            lines.append(f"Gateway={net['gateway']}")
-    lines += [f"DNS={d}" for d in net["dns"]]
-    return "\n".join(lines) + "\n"
 
 def _create_users(config, runner):
     for user in config["users"]:
@@ -173,7 +166,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
     runner.run(["debootstrap", "--include=ca-certificates,curl", config["suite"], T, config["mirror"]])
     shutil.copy("/etc/hostid", f"{T}/etc/hostid")
     _write_system_files(config)
-    # Für apt im chroot; systemd-resolved ersetzt die Datei beim Installieren
+    # Für apt im chroot; NetworkManager schreibt die Datei nach dem Start neu
     shutil.copy("/etc/resolv.conf", f"{T}/etc/resolv.conf", follow_symlinks=True)
     mounts = _bind_mounts(runner)
     try:
@@ -188,12 +181,19 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         runner.chroot(["apt-get", "update", "-qq"])
         runner.chroot(["apt-get", "install", "-y", "-q", "--no-install-recommends",
                        *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
-                       *microcode(Path("/proc/cpuinfo").read_text(), config["components"]), *firmware_packages])
-        runner.chroot(["systemctl", "enable", "systemd-networkd", "systemd-resolved", "ssh"])
+                       *microcode(Path("/proc/cpuinfo").read_text(), config["components"]), *firmware_packages,
+                       *(["wireless-regdb", "iw"] if config["network"].get("wifi") else []),
+                       # NetworkManager allein; ifupdown aus debootstrap würde Karten mitverwalten
+                       "ifupdown-"])
+        runner.chroot(["systemctl", "enable", "NetworkManager", "ssh"])
         runner.chroot(["locale-gen"])
         out(_("Benutzer anlegen"))
+        _setup_shell(runner)
         _create_users(config, runner)
-        runner.run(["zfs", "set", "org.zfsbootmenu:commandline=quiet", f"{boot['name']}/ROOT"])
+        _write_motd(config)
+        splash = _setup_plymouth(runner)
+        runner.run(["zfs", "set", f"org.zfsbootmenu:commandline=quiet{' splash' if splash else ''}",
+                    f"{boot['name']}/ROOT"])
         for step in config["hooks"]["post_install"]:
             runner.chroot(["sh", "-c", step])
         _write_first_boot(config)
@@ -203,7 +203,10 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         if Path("/sys/firmware/efi").is_dir() and "uefi" in config["firmware"]:
             # Im chroot: dort ist efibootmgr installiert, /sys mit den
             # EFI-Variablen eingebunden. Rückwärts, efibootmgr stellt den
-            # neuesten Eintrag nach vorn
+            # neuesten Eintrag nach vorn; der Speichertest deshalb zuerst (hinten)
+            if (zbm / MEMTEST_EFI).is_file():
+                runner.chroot(["efibootmgr", "-q", "-c", "-d", os.path.realpath(boot["disks"][0]), "-p", "1",
+                               "-L", "bashclub memtest", "-l", r"\EFI\memtest\shimx64.efi"])
             for index, name in reversed(list(enumerate(boot["disks"], 1))):
                 runner.chroot(["efibootmgr", "-q", "-c", "-d", os.path.realpath(name), "-p", "1",
                                "-L", f"bashclub {index}", "-l", r"\EFI\bashclub\shimx64.efi"])
@@ -256,7 +259,12 @@ def _write_system_files(config):
         _write(f"/etc/apt/sources.list.d/{name}", text)
     if config["bashclub_repo"]["enabled"]:
         _write(BASHCLUB_KEYRING, KEYRING_SOURCE.read_bytes())
-    _write("/etc/systemd/network/50-bashclub.network", networkd(config["network"]))
+    connection = network.keyfile(config["network"])
+    if connection:
+        # Nur die gewählte Karte: keine automatischen Verbindungen für die übrigen
+        _write("/etc/NetworkManager/system-connections/bashclub.nmconnection", connection, 0o600)
+        _write("/etc/NetworkManager/conf.d/10-bashclub.conf",
+               "# bashclub-install: nur die Verbindung „bashclub“, keine automatischen\n[main]\nno-auto-default=*\n")
     if config["ssh_authorized_keys"]:
         _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
         os.chmod(Path(T, "root/.ssh"), 0o700)
@@ -265,9 +273,11 @@ def _write_system_files(config):
     layout, variant = regions.split_keyboard(config["keyboard"])
     _write("/etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{layout}"\nXKBVARIANT="{variant}"\n'
            'XKBOPTIONS=""\nBACKSPACE="guess"\n')
-    # Schrift mit allen lateinischen Sonderzeichen (ą, ł, ő, č …) auf der Konsole
+    # Schrift mit allen lateinischen Sonderzeichen (ą, ł, ő, č …) auf der Konsole,
+    # Größe passend zur Auflösung (auto: wie im Live-System gemessen)
+    size = console.fontsize() if config["console_font"] == "auto" else config["console_font"]
     _write("/etc/default/console-setup", 'ACTIVE_CONSOLES="/dev/tty[1-6]"\nCHARMAP="UTF-8"\nCODESET="Uni2"\n'
-           'FONTFACE="Terminus"\nFONTSIZE="8x16"\n')
+           f'FONTFACE="Terminus"\nFONTSIZE="{size}"\n')
     # Gewählte Locale und en_US als Rückfall erzeugen
     locales = dict.fromkeys([config["locale"], "en_US.UTF-8"])
     _write("/etc/locale.gen", "".join(f"{name} UTF-8\n" for name in locales))
@@ -275,6 +285,140 @@ def _write_system_files(config):
     os.symlink(f"/usr/share/zoneinfo/{config['timezone']}", Path(T, "etc/localtime"))
     # Root liegt auf ZFS, ZFSBootMenu startet das Boot Environment; keine fstab-Einträge
     _write("/etc/fstab", "# Root und Datenpools hängt ZFS ein (bashclub-install)\n")
+
+
+def _setup_plymouth(runner):
+    """Startbild beim Debian-Start (bashclub-Theme); True, wenn eingerichtet.
+    FRAMEBUFFER=y bringt die Grafiktreiber ins initramfs (früher Splash)."""
+    if not (PLYMOUTH_THEME / "bashclub.plymouth").is_file():
+        return False
+    target = Path(T, "usr/share/plymouth/themes/bashclub")
+    target.mkdir(parents=True, exist_ok=True)
+    for f in PLYMOUTH_THEME.iterdir():
+        shutil.copy(f, target / f.name)
+    _write("/etc/initramfs-tools/conf.d/splash", "FRAMEBUFFER=y\n")
+    runner.chroot(["plymouth-set-default-theme", "bashclub"])
+    return True
+
+
+ORANGE, BOLD, RESET = "\033[38;5;208m", "\033[1m", "\033[0m"
+KEYONLY = "/usr/local/sbin/bashclub-ssh-keyonly"
+
+
+def _table(rows, width):
+    return "".join(f"   {ORANGE}{label:<{width}}{RESET}{text}\n" for label, text in rows)
+
+
+def _box(title, lines):
+    """Kasten in Orange, Breite nach dem längsten Text (lateinische Schrift)."""
+    width = max(len(line) for line in lines) + 2
+    top = f"── {title} " + "─" * (width - len(title) - 4)
+    body = "".join(f"   {ORANGE}│{RESET} {line:<{width - 2}} {ORANGE}│{RESET}\n" for line in lines)
+    return f"   {ORANGE}┌{top}┐{RESET}\n{body}   {ORANGE}└{'─' * width}┘{RESET}\n"
+
+
+def motd(config):
+    """Dateien der Begrüßung: /etc/motd leer (statt Debians Lizenztext), ein
+    Skript mit Logo und den Hinweisen passend zu UEFI oder BIOS (zur Laufzeit
+    erkannt) und der SSH-Kasten, der nur erscheint, solange sshd Passwörter
+    annimmt. Texte in der Sprache der Installation; ANSI-Farben, lesbar auf
+    hellem und dunklem Grund. Ergebnis: {Pfad: (Inhalt, Modus)}."""
+    network = (_("Netzwerk"), "sudo nmtui")
+    uefi = [network, (_("UEFI-Setup"), _("ZFSBootMenu → Strg+X → Reboot to UEFI Firmware")),
+            (_("Speichertest"), _("ZFSBootMenu → Strg+X → Speichertest"))]
+    bios = [network, (_("Speichertest"), _("beim Start Umschalt halten, dann memtest eintippen"))]
+    width = max(len(label) for label, _text in uefi + bios) + 3
+    logo = (f"\n   {ORANGE}╭───────╮{RESET}\n"
+            f"   {ORANGE}│{RESET}  {ORANGE}>{RESET}_   {ORANGE}│{RESET}   {BOLD}Debian bashclub Edition{RESET} ({config['suite']})\n")
+    welcome = ("#!/bin/sh\n# bashclub-install: Begrüßung, Hinweise passend zu UEFI oder BIOS\n"
+               "if [ -d /sys/firmware/efi ]; then\n"
+               "\tfw=UEFI\n"
+               "\tsb=$(od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+               " 2>/dev/null | tr -d ' ')\n"
+               "\t[ \"$sb\" = 1 ] && fw=\"UEFI · Secure Boot\"\n"
+               "else\n\tfw=BIOS\nfi\n"
+               f"cat <<'EOF'\n{logo}EOF\n"
+               f"printf '   {ORANGE}╰───────╯{RESET}   %s · %s\\n\\n' {shlex.quote(_('Root auf ZFS mit ZFSBootMenu'))} \"$fw\"\n"
+               f"if [ \"$fw\" = BIOS ]; then\n\tcat <<'EOF'\n{_table(bios, width)}EOF\n"
+               f"else\n\tcat <<'EOF'\n{_table(uefi, width)}EOF\nfi\necho\n")
+    box = _box("SSH", [_("Anmeldung per Passwort ist noch erlaubt."),
+                       _("Nach ssh-copy-id abschalten:") + "  sudo bashclub-ssh-keyonly"])
+    ssh = ("#!/bin/sh\n# bashclub-install: Hinweis, solange SSH Passwörter annimmt\n"
+           "if sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes'; then\n"
+           f"\tcat <<'EOF'\n{box}\nEOF\nfi\n")
+    return {"/etc/motd": ("", 0o644), "/etc/update-motd.d/20-bashclub": (welcome, 0o755),
+            "/etc/update-motd.d/50-bashclub-ssh": (ssh, 0o755), KEYONLY: (keyonly(), 0o755)}
+
+
+def keyonly():
+    """Befehl bashclub-ssh-keyonly: Passwort-Anmeldung per SSH abschalten, nur
+    wenn ein Schlüssel hinterlegt ist (sonst sperrte man sich aus); prüft die
+    Konfiguration, lädt sshd neu. Danach verschwindet der Hinweis der motd.
+    BASHCLUB_ROOT: anderes Wurzelverzeichnis (Tests)."""
+    msgs = {"root": _("Bitte mit sudo aufrufen."),
+            "nokey": _("Kein SSH-Schlüssel hinterlegt (authorized_keys von root oder einem Benutzer). "
+                       "Erst ssh-copy-id, dann erneut; ohne Schlüssel sperrt man sich aus. --force übergeht das."),
+            "done": _("Passwort-Anmeldung per SSH ist abgeschaltet. Neue Anmeldung mit Schlüssel testen, "
+                      "bevor diese Sitzung geschlossen wird."),
+            "already": _("Passwort-Anmeldung per SSH ist bereits abgeschaltet.")}
+    q = {k: shlex.quote(v) for k, v in msgs.items()}
+    return f"""#!/bin/sh
+# Debian bashclub Edition: Passwort-Anmeldung per SSH abschalten (bashclub-install)
+set -eu
+root=${{BASHCLUB_ROOT:-}}
+conf=$root/etc/ssh/sshd_config.d/00-bashclub.conf
+if [ -z "$root" ] && [ "$(id -u)" != 0 ]; then
+	echo {q['root']} >&2
+	exit 1
+fi
+if grep -q '^PasswordAuthentication no' "$conf" 2>/dev/null; then
+	echo {q['already']}
+	exit 0
+fi
+keys=0
+for f in "$root"/root/.ssh/authorized_keys "$root"/home/*/.ssh/authorized_keys; do
+	if [ -f "$f" ] && grep -qE '^(ssh-|ecdsa-|sk-)' "$f"; then keys=$((keys + 1)); fi
+done
+if [ "$keys" = 0 ] && [ "${{1:-}}" != --force ]; then
+	echo {q['nokey']} >&2
+	exit 1
+fi
+mkdir -p "$(dirname "$conf")"
+touch "$conf"
+sed -i -e '/^PasswordAuthentication /d' -e 's/^# bashclub-install: .*/# bashclub-install: nur Schlüssel (bashclub-ssh-keyonly)/' "$conf"
+echo 'PasswordAuthentication no' >>"$conf"
+if [ -z "$root" ]; then
+	sshd -t
+	systemctl reload ssh
+fi
+echo {q['done']}
+"""
+
+
+def _setup_shell(runner):
+    """Prompt und Farben in bashclub-Farben (hell/dunkel nach Terminal), bash-
+    completion auch für root: /etc/bashclub/bashrc am Ende von ~/.bashrc (Vorlage
+    für neue Benutzer und root). Vor dem Anlegen der Benutzer aufrufen."""
+    _write("/etc/bashclub/bashrc", (SHARE / "shell" / "bashrc").read_text())
+    line = "\n# Debian bashclub Edition: Prompt, Farben, Vervollständigung\n[ -r /etc/bashclub/bashrc ] && . /etc/bashclub/bashrc\n"
+    for rc in ("etc/skel/.bashrc", "root/.bashrc"):
+        path = Path(T, rc)
+        text = path.read_text() if path.exists() else ""
+        if "/etc/bashclub/bashrc" not in text:
+            path.write_text(text + line)
+
+
+def issue(config):
+    """Anmeldebildschirm der Konsole (agetty): Namenszug, Rechner, Adressen.
+    Als /etc/issue.d/…, damit /etc/issue (base-files) unverändert bleibt."""
+    return (f"\\e{{bold}}  >_ Debian bashclub Edition ({config['suite']})\\e{{reset}}   \\n · \\l\n"
+            "  IPv4: \\4   IPv6: \\6\n\n")
+
+
+def _write_motd(config):
+    for path, (text, mode) in motd(config).items():
+        _write(path, text, mode)
+    _write("/etc/issue.d/10-bashclub.issue", issue(config))
 
 
 def _write_first_boot(config):
@@ -317,6 +461,13 @@ def _setup_esp(config, name, index, zbm, runner):
                             d / ("BOOTX64.EFI" if directory == "EFI/BOOT" else "shimx64.efi"))
                 shutil.copy(f"{T}/usr/lib/shim/mmx64.efi.signed", d / "mmx64.efi")
                 shutil.copy(zbm / "zfsbootmenu.EFI", d / "grubx64.efi")
+            if (zbm / MEMTEST_EFI).is_file():
+                # Speichertest hinter shim: signiert mit demselben Schlüssel wie ZBM
+                d = Path(esp, "EFI/memtest")
+                d.mkdir(parents=True, exist_ok=True)
+                shutil.copy(f"{T}/usr/lib/shim/shimx64.efi.signed", d / "shimx64.efi")
+                shutil.copy(f"{T}/usr/lib/shim/mmx64.efi.signed", d / "mmx64.efi")
+                shutil.copy(zbm / MEMTEST_EFI, d / "grubx64.efi")
             components = Path(esp, "zfsbootmenu")
             components.mkdir(exist_ok=True)
             for f in ("vmlinuz-bootmenu", "initramfs-bootmenu.img"):
@@ -324,10 +475,17 @@ def _setup_esp(config, name, index, zbm, runner):
             if "bios" in config["firmware"]:
                 syslinux = Path(esp, "syslinux")
                 syslinux.mkdir(exist_ok=True)
+                memtest = ""
+                if (zbm / MEMTEST_BIOS).is_file():
+                    Path(esp, "memtest").mkdir(exist_ok=True)
+                    shutil.copy(zbm / MEMTEST_BIOS, Path(esp, "memtest", MEMTEST_BIOS))
+                    memtest = f"\nLABEL memtest\n  LINUX /memtest/{MEMTEST_BIOS}\n"
+                # PROMPT 0: Eingabeaufforderung nur mit gehaltener Umschalt- oder Alt-Taste
                 (syslinux / "syslinux.cfg").write_text(
-                    "# bashclub-install: ZFSBootMenu für BIOS\nDEFAULT zfsbootmenu\nTIMEOUT 0\n\n"
+                    "# bashclub-install: ZFSBootMenu für BIOS; Umschalt halten und memtest\n"
+                    "# eintippen startet den Speichertest\nDEFAULT zfsbootmenu\nPROMPT 0\nTIMEOUT 0\n\n"
                     "LABEL zfsbootmenu\n  KERNEL /zfsbootmenu/vmlinuz-bootmenu\n"
-                    "  INITRD /zfsbootmenu/initramfs-bootmenu.img\n  APPEND ro quiet loglevel=0\n")
+                    "  INITRD /zfsbootmenu/initramfs-bootmenu.img\n  APPEND ro quiet loglevel=0 zbm.timeout=3\n" + memtest)
         finally:
             runner.run(["umount", esp])
     if "bios" in config["firmware"]:

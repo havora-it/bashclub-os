@@ -7,9 +7,15 @@ set -eu
 mm=/tmp/shim/usr/lib/shim/mmx64.efi.signed
 img=boot/grub/efi.img
 cp "$mm" EFI/boot/mmx64.efi
+# Zertifikat des bashclub-Schlüssels zum Einschreiben im MokManager
+# („Enroll key from disk“), z. B. vor dem Speichertest unter Secure Boot
+mok=../chroot/usr/share/bashclub-install/mok.der
+[ -f "$mok" ] || mok=chroot/usr/share/bashclub-install/mok.der
+[ -f "$mok" ] && cp "$mok" EFI/boot/bashclub-mok.der
 tmp=$(mktemp -d)
 mcopy -s -n -i "$img" '::*' "$tmp/"
 cp "$mm" "$tmp/EFI/boot/mmx64.efi"
+if [ -f EFI/boot/bashclub-mok.der ]; then cp EFI/boot/bashclub-mok.der "$tmp/EFI/boot/"; fi
 size=$(($(du -sk "$tmp" | cut -f1) + 1024))
 rm -f "$img"
 mkfs.msdos -C "$img" "$size" >/dev/null

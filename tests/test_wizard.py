@@ -12,21 +12,26 @@ from bashclub_install.cli import OK, SHELL, USAGE, boot_language, main
 from conftest import ids
 
 ROOT = Path(__file__).resolve().parent.parent
+BACK = wizard.Back
 
 
 class ScriptedUI:
     def __init__(self, answers):
         self.answers = list(answers)
         self.messages, self.choices, self.texts, self.defaults = [], [], [], []
+        self.infos, self.selected, self.yesno_labels = [], [], []
 
     def _next(self):
         answer = self.answers.pop(0)
-        if answer is wizard.Cancelled:
-            raise wizard.Cancelled()
+        if answer in (wizard.Cancelled, wizard.Back):
+            raise answer()
         return answer
 
     def message(self, text):
         self.messages.append(text)
+
+    def info(self, text):
+        self.infos.append(text)
 
     def ask(self, text, default=""):
         self.texts.append(text)
@@ -34,11 +39,14 @@ class ScriptedUI:
         return default if answer is None else answer
 
     def password(self, text):
-        return self._next()
-
-    def yesno(self, text, default_no=False):
         self.texts.append(text)
         return self._next()
+
+    def yesno(self, text, default_no=False, yes=None, no=None):
+        self.texts.append(text)
+        self.yesno_labels.append((yes, no))
+        answer = self._next()
+        return (not default_no) if answer is None else answer
 
     def choose(self, text, options, default=None):
         self.texts.append(text)
@@ -47,10 +55,12 @@ class ScriptedUI:
         answer = self._next()
         return default if answer is None else answer
 
-    def choose_many(self, text, options):
+    def choose_many(self, text, options, selected=()):
         self.texts.append(text)
         self.choices.append([k for k, _ in options])
-        return self._next()
+        self.selected.append(list(selected))
+        answer = self._next()
+        return list(selected) if answer is None else answer
 
 
 PW = "geheim123"
@@ -63,25 +73,31 @@ MAC = "52:54:00:12:34:56"
 
 
 class FakeNet:
-    """Live-System mit einer Karte, die per DHCP eine Adresse hat."""
+    """Live-System mit NetworkManager: eine Karte, die per DHCP eine Adresse bekommt."""
 
-    def __init__(self, nics=None, problems=()):
+    def __init__(self, nics=None, problems=(), errors=(), networks=()):
         self.nics = nics if nics is not None else [
             network.Interface("enp1s0", MAC, "virtio_net", True, ["10.0.0.7/24"], "10.0.0.1")]
-        self.problems = list(problems)
-        self.applied = []
+        self.problems, self.errors, self.networks = list(problems), list(errors), list(networks)
+        self.connected = []
 
     def interfaces(self):
         return self.nics
 
-    def dns(self):
+    def dns(self, name):
         return ["10.0.0.1"]
 
-    def apply_static(self, name, address, gateway, dns):
-        self.applied.append(("static", name, address, gateway, dns))
+    def scan(self, name):
+        return self.networks
 
-    def apply_dhcp(self, name):
-        self.applied.append(("dhcp", name))
+    def connect(self, nic, net):
+        self.connected.append((nic.name, net))
+        return self.errors.pop(0) if self.errors else ""
+
+    def refresh(self, nic):
+        error = self.connected and self.connected[-1][1].get("wifi", {}).get("psk") == "falsch"
+        return network.Interface(nic.name, nic.mac, nic.driver, nic.carrier, [] if error else nic.addresses,
+                                 nic.gateway, nic.kind)
 
     def probe(self, gateway):
         return self.problems.pop(0) if self.problems else []
@@ -110,7 +126,7 @@ def test_full_run_defaults_german(disks, tmp_path):
     assert cfg["pools"][1]["layout"] == "raidz2" and cfg["pools"][1]["mountpoint"] == "/tank"
     assert cfg["network"] == {"dhcp": True, "mac": MAC}
     assert "wipe" not in cfg and "ssh_authorized_keys" not in cfg
-    # Reihenfolge: Sprache, Land, Zeitzone, Tastatur, …, Boot-Platten, Datenpool-Platten
+    # Reihenfolge: Sprache, Land, Zeitzone, Tastatur, Netz, Boot-Platten, Datenpool-Platten
     assert ui.defaults[:4] == ["de", "DE", "Europe/Berlin", "de"]
     assert ui.choices[4] == ["dhcp", "static"]                        # DHCP-Werte gezeigt, Vorauswahl behalten
     assert "10.0.0.7/24" in ui.texts[5] and "10.0.0.1" in ui.texts[5]
@@ -137,7 +153,9 @@ def test_country_sets_suggestions(disks):
 
 
 def test_timezone_other(disks):
-    ui = ScriptedUI([None, "PT", wizard.OTHER, "Europe/Dublin", None, "h", *ACCESS, ids("nvme-A"), False])
+    # In der Liste „Andere“ zurück → wieder die Zeitzonen des Landes
+    ui = ScriptedUI([None, "PT", wizard.OTHER, BACK, wizard.OTHER, "Europe/Dublin", None, "h", *ACCESS,
+                     ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["timezone"] == "Europe/Dublin"
     assert ui.choices[2] == ["Europe/Lisbon", "Atlantic/Madeira", "Atlantic/Azores", wizard.OTHER]
@@ -154,6 +172,12 @@ def test_language_switches_texts(disks):
     assert ui.texts[0].endswith("Sprache / Language:")
 
 
+def test_hostname_checked(disks):
+    ui = ScriptedUI([None, None, None, None, "Mein_Server", "srv-1", *ACCESS, ids("nvme-A"), False])
+    assert wizard.run(ui, disks)["hostname"] == "srv-1"
+    assert "Ungültiger Rechnername" in ui.messages[0]
+
+
 def test_single_layout_chosen_automatically(disks):
     ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False])
     assert wizard.run(ui, disks)["pools"][0]["layout"] == "single"
@@ -167,14 +191,60 @@ def test_no_layout_asks_again(disks):
 
 
 def test_used_disk_needs_confirmation(disks):
-    # Nur das eingetippte Wort zählt, ein „ja“ oder leeres OK nicht
-    for answer in ("", "ja", "löschen"):
-        ui = ScriptedUI([*REGION, *ACCESS, ids("ata-Alt"), False, answer])
-        with pytest.raises(wizard.Cancelled):
-            wizard.run(ui, disks)
-    for answer in ("LÖSCHEN", "LOSCHEN"):                             # auch ohne Ö (US-Tastatur)
-        ui = ScriptedUI([*REGION, *ACCESS, ids("ata-Alt"), False, answer])
-        assert wizard.run(ui, disks)["wipe"] is True
+    # Nur das eingetippte Wort zählt; sonst erneut fragen, Zurück führt zu den Datenpools
+    ui = ScriptedUI([*REGION, *ACCESS, ids("ata-Alt"), False, "", "ja", BACK, False, "LÖSCHEN"])
+    assert wizard.run(ui, disks)["wipe"] is True
+    assert len([m for m in ui.messages if "Nicht bestätigt" in m]) == 2
+    ui = ScriptedUI([*REGION, *ACCESS, ids("ata-Alt"), False, "LOSCHEN"])   # auch ohne Ö (US-Tastatur)
+    assert wizard.run(ui, disks)["wipe"] is True
+
+
+def test_back_keeps_values(disks):
+    # Land FR, bei der Zeitzone zurück zum Land (Vorauswahl bleibt); beim
+    # Benutzer zurück zum Netz; beim Layout zurück zur Plattenauswahl (vorausgewählt)
+    hdds = ids(*(f"ata-HDD{i}" for i in range(1, 5)))
+    ui = ScriptedUI([None, "FR", BACK, None, None, None, "h", None, BACK, None, "bob", PW, PW,
+                     hdds, BACK, None, "raid10", False])
+    cfg = wizard.run(ui, disks)
+    assert ui.defaults[2] == "Europe/Paris" and ui.defaults[3] == "FR"
+    assert cfg["country"] == "FR" and cfg["users"][0]["name"] == "bob"
+    assert ui.selected[-1] == hdds and cfg["pools"][0] == {"name": "rpool", "boot": True, "layout": "raid10",
+                                                          "disks": hdds}
+
+
+def test_back_on_first_step_cancels(disks):
+    with pytest.raises(wizard.Cancelled):
+        wizard.run(ScriptedUI([BACK]), disks)
+
+
+def test_state_survives_restart(disks):
+    state = {}
+    with pytest.raises(wizard.Cancelled):
+        wizard.run(ScriptedUI(["fr", "BE", None, None, "srv", None, "bob", PW, PW, ids("nvme-A"), *[BACK] * 10]),
+                   disks, state=state)
+    # Neuer Durchlauf: alles vorbelegt, leeres Passwort behält das bisherige
+    ui = ScriptedUI([None] * 6 + [None, "", None, False])
+    cfg = wizard.run(ui, disks, state=state)
+    assert (cfg["language"], cfg["country"], cfg["hostname"]) == ("fr", "BE", "srv")
+    assert cfg["users"] == [{"name": "bob", "password_hash": f"$6$test${PW}", "sudo": True}]
+    assert cfg["pools"][0]["disks"] == ids("nvme-A")
+    keep = i18n._("Leer lassen: bisheriges Passwort behalten.")           # Assistent läuft auf Französisch
+    assert any(keep in t for t in ui.texts)
+
+
+def test_data_pool_back_restarts_with_values(disks):
+    hdds = ids("ata-HDD1", "ata-HDD2")
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), True, "daten", hdds, BACK,
+                     True, None, None, None, False])
+    cfg = wizard.run(ui, disks)
+    assert cfg["pools"][1] == {"name": "daten", "layout": "mirror", "disks": hdds, "mountpoint": "/daten"}
+
+
+def test_summary_step(disks):
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False, False, False, True])
+    cfg = wizard.run(ui, disks, confirm=True)
+    assert cfg["pools"][0]["disks"] == ids("nvme-A")
+    assert ui.yesno_labels[-1] == ("Installieren", "Zurück")
 
 
 def test_static_network(disks):
@@ -183,10 +253,11 @@ def test_static_network(disks):
     ui = ScriptedUI([*REGION, "static", "192.168.10.5", None, None, "192.168.10.5/24", "192.168.10.1",
                      "9.9.9.9 1.1.1.1", None, PW, PW, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
-    assert cfg["network"] == {"dhcp": False, "mac": MAC, "address": "192.168.10.5/24",
-                              "gateway": "192.168.10.1", "dns": ["9.9.9.9", "1.1.1.1"]}
+    static = {"dhcp": False, "mac": MAC, "address": "192.168.10.5/24", "gateway": "192.168.10.1",
+              "dns": ["9.9.9.9", "1.1.1.1"]}
+    assert cfg["network"] == static
     assert "Präfix fehlt" in ui.messages[0]
-    assert net.applied == [("static", "enp1s0", "192.168.10.5/24", "192.168.10.1", ["9.9.9.9", "1.1.1.1"])]
+    assert net.connected == [("enp1s0", {"dhcp": True, "mac": MAC}), ("enp1s0", static)]
     ok, text = wizard.summary(cfg, disks)
     assert ok and "192.168.10.5/24, Gateway 192.168.10.1, DNS 9.9.9.9 1.1.1.1" in text
 
@@ -199,12 +270,13 @@ def test_static_network_prefilled_from_dhcp(disks):
 
 
 def test_network_problem_asks_again(disks):
-    # Feste Adresse, Gateway antwortet nicht → anders einstellen → DHCP zurück und behalten
+    # Feste Adresse, Gateway antwortet nicht → anders einstellen → zurück zur
+    # festen Adresse (Werte vorbelegt) → mit anderem Gateway
     net = FakeNet(problems=[["Gateway 10.0.0.9 antwortet nicht auf ping."]])
-    ui = ScriptedUI([*REGION, "static", None, "10.0.0.9", None, True, "dhcp", None, PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, "static", None, "10.0.0.9", None, True, None, "10.0.0.1", None,
+                     None, PW, PW, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
-    assert cfg["network"] == {"dhcp": True, "mac": MAC}
-    assert [a[0] for a in net.applied] == ["static", "dhcp"]
+    assert cfg["network"]["gateway"] == "10.0.0.1"
     assert any("10.0.0.9 antwortet nicht" in t for t in ui.texts)
 
 
@@ -217,20 +289,48 @@ def test_network_problem_continue_anyway(disks):
 def test_network_choose_card_and_no_lease(disks):
     nics = [network.Interface("eno1", "aa:aa:aa:aa:aa:01", "igb", False),
             network.Interface("eno2", "aa:aa:aa:aa:aa:02", "r8169", True)]
+    net = FakeNet(nics, errors=["Zeitüberschreitung (DHCP)", "Zeitüberschreitung (DHCP)"])
     # Ohne Lease: Vorauswahl feste Adresse; erst „erneut prüfen“, dann fest einstellen
-    ui = ScriptedUI([*REGION, None, "retry", None, None, "192.168.1.9/24", "", "1.1.1.1",
+    ui = ScriptedUI([*REGION, None, wizard.RETRY, None, "192.168.1.9/24", "", "1.1.1.1",
                      None, PW, PW, ids("nvme-A"), False])
-    cfg = wizard.run(ui, disks, net=FakeNet(nics))
+    cfg = wizard.run(ui, disks, net=net)
     assert ui.choices[4] == ["eno1", "eno2"] and ui.defaults[4] == "eno2"     # Karte mit Link vorgewählt
-    assert ui.choices[5] == ["static", "retry"]
+    assert ui.choices[5] == ["static", wizard.RETRY] and "Zeitüberschreitung" in ui.texts[6]
     assert cfg["network"] == {"dhcp": False, "mac": "aa:aa:aa:aa:aa:02", "address": "192.168.1.9/24",
                               "gateway": "", "dns": ["1.1.1.1"]}
+    assert [c[0] for c in net.connected] == ["eno2", "eno2", "eno2"]
 
 
 def test_no_network_card(disks):
     ui = ScriptedUI([*REGION, None, PW, PW, ids("nvme-A"), False])
     assert wizard.run(ui, disks, net=FakeNet([]))["network"] == {"dhcp": True}
     assert "Keine Netzwerkkarte" in ui.messages[0]
+
+
+def test_wifi(disks):
+    wlan = network.Interface("wlp2s0", "aa:bb:cc:dd:ee:ff", "iwlwifi", False, ["192.168.178.20/24"],
+                             "192.168.178.1", network.WIFI)
+    networks = [network.Network("Heim", 80, "WPA2"), network.Network("Gast", 40, "--")]
+    net = FakeNet([wlan], networks=networks)
+    # Zu kurzes Passwort → erneut; dann richtig; DHCP behalten
+    ui = ScriptedUI([*REGION, "Heim", "kurz", "geheimwlan", None, None, PW, PW, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, net=net)
+    psk = network.wpa_psk("Heim", "geheimwlan")
+    assert cfg["network"] == {"dhcp": True, "mac": "aa:bb:cc:dd:ee:ff", "wifi": {"ssid": "Heim", "psk": psk}}
+    assert ui.choices[4] == ["Heim", "Gast", wizard.HIDDEN, wizard.RESCAN]
+    assert "8 bis 63" in ui.messages[0] and "geheimwlan" not in str(cfg)
+    ok, text = wizard.summary(cfg, disks)
+    assert ok and "WLAN Heim" in text
+
+
+def test_wifi_open_network(disks):
+    wlan = network.Interface("wlp2s0", "aa:bb:cc:dd:ee:ff", "iwlwifi", False, ["192.168.178.20/24"],
+                             "192.168.178.1", network.WIFI)
+    net = FakeNet([wlan], networks=[network.Network("Gast", 40, "--")], errors=["Secrets were required"])
+    ui = ScriptedUI([*REGION, "Gast", None, None, PW, PW, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, net=net)
+    assert cfg["network"]["wifi"] == {"ssid": "Gast"}
+    assert ui.choices[5] == ["dhcp", "static"] and not any("Passwort" in t for t in ui.texts[:6])
 
 
 def test_one_entry_per_physical_disk(disks):
@@ -245,7 +345,7 @@ def test_cli_wizard(disks, tmp_path):
     out = tmp_path / "x.yaml"
     assert main(["wizard", "--output", str(out)], discover=lambda: disks, ui=ui) == OK
     assert out.exists() and "Gespeichert" in ui.messages[-1]
-    ui = ScriptedUI([wizard.Cancelled])
+    ui = ScriptedUI([BACK])
     assert main(["wizard", "--output", str(tmp_path / "y.yaml")], discover=lambda: disks, ui=ui) == USAGE
     assert not (tmp_path / "y.yaml").exists()
 
@@ -294,18 +394,27 @@ def test_tui_installs_after_confirmation(disks, tmp_path, monkeypatch):
     monkeypatch.setattr(cli.install, "install", lambda cfg, *a, **kw: installed.append(cfg))
     args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z", "--log", str(tmp_path / "log"),
                                     "--output", str(tmp_path / "run" / "install.yaml")])
-    # Erst „Nein“ bei „Jetzt installieren?“ → Assistent von vorn; dann „Ja“
-    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False, False, *REGION, *ACCESS, ids("nvme-A"), False, True])
+    # „Zurück“ in der Zusammenfassung → Frage nach Datenpools erneut, dann „Installieren“
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False, False, False, True])
     assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de", sb_check=READY) == OK
     assert len(installed) == 1 and installed[0]["timezone"] == "Europe/Berlin"
     assert (tmp_path / "run" / "install.yaml").exists()
     assert "Installation abgeschlossen" in ui.messages[-1]
+    assert ui.yesno_labels[-1] == ("Installieren", "Zurück") and "Pool rpool" in ui.messages[-2]
 
 
-def test_tui_cancel_gives_shell(disks, tmp_path):
+def test_tui_cancel_gives_shell_or_keeps_values(disks, tmp_path, monkeypatch):
     args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
-    ui = ScriptedUI([wizard.Cancelled, False])
+    ui = ScriptedUI([BACK, False])                                   # Zurück im ersten Schritt, dann Shell
     assert cli.tui(args, lambda: disks, ui, language="de", sb_check=READY) == SHELL
+    # Abbruch nach der Sprache, zurück in den Assistenten: Werte bleiben
+    installed = []
+    monkeypatch.setattr(cli.install, "install", lambda cfg, *a, **kw: installed.append(cfg))
+    args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z", "--log", str(tmp_path / "log"),
+                                    "--output", str(tmp_path / "i.yaml")])
+    ui = ScriptedUI(["fr", BACK, BACK, True, None, *([None] * 3), "h", *ACCESS, ids("nvme-A"), False, True])
+    assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de", sb_check=READY) == OK
+    assert installed[0]["language"] == "fr" and ui.defaults[2] == "fr"
 
 
 class FakeRun:

@@ -1,6 +1,8 @@
 [Unit]
 Description=Installer Debian bashclub Edition auf tty1
-After=systemd-user-sessions.service network-online.target live-config.service
+# Nach console-setup: sonst setzt es die Schrift zurück, während der Assistent
+# schon gezeichnet hat (Größe des Terminals ändert sich, Dialog zerrissen)
+After=systemd-user-sessions.service network-online.target live-config.service console-setup.service keyboard-setup.service
 Wants=network-online.target
 Conflicts=getty@tty1.service
 Before=getty@tty1.service

@@ -2,9 +2,11 @@
 unbeaufsichtigte Installation (ein Weg, jede Installation wiederholbar).
 
 Ablauf wie bei einem Betriebssystem üblich: Sprache, Land, Zeitzone,
-Tastatur, Rechnername und Netz, Benutzer, Partitionierung. Die Oberfläche
-ist austauschbar: WhiptailUI im Betrieb, in Tests eine Attrappe mit
-vorgegebenen Antworten.
+Tastatur, Rechnername, Netz, Benutzer, Partitionierung, Zusammenfassung.
+Jeder Schritt hat „Zurück“ (Knopf oder Esc); Eingaben bleiben im Zustand
+erhalten, auch wenn der Assistent nach einem Abbruch neu beginnt. Die
+Oberfläche ist austauschbar: WhiptailUI im Betrieb, in Tests eine Attrappe
+mit vorgegebenen Antworten.
 """
 
 import os
@@ -36,7 +38,8 @@ NEWT_COLORS = ("root=lightgray,black roottext=brown,black window=white,blue bord
                "entry=white,black disentry=lightgray,black label=white,blue emptyscale=,black "
                "fullscale=,brown helpline=lightgray,black")
 USER_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
-OTHER = "__other__"
+HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+OTHER, HIDDEN, RESCAN, RETRY = "__other__", "__hidden__", "__rescan__", "__retry__"
 
 
 def _plain(text):
@@ -50,48 +53,97 @@ def confirm_word():
 
 
 class Cancelled(Exception):
-    pass
+    """Assistent verlassen (Zurück im ersten Schritt)."""
+
+
+class Back(Exception):
+    """Zurück zum vorigen Schritt (Knopf „Zurück“ oder Esc)."""
 
 
 class WhiptailUI:
-    """Dialoge mit whiptail; Abbrechen wirft Cancelled."""
+    """Dialoge mit whiptail; „Zurück“ und Esc werfen Back."""
 
-    def _run(self, args):
+    def _run(self, args, yes=None, no=None):
         env = {**os.environ, "NEWT_COLORS": NEWT_COLORS}
-        buttons = ["--ok-button", _("OK"), "--cancel-button", _("Abbrechen"),
-                   "--yes-button", _("Ja"), "--no-button", _("Nein")]
+        buttons = ["--ok-button", _("Weiter"), "--cancel-button", _("Zurück"),
+                   "--yes-button", yes or _("Ja"), "--no-button", no or _("Nein")]
         result = subprocess.run(["whiptail", "--title", TITLE, "--backtitle", BACKTITLE, *buttons, *args],
                                 stderr=subprocess.PIPE, text=True, env=env)
-        if result.returncode != 0:
-            raise Cancelled()
-        return result.stderr.strip()
+        return result.returncode, result.stderr.strip()
+
+    def _value(self, args):
+        code, value = self._run(args)
+        if code != 0:
+            raise Back()
+        return value
 
     def message(self, text):
-        self._run(["--scrolltext", "--msgbox", text, "24", "100"])
+        self._run(["--ok-button", _("OK"), "--scrolltext", "--msgbox", text, "24", "100"])
+
+    def info(self, text):
+        """Hinweis ohne Warten (z. B. während einer Verbindung)."""
+        self._run(["--infobox", text, "8", "100"])
 
     def ask(self, text, default=""):
-        return self._run(["--inputbox", text, str(min(24, 10 + text.count("\n"))), "100", default])
+        return self._value(["--inputbox", text, str(min(24, 10 + text.count("\n"))), "100", default])
 
     def password(self, text):
-        return self._run(["--passwordbox", text, "10", "100"])
+        return self._value(["--passwordbox", text, str(min(24, 10 + text.count("\n"))), "100"])
 
-    def yesno(self, text, default_no=False):
-        try:
-            self._run([*(["--defaultno"] if default_no else []), "--yesno", text, "14", "100"])
-            return True
-        except Cancelled:
-            return False
+    def yesno(self, text, default_no=False, yes=None, no=None):
+        """True/False; Esc wirft Back. Ohne --scrolltext: sonst liegt der Fokus
+        im Textfeld, kein Knopf ist markiert und Enter tut nichts (gefunden im
+        VM-Test 2026-10-24). Lange Texte gehören vorher in message()."""
+        lines = sum(1 + len(line) // 94 for line in text.split("\n"))
+        code, _value = self._run([*(["--defaultno"] if default_no else []), "--yesno", text,
+                                  str(min(22, lines + 7)), "100"], yes, no)
+        if code == 255:
+            raise Back()
+        return code == 0
 
     def choose(self, text, options, default=None):
         """options: [(Schlüssel, Beschreibung)] → Schlüssel"""
         args = [item for key, desc in options for item in (key, desc)]
         preset = ["--default-item", default] if default else []
-        return self._run(["--notags", *preset, "--menu", text, "22", "100", "12", *args])
+        return self._value(["--notags", *preset, "--menu", text, "22", "100", "12", *args])
 
-    def choose_many(self, text, options):
-        args = [item for key, desc in options for item in (key, desc, "OFF")]
-        return self._run(["--notags", "--separate-output", "--checklist", text, "20", "100", "10",
-                          *args]).split()
+    def choose_many(self, text, options, selected=()):
+        args = [item for key, desc in options for item in (key, desc, "ON" if key in selected else "OFF")]
+        return self._value(["--notags", "--separate-output", "--checklist", text, "20", "100", "10",
+                            *args]).split()
+
+
+class _Counting:
+    """Zählt Rückfragen: Nur Schritte mit Rückfrage sind Ziel von „Zurück“."""
+
+    ASKING = {"message", "ask", "password", "yesno", "choose", "choose_many"}
+
+    def __init__(self, ui):
+        self.ui, self.count = ui, 0
+
+    def __getattr__(self, name):
+        method = getattr(self.ui, name)
+        if name in self.ASKING:
+            self.count += 1
+        return method
+
+
+def _walk(steps, ui):
+    """Schritte nacheinander; Back springt zum letzten Schritt, der etwas
+    gefragt hat, oder (im ersten) nach außen."""
+    index, history = 0, []
+    while index < len(steps):
+        before = ui.count
+        try:
+            steps[index]()
+        except Back:
+            if not history:
+                raise
+            index = history.pop()
+            continue
+        if ui.count != before:
+            history.append(index)
+        index += 1
 
 
 def physical_disks(disks):
@@ -128,16 +180,25 @@ def _layouts(count, allowed):
     return [(key, desc) for key, desc in allowed.items() if usable[key]]
 
 
-def _pick_pool(ui, available, allowed, text):
+def _pick_pool(ui, available, allowed, text, previous=None):
+    """Platten und Layout; previous: (Platten, Layout) als Vorauswahl.
+    Zurück bei der Layout-Frage führt zur Plattenauswahl."""
+    selected, layout = previous or ([], None)
     while True:
-        chosen = ui.choose_many(text, [(n, _label(n, d)) for n, d in available.items()])
+        chosen = ui.choose_many(text, [(n, _label(n, d)) for n, d in available.items()],
+                                selected=[n for n in selected if n in available])
         options = _layouts(len(chosen), allowed)
-        if chosen and options:
-            break
-        ui.message(_("Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."))
-    layout = options[0][0] if len(options) == 1 else ui.choose(
-        _("Layout für {count} Platte(n):").format(count=len(chosen)), options)
-    return chosen, layout
+        if not chosen or not options:
+            ui.message(_("Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."))
+            continue
+        if len(options) == 1:
+            return chosen, options[0][0]
+        try:
+            keys = [k for k, _desc in options]
+            return chosen, ui.choose(_("Layout für {count} Platte(n):").format(count=len(chosen)), options,
+                                     default=layout if layout in keys else None)
+        except Back:
+            selected = chosen
 
 
 def apply_keyboard(layout):
@@ -157,186 +218,393 @@ def hash_password(password):
     return result.stdout.strip()
 
 
-def _ask_language(ui, default):
-    options = [(code, name) for code, (name, _locale) in regions.LANGUAGES.items()]
-    language = ui.choose(f"{LOGO}\n\nSprache / Language:", options, default=default)
-    set_language(language)
-    return language
-
-
-def _ask_country(ui, language):
-    options = sorted(((code, regions.country_name(code, language)) for code in regions.COUNTRIES),
-                     key=lambda o: o[1])
-    return ui.choose(_("Land (bestimmt Vorschläge für Zeitzone und Tastatur):"), options,
-                     default=regions.LANGUAGE_COUNTRY[language])
-
-
-def _ask_timezone(ui, country):
-    zones = regions.COUNTRIES[country][1]
-    options = [(zone, zone) for zone in zones] + [(OTHER, _("Andere …"))]
-    zone = ui.choose(_("Zeitzone:"), options, default=zones[0])
-    if zone == OTHER:
-        zone = ui.choose(_("Zeitzone:"), [(z, z) for z in regions.european_timezones()], default=zones[0])
-    return zone
-
-
-def _ask_keyboard(ui, country, language):
-    suggested = regions.COUNTRIES[country][2]
-    others = sorted((k for k in regions.KEYBOARDS if k != suggested),
-                    key=lambda k: regions.keyboard_name(k, language))
-    options = [(k, regions.keyboard_name(k, language)) for k in [suggested, *others]]
-    return ui.choose(_("Tastatur:"), options, default=suggested)
-
-
-def _ask_user(ui, hasher):
-    while True:
-        name = ui.ask(_("Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"), "admin").strip()
-        if USER_NAME.fullmatch(name) and name != "root":
-            break
-        ui.message(_("Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."))
-    while True:
-        password = ui.password(_("Passwort für {name} (mindestens 8 Zeichen):").format(name=name))
-        if len(password) < 8:
-            ui.message(_("Das Passwort ist zu kurz."))
-        elif ui.password(_("Passwort wiederholen:")) != password:
-            ui.message(_("Die Passwörter stimmen nicht überein."))
-        else:
-            break
-    # SSH-Schlüssel nicht im Assistenten (ohne Zwischenablage nicht eintippbar):
-    # nach der Installation per ssh-copy-id, oder in der Antwortdatei
-    return {"name": name, "password_hash": hasher(password), "sudo": True}
-
-
 def _nic_label(nic):
+    kind = _("WLAN") if nic.kind == network.WIFI else "Ethernet"
     link = _("Link") if nic.carrier else _("kein Link")
     addr = ", ".join(nic.addresses) or _("keine Adresse")
-    return f"{nic.name}  {nic.mac}  {nic.driver}  [{link}]  {addr}"
+    return f"{nic.name}  {kind}  {nic.mac}  {nic.driver}  [{link}]  {addr}"
 
 
-def _ask_nic(ui, nics):
-    if len(nics) == 1:
-        return nics[0]
-    preferred = next((n for n in nics if n.addresses), next((n for n in nics if n.carrier), nics[0]))
-    name = ui.choose(_("Netzwerkkarte für das System:"), [(n.name, _nic_label(n)) for n in nics],
-                     default=preferred.name)
-    return next(n for n in nics if n.name == name)
+class _NetworkStep:
+    """Netz in Teilschritten: Karte, WLAN, DHCP anzeigen/fest, Prüfung.
+    Jede Verbindung gilt sofort im Live-System (NetworkManager); die
+    übrigen Karten werden getrennt, fremde Default-Routen entfernt."""
 
+    def __init__(self, ui, net, state):
+        self.ui, self.net, self.state = ui, net, state
+        self.previous = state.get("network", {})
+        self.nic = self.wifi = self.result = None
+        self.error = ""
 
-def _ask_static(ui, nic, dns):
-    """Feste Adresse eingeben, mit den DHCP-Werten vorbelegt; erst gültige Werte zurück."""
-    address = nic.addresses[0] if nic.addresses else ""
-    gateway, servers = nic.gateway, " ".join(dns or network.DEFAULT_DNS)
-    while True:
-        address = ui.ask(_("Adresse mit Präfix (z. B. 192.168.10.5/24):"), address)
-        gateway = ui.ask(_("Gateway (leer: keines):"), gateway)
-        servers = ui.ask(_("DNS-Server (Leerzeichen getrennt):"), servers)
-        try:
-            result = {"address": network.parse_address(address),
-                      "gateway": network.parse_ip(gateway) if gateway.strip() else "",
-                      "dns": [network.parse_ip(d) for d in servers.split()]}
-        except ValueError as e:
-            ui.message(_("Ungültige Eingabe:") + f" {e}")
-            continue
-        if not result["dns"]:
-            ui.message(_("Mindestens ein DNS-Server ist nötig."))
-            continue
-        return result
-
-
-def _ask_network(ui, net):
-    """Karte wählen, DHCP-Werte zeigen, auf Wunsch fest einstellen; die Werte
-    gelten sofort im Live-System und werden geprüft."""
-    while True:
-        nics = net.interfaces()
+    def run(self):
+        nics = self.net.interfaces()
         if not nics:
-            ui.message(_("Keine Netzwerkkarte gefunden. Das System bekommt DHCP auf allen Ethernet-Karten."))
-            return {"dhcp": True}
-        nic = _ask_nic(ui, nics)
-        dns = net.dns()
-        if nic.addresses:
-            text = (_("{name} hat per DHCP bekommen:").format(name=nic.name) + "\n\n"
-                    + f"  {_('Adresse')}: {', '.join(nic.addresses)}\n"
-                    + f"  {_('Gateway')}: {nic.gateway or '-'}\n"
-                    + f"  {_('DNS')}: {' '.join(dns) or '-'}\n\n"
-                    + _("Übernehmen oder anpassen?"))
-            options = [("dhcp", _("DHCP behalten")), ("static", _("Feste Adresse einstellen (vorbelegt)"))]
-            default = "dhcp"
-        else:
-            text = (_("{name} hat keine Adresse per DHCP bekommen.").format(name=nic.name) + "\n\n"
-                    + _("Feste Adresse einstellen oder erneut nach DHCP schauen?"))
-            options = [("static", _("Feste Adresse einstellen")), ("retry", _("Erneut prüfen"))]
-            default = "static"
-        choice = ui.choose(text, options, default=default)
-        if choice == "retry":
-            continue
-        if choice == "dhcp":
-            result = {"dhcp": True, "mac": nic.mac}
-            gateway = nic.gateway
-        else:
-            static = _ask_static(ui, nic, dns)
-            net.apply_static(nic.name, static["address"], static["gateway"], static["dns"])
-            result = {"dhcp": False, "mac": nic.mac, **static}
-            gateway = static["gateway"]
-        problems = net.probe(gateway)
-        if not problems:
-            return result
-        if not ui.yesno("\n".join(problems) + "\n\n"
-                        + _("Ohne Netz scheitert die Installation (Pakete kommen aus dem Internet).") + "\n"
-                        + _("Netz anders einstellen?")):
-            return result
-        if choice == "static":
-            net.apply_dhcp(nic.name)
+            self.ui.message(_("Keine Netzwerkkarte gefunden. NetworkManager richtet Karten im installierten "
+                              "System per DHCP ein."))
+            self.state["network"] = {"dhcp": True}
+            return
+        self.nics = nics
+        _walk([self.choose_nic, self.choose_wifi, self.connect, self.choose_mode, self.ask_static, self.check],
+              self.ui)
+        self.state["network"] = self.result
+
+    def choose_nic(self):
+        if len(self.nics) == 1:
+            self.nic = self.nics[0]
+            return
+        preferred = next((n for n in self.nics if n.mac == self.previous.get("mac")), None) or next(
+            (n for n in self.nics if n.addresses), None) or next((n for n in self.nics if n.carrier), self.nics[0])
+        name = self.ui.choose(_("Netzwerkkarte für das System (die übrigen werden abgeschaltet):"),
+                              [(n.name, _nic_label(n)) for n in self.nics], default=preferred.name)
+        self.nic = next(n for n in self.nics if n.name == name)
+
+    def choose_wifi(self):
+        if self.nic.kind != network.WIFI:
+            self.wifi = None
+            return
+        known = self.previous.get("wifi") or {}
+        while True:
+            self.ui.info(_("Suche WLANs …"))
+            found = self.net.scan(self.nic.name)
+            options = [(n.ssid, f"{n.ssid}  {n.signal}%  {n.security if n.secured else _('offen')}") for n in found]
+            options += [(HIDDEN, _("Andere SSID eingeben …")), (RESCAN, _("Erneut suchen"))]
+            choice = self.ui.choose(_("WLAN auf {name}:").format(name=self.nic.name), options,
+                                    default=known.get("ssid") if any(n.ssid == known.get("ssid") for n in found)
+                                    else None)
+            if choice == RESCAN:
+                continue
+            if choice == HIDDEN:
+                ssid = self.ui.ask(_("SSID:"), known.get("ssid", "")).strip()
+                secured = True
+            else:
+                ssid, secured = choice, next(n for n in found if n.ssid == choice).secured
+            if not ssid:
+                continue
+            self.wifi = {"ssid": ssid}
+            if secured:
+                self.wifi["psk"] = self._ask_psk(ssid, known.get("psk") if known.get("ssid") == ssid else None)
+            return
+
+    def _ask_psk(self, ssid, known):
+        text = _("WLAN-Passwort für {ssid} (WPA2-Personal):").format(ssid=ssid)
+        if known:
+            text += "\n" + _("Leer lassen: bisheriges Passwort behalten.")
+        while True:
+            passphrase = self.ui.password(text)
+            if not passphrase and known:
+                return known
+            try:
+                return network.wpa_psk(ssid, passphrase)
+            except ValueError as e:
+                self.ui.message(str(e))
+
+    def _settings(self, **extra):
+        net = {"dhcp": True, "mac": self.nic.mac, **extra}
+        if self.wifi:
+            net["wifi"] = self.wifi
+        return net
+
+    def connect(self):
+        """Erst per DHCP verbinden: zeigt die Werte und prüft das WLAN-Passwort."""
+        self.ui.info(_("Verbinde {name} per DHCP …").format(name=self.nic.name))
+        self.error = self.net.connect(self.nic, self._settings())
+        self.nic = self.net.refresh(self.nic)
+
+    def choose_mode(self):
+        while True:
+            dns = self.net.dns(self.nic.name)
+            static_before = self.previous.get("mac") == self.nic.mac and not self.previous.get("dhcp", True)
+            if self.nic.addresses:
+                text = (_("{name} hat per DHCP bekommen:").format(name=self.nic.name) + "\n\n"
+                        + f"  {_('Adresse')}: {', '.join(self.nic.addresses)}\n"
+                        + f"  {_('Gateway')}: {self.nic.gateway or '-'}\n"
+                        + f"  {_('DNS')}: {' '.join(dns) or '-'}\n\n"
+                        + _("Übernehmen oder anpassen?"))
+                options = [("dhcp", _("DHCP behalten")), ("static", _("Feste Adresse einstellen (vorbelegt)"))]
+                default = "static" if static_before else "dhcp"
+            else:
+                text = (_("{name} hat keine Adresse per DHCP bekommen.").format(name=self.nic.name)
+                        + (f"\n{self.error}" if self.error else "") + "\n\n"
+                        + _("Feste Adresse einstellen oder erneut nach DHCP schauen?"))
+                options = [("static", _("Feste Adresse einstellen")), (RETRY, _("Erneut prüfen"))]
+                default = "static"
+            choice = self.ui.choose(text, options, default=default)
+            if choice == RETRY:
+                self.connect()
+                continue
+            self.dns, self.mode = dns, choice
+            self.result = self._settings() if choice == "dhcp" else None
+            return
+
+    def ask_static(self):
+        """Feste Adresse eingeben, vorbelegt mit den bisherigen bzw. DHCP-Werten."""
+        if self.mode == "dhcp":
+            return
+        # Vorbelegung: letzte Eingabe (auch nach „anders einstellen“), dann DHCP-Werte
+        before = self.result or (self.previous if self.previous.get("mac") == self.nic.mac
+                                 and "address" in self.previous else {})
+        address = before.get("address") or (self.nic.addresses[0] if self.nic.addresses else "")
+        gateway = before.get("gateway", self.nic.gateway)
+        servers = " ".join(before.get("dns") or self.dns or network.DEFAULT_DNS)
+        while True:
+            address = self.ui.ask(_("Adresse mit Präfix (z. B. 192.168.10.5/24):"), address)
+            gateway = self.ui.ask(_("Gateway (leer: keines):"), gateway)
+            servers = self.ui.ask(_("DNS-Server (Leerzeichen getrennt):"), servers)
+            try:
+                static = {"address": network.parse_address(address),
+                          "gateway": network.parse_ip(gateway) if gateway.strip() else "",
+                          "dns": [network.parse_ip(d) for d in servers.split()]}
+            except ValueError as e:
+                self.ui.message(_("Ungültige Eingabe:") + f" {e}")
+                continue
+            if not static["dns"]:
+                self.ui.message(_("Mindestens ein DNS-Server ist nötig."))
+                continue
+            settings = self._settings(**static)
+            settings["dhcp"] = False
+            self.ui.info(_("Verbinde {name} mit fester Adresse …").format(name=self.nic.name))
+            error = self.net.connect(self.nic, settings)
+            if error:
+                self.ui.message(_("Verbindung fehlgeschlagen:") + f"\n\n{error}")
+                continue
+            self.result = settings
+            return
+
+    def check(self):
+        gateway = self.result.get("gateway") if not self.result["dhcp"] else self.net.refresh(self.nic).gateway
+        self.ui.info(_("Prüfe Verbindung …"))
+        problems = self.net.probe(gateway)
+        if problems and self.ui.yesno("\n".join(problems) + "\n\n"
+                                      + _("Ohne Netz scheitert die Installation (Pakete kommen aus dem Internet).")
+                                      + "\n" + _("Netz anders einstellen?")):
+            raise Back()
 
 
-def run(ui, disks, hasher=None, keyboard=None, language="de", net=None):
-    """Fragt alles ab und gibt die Konfiguration (dict) zurück. language:
-    Vorauswahl, z. B. aus dem Bootmenü (locales=… auf der Befehlszeile)."""
-    available = {n: d for n, d in physical_disks(disks).items() if not d.mounted}
-    if not available:
-        raise config_mod.ConfigError(_("keine freie Platte gefunden"))
-    language = _ask_language(ui, language)
-    country = _ask_country(ui, language)
-    timezone = _ask_timezone(ui, country)
-    layout = _ask_keyboard(ui, country, language)
-    (keyboard or apply_keyboard)(layout)
-    cfg = {"version": 1, "language": language, "country": country, "timezone": timezone,
-           "keyboard": layout, "locale": regions.locale_for(language, country)}
-    cfg["hostname"] = ui.ask(_("Rechnername (Hostname):"), "debian")
+class _Wizard:
+    def __init__(self, ui, disks, state, hasher, keyboard, language, net, confirm):
+        self.ui, self.disks, self.state = ui, disks, state
+        self.hasher, self.keyboard, self.net, self.confirm = hasher, keyboard, net, confirm
+        self.language = state.get("language", language)
+        self.available = {n: d for n, d in physical_disks(disks).items() if not d.mounted}
+        if not self.available:
+            raise config_mod.ConfigError(_("keine freie Platte gefunden"))
 
-    cfg["network"] = _ask_network(ui, net or network.Live())
-    cfg["users"] = [_ask_user(ui, hasher or hash_password)]
+    def steps(self):
+        return [self.language_step, self.country, self.timezone, self.keyboard_step, self.hostname,
+                self.network_step, self.user_name, self.user_password, self.boot_pool, self.data_pools,
+                self.wipe, *([self.summary_step] if self.confirm else [])]
 
-    cfg["pools"] = []
-    boot_text = (_("Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition.") + "\n"
-                 + _("Layout nach Anzahl: 1 Platte → Single, 2 oder 3 → Mirror (automatisch);\n"
-                     "ab 4 (gerade Anzahl) Auswahl Mirror oder RAID10."))
-    chosen, layout = _pick_pool(ui, available, boot_layouts(), boot_text)
-    cfg["pools"].append({"name": "rpool", "boot": True, "layout": layout, "disks": chosen})
-    for name in chosen:
-        del available[name]
+    def language_step(self):
+        options = [(code, name) for code, (name, _locale) in regions.LANGUAGES.items()]
+        language = self.ui.choose(f"{LOGO}\n\nSprache / Language:", options,
+                                  default=self.state.get("language", self.language))
+        if language != self.state.get("language"):
+            # Neue Sprache: Land, Zeitzone und Tastatur wieder vorschlagen
+            for key in ("country", "timezone", "keyboard"):
+                self.state.pop(key, None)
+        self.state["language"] = language
+        set_language(language)
 
-    while available and ui.yesno(_("Weiteren Datenpool aus den übrigen Platten anlegen?")):
-        default = "tank" if len(cfg["pools"]) == 1 else f"data{len(cfg['pools'])}"
-        name = ui.ask(_("Name des Pools:"), default)
-        data_text = (_("Platten für Pool {name}:").format(name=name) + "\n"
-                     + _("Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
-                         "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."))
-        chosen, layout = _pick_pool(ui, available, data_layouts(), data_text)
-        mountpoint = ui.ask(_("Mountpoint von {name}:").format(name=name), f"/{name}")
-        cfg["pools"].append({"name": name, "layout": layout, "disks": chosen, "mountpoint": mountpoint})
-        for disk in chosen:
-            del available[disk]
+    def country(self):
+        language = self.state["language"]
+        options = sorted(((code, regions.country_name(code, language)) for code in regions.COUNTRIES),
+                         key=lambda o: o[1])
+        country = self.ui.choose(_("Land (bestimmt Vorschläge für Zeitzone und Tastatur):"), options,
+                                 default=self.state.get("country", regions.LANGUAGE_COUNTRY[language]))
+        if country != self.state.get("country"):
+            self.state.pop("timezone", None)
+            self.state.pop("keyboard", None)
+        self.state["country"] = country
 
-    used = [n for pool in cfg["pools"] for n in pool["disks"] if disks[n].in_use]
-    if used:
-        listing = "\n".join(f"  {n}: {'; '.join(disks[n].in_use)}" for n in used)
+    def timezone(self):
+        zones = regions.COUNTRIES[self.state["country"]][1]
+        current = self.state.get("timezone", zones[0])
+        options = [(zone, zone) for zone in zones] + [(OTHER, _("Andere …"))]
+        while True:
+            zone = self.ui.choose(_("Zeitzone:"), options, default=current if current in zones else OTHER)
+            if zone != OTHER:
+                break
+            try:
+                zone = self.ui.choose(_("Zeitzone:"), [(z, z) for z in regions.european_timezones()],
+                                      default=current)
+                break
+            except Back:
+                continue
+        self.state["timezone"] = zone
+
+    def keyboard_step(self):
+        language = self.state["language"]
+        suggested = regions.COUNTRIES[self.state["country"]][2]
+        others = sorted((k for k in regions.KEYBOARDS if k != suggested),
+                        key=lambda k: regions.keyboard_name(k, language))
+        options = [(k, regions.keyboard_name(k, language)) for k in [suggested, *others]]
+        layout = self.ui.choose(_("Tastatur:"), options, default=self.state.get("keyboard", suggested))
+        self.state["keyboard"] = layout
+        self.state["locale"] = regions.locale_for(language, self.state["country"])
+        (self.keyboard or apply_keyboard)(layout)
+
+    def hostname(self):
+        while True:
+            name = self.ui.ask(_("Rechnername (Hostname):"), self.state.get("hostname", "debian")).strip()
+            if HOSTNAME.fullmatch(name):
+                self.state["hostname"] = name
+                return
+            self.ui.message(_("Ungültiger Rechnername: Kleinbuchstaben, Ziffern und -, höchstens 63 Zeichen."))
+
+    def network_step(self):
+        _NetworkStep(self.ui, self.net or network.Live(), self.state).run()
+
+    def user_name(self):
+        user = (self.state.get("users") or [{}])[0]
+        while True:
+            name = self.ui.ask(_("Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"),
+                               user.get("name", "admin")).strip()
+            if USER_NAME.fullmatch(name) and name != "root":
+                break
+            self.ui.message(_("Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."))
+        # SSH-Schlüssel nicht im Assistenten (ohne Zwischenablage nicht eintippbar):
+        # nach der Installation per ssh-copy-id, oder in der Antwortdatei
+        keep = user.get("password_hash") if user.get("name") == name else None
+        self.state["users"] = [{"name": name, **({"password_hash": keep} if keep else {}), "sudo": True}]
+
+    def user_password(self):
+        user = self.state["users"][0]
+        text = _("Passwort für {name} (mindestens 8 Zeichen):").format(name=user["name"])
+        if user.get("password_hash"):
+            text += "\n" + _("Leer lassen: bisheriges Passwort behalten.")
+        while True:
+            password = self.ui.password(text)
+            if not password and user.get("password_hash"):
+                return
+            if len(password) < 8:
+                self.ui.message(_("Das Passwort ist zu kurz."))
+            elif self.ui.password(_("Passwort wiederholen:")) != password:
+                self.ui.message(_("Die Passwörter stimmen nicht überein."))
+            else:
+                break
+        self.state["users"] = [{"name": user["name"], "password_hash": (self.hasher or hash_password)(password),
+                                "sudo": True}]
+
+    def boot_pool(self):
+        before = next((p for p in self.state.get("pools", []) if p.get("boot")), None)
+        text = (_("Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition.") + "\n"
+                + _("Layout nach Anzahl: 1 Platte → Single, 2 oder 3 → Mirror (automatisch);\n"
+                    "ab 4 (gerade Anzahl) Auswahl Mirror oder RAID10."))
+        chosen, layout = _pick_pool(self.ui, self.available, boot_layouts(), text,
+                                    (before["disks"], before["layout"]) if before else None)
+        data = [p for p in self.state.get("pools", []) if not p.get("boot")]
+        self.state["pools"] = [{"name": "rpool", "boot": True, "layout": layout, "disks": chosen}, *data]
+
+    def data_pools(self):
+        """Datenpools aus den übrigen Platten; Zurück in einem Pool beginnt
+        die Datenpools von vorn (mit den bisherigen Werten vorbelegt)."""
+        boot = self.state["pools"][0]
+        before = [p for p in self.state["pools"][1:]]
+        while True:
+            available = {n: d for n, d in self.available.items() if n not in boot["disks"]}
+            pools = []
+            try:
+                while available:
+                    old = before[len(pools)] if len(pools) < len(before) else None
+                    try:
+                        more = self.ui.yesno(_("Weiteren Datenpool aus den übrigen Platten anlegen?"),
+                                             default_no=old is None)
+                    except Back:
+                        if not pools:
+                            raise
+                        raise _Restart(pools.pop()) from None
+                    if not more:
+                        break
+                    pools.append(self._data_pool(available, old, len(pools) + 1))
+                    for disk in pools[-1]["disks"]:
+                        del available[disk]
+            except _Restart as restart:
+                before = pools + [restart.draft] + before[len(pools) + 1:]
+                continue
+            self.state["pools"] = [boot, *pools]
+            return
+
+    def _data_pool(self, available, old, number):
+        """Ein Datenpool; bei Zurück bleiben die bisherigen Eingaben als Entwurf."""
+        draft = dict(old or {})
+        try:
+            draft["name"] = self.ui.ask(_("Name des Pools:"), draft.get("name")
+                                        or ("tank" if number == 1 else f"data{number}"))
+            text = (_("Platten für Pool {name}:").format(name=draft["name"]) + "\n"
+                    + _("Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
+                        "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."))
+            draft["disks"], draft["layout"] = _pick_pool(self.ui, available, data_layouts(), text,
+                                                         (draft.get("disks", []), draft.get("layout")))
+            draft["mountpoint"] = self.ui.ask(_("Mountpoint von {name}:").format(name=draft["name"]),
+                                              draft.get("mountpoint") or f"/{draft['name']}")
+        except Back:
+            raise _Restart(draft) from None
+        return {k: draft[k] for k in ("name", "layout", "disks", "mountpoint")}
+
+    def wipe(self):
+        self.state.pop("wipe", None)
+        used = [n for pool in self.state["pools"] for n in pool["disks"] if self.disks[n].in_use]
+        if not used:
+            return
+        listing = "\n".join(f"  {n}: {'; '.join(self.disks[n].in_use)}" for n in used)
         word = confirm_word()
-        answer = ui.ask(_("Diese Platten sind belegt und werden GELÖSCHT:") + f"\n{listing}\n\n"
-                        + _("Zum Bestätigen {word} eintippen:").format(word=word))
-        if _plain(answer.strip()) != _plain(word):
-            raise Cancelled()
-        cfg["wipe"] = True
-    return cfg
+        while True:
+            answer = self.ui.ask(_("Diese Platten sind belegt und werden GELÖSCHT:") + f"\n{listing}\n\n"
+                                 + _("Zum Bestätigen {word} eintippen:").format(word=word))
+            if _plain(answer.strip()) == _plain(word):
+                self.state["wipe"] = True
+                return
+            self.ui.message(_("Nicht bestätigt. {word} eintippen oder Zurück wählen.").format(word=word))
+
+    def summary_step(self):
+        ok, text = summary(config(self.state), self.disks)
+        if not ok:
+            self.ui.message(_("Die Konfiguration hat Fehler:") + f"\n\n{text}")
+            raise Back()
+        self.ui.message(_("Zusammenfassung") + f"\n\n{text}")
+        if not self.ui.yesno(_("Jetzt installieren?") + "\n\n" + _("Die gewählten Platten werden GELÖSCHT."),
+                             default_no=True, yes=_("Installieren"), no=_("Zurück")):
+            raise Back()
+
+
+class _Restart(Exception):
+    """Datenpools von vorn (intern); draft: angefangener Pool als Vorbelegung."""
+
+    def __init__(self, draft):
+        super().__init__()
+        self.draft = draft
+
+
+def config(state):
+    """Konfiguration aus dem Zustand des Assistenten (Reihenfolge wie in der YAML)."""
+    keys = ("language", "country", "timezone", "keyboard", "locale", "hostname", "network", "users", "pools",
+            "wipe")
+    return {"version": 1, **{k: state[k] for k in keys if k in state}}
+
+
+def run(ui, disks, hasher=None, keyboard=None, language="de", net=None, state=None, confirm=False):
+    """Fragt alles ab und gibt die Konfiguration (dict) zurück.
+    language: Vorauswahl, z. B. aus dem Bootmenü (locales=… auf der
+    Befehlszeile). state: dict, das die Eingaben über Abbrüche hinweg hält.
+    confirm: am Ende Zusammenfassung mit „Installieren“/„Zurück“."""
+    state = {} if state is None else state
+    counting = _Counting(ui)
+    wizard = _Wizard(counting, disks, state, hasher, keyboard, language, net, confirm)
+    try:
+        _walk(wizard.steps(), counting)
+    except Back:
+        raise Cancelled() from None
+    return config(state)
+
+
+def network_text(net):
+    where = net.get("mac") or _("alle Ethernet-Karten")
+    if net.get("wifi"):
+        where = f"{_('WLAN')} {net['wifi']['ssid']}, {where}"
+    if net["dhcp"]:
+        return f"DHCP ({where})"
+    gateway = f", {_('Gateway')} {net['gateway']}" if net.get("gateway") else ""
+    return f"{net['address']}{gateway}, DNS {' '.join(net['dns'])} ({where})"
 
 
 def summary(cfg, disks):
@@ -352,14 +620,6 @@ def summary(cfg, disks):
                   f"{_('Netz')}: {network_text(checked['network'])}", ""]
         lines += [f"* {s.text}" for s in plan.build(checked, disks) if s.text]
     return ok, "\n".join(lines)
-
-
-def network_text(net):
-    where = net.get("mac") or _("alle Ethernet-Karten")
-    if net["dhcp"]:
-        return f"DHCP ({where})"
-    gateway = f", {_('Gateway')} {net['gateway']}" if net.get("gateway") else ""
-    return f"{net['address']}{gateway}, DNS {' '.join(net['dns'])} ({where})"
 
 
 def save(cfg, path):

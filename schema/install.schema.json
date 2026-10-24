@@ -127,6 +127,12 @@
       "pattern": "^[a-z]{2,3}(\\([a-z_]+\\))?$",
       "description": "Tastatur als XKB-Layout, Variante in Klammern, z. B. de, ch(fr); Standard aus dem Land"
     },
+    "console_font": {
+      "type": "string",
+      "pattern": "^(auto|[0-9]+x[0-9]+)$",
+      "default": "auto",
+      "description": "Terminus-Größe der Konsole (Breite×Höhe, z. B. 16x32); auto: passend zur Auflösung bei der Installation"
+    },
     "locale": {
       "type": "string",
       "pattern": "^[A-Za-z_]+\\.UTF-8$",
@@ -182,7 +188,7 @@
       "default": {
         "dhcp": true
       },
-      "description": "systemd-networkd auf der Karte mit dieser MAC, ohne mac auf allen Ethernet-Schnittstellen (en*); dhcp oder feste Adresse",
+      "description": "NetworkManager: Verbindung „bashclub“ auf der Karte mit dieser MAC (Ethernet oder WLAN), dhcp oder feste Adresse; ohne mac und ohne wifi DHCP auf allen Karten",
       "properties": {
         "dhcp": {
           "type": "boolean",
@@ -206,6 +212,27 @@
             "type": "string"
           },
           "default": []
+        },
+        "wifi": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ssid"
+          ],
+          "description": "WLAN (WPA2-Personal); ohne psk ein offenes Netz",
+          "properties": {
+            "ssid": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\n;]+$"
+            },
+            "psk": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "PSK als 64 Hex-Zeichen (wpa_passphrase <ssid> <passwort>); das Passwort selbst wird nicht gespeichert"
+            }
+          }
         }
       }
     },

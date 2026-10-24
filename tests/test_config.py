@@ -189,12 +189,40 @@ def test_network_values_checked(config, disks):
     assert len([f for f in findings if f.level == ERROR and f.path == "network"]) == 3
 
 
-def test_networkd_by_mac_or_all(config, disks):
-    from bashclub_install.install import networkd
+def test_keyfile_for_network_manager(config, disks):
+    from bashclub_install.network import keyfile, wpa_psk
     cfg, _ = check(config, disks)
-    assert networkd(cfg["network"]) == "[Match]\nName=en*\n\n[Network]\nDHCP=yes\n"
-    net = {"dhcp": False, "mac": "52:54:00:aa:bb:cc", "address": "10.0.0.5/24", "gateway": "", "dns": ["9.9.9.9"]}
-    assert networkd(net) == "[Match]\nMACAddress=52:54:00:aa:bb:cc\n\n[Network]\nAddress=10.0.0.5/24\nDNS=9.9.9.9\n"
+    assert keyfile(cfg["network"]) is None                         # DHCP überall: Standard von NetworkManager
+    net = {"dhcp": False, "mac": "52:54:00:aa:bb:cc", "address": "10.0.0.5/24", "gateway": "10.0.0.1",
+           "dns": ["9.9.9.9", "1.1.1.1"]}
+    text = keyfile(net)
+    assert "[ethernet]\nmac-address=52:54:00:aa:bb:cc\n" in text
+    assert "[ipv4]\nmethod=manual\naddress1=10.0.0.5/24,10.0.0.1\ndns=9.9.9.9;1.1.1.1;\n" in text
+    assert "[ipv6]\nmethod=auto\n" in text
+    psk = wpa_psk("Heim", "geheimwlan")
+    text = keyfile({"dhcp": True, "mac": "aa:bb:cc:dd:ee:ff", "dns": [], "wifi": {"ssid": "Heim", "psk": psk}})
+    assert "type=wifi" in text and "ssid=Heim" in text and f"psk={psk}" in text and "geheimwlan" not in text
+    assert "[ipv4]\nmethod=auto" in text
+
+
+def test_wpa_psk_like_wpa_passphrase():
+    from bashclub_install.network import wpa_psk
+    # Testvektor aus IEEE 802.11i (Anhang H.4): „password“, SSID „IEEE“
+    assert wpa_psk("IEEE", "password") == "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
+
+
+def test_console_font_by_resolution(tmp_path):
+    from bashclub_install import console
+    fb = tmp_path / "virtual_size"
+    for size, args, fontsize in (("1024,768", ["Uni2-Terminus20x10.psf.gz"], "10x20"),
+                                 ("1920,1080", ["Uni2-Terminus32x16.psf.gz"], "16x32"),
+                                 ("3840,2160", ["Uni2-Terminus32x16.psf.gz", "-d"], "16x32"),
+                                 ("800,600", ["Uni2-Terminus16x8.psf.gz"], "8x16")):
+        fb.write_text(size + "\n")
+        assert [a.rsplit("/", 1)[-1] for a in console.setfont_args(fb)] == args, size
+        assert console.fontsize(fb) == fontsize
+    assert console.fontsize(tmp_path / "fehlt") == "8x16"
+
 
 
 def test_firmware_for_loaded_drivers(tmp_path):
@@ -219,3 +247,97 @@ def test_firmware_for_loaded_drivers(tmp_path):
         "firmware-amd-graphics", "firmware-misc-nonfree", "firmware-realtek"]
     assert "*/firmware/rtl_nic/rtl8168h-2.fw*" in calls[-1]
     assert firmware(["main"], run, modules) == []
+
+
+def test_motd_and_ssh_hint(config, disks, tmp_path):
+    import subprocess
+    from bashclub_install.install import KEYONLY, motd
+    cfg, _ = check(config, disks)
+    files = motd(cfg)
+    assert files["/etc/motd"][0] == "" and files[KEYONLY][1] == 0o755
+    welcome = files["/etc/update-motd.d/20-bashclub"][0]
+    assert "Debian bashclub Edition" in welcome and "(trixie)" in welcome and "nmtui" in welcome
+    assert "Strg+X" in welcome and "Strg+P" not in welcome          # Power-Menü von ZBM
+    out = subprocess.run(["sh", "-c", welcome], capture_output=True, text=True).stdout
+    assert "Root auf ZFS" in out
+    # SSH-Kasten nur, solange sshd Passwörter annimmt
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    sshd = bin_dir / "sshd"
+    path = tmp_path / "50-bashclub-ssh"
+    path.write_text(files["/etc/update-motd.d/50-bashclub-ssh"][0])
+    for setting, shown in (("passwordauthentication yes", True), ("passwordauthentication no", False)):
+        sshd.write_text(f"#!/bin/sh\necho '{setting}'\n")
+        sshd.chmod(0o755)
+        out = subprocess.run(["sh", str(path)], capture_output=True, text=True,
+                             env={"PATH": f"{bin_dir}:/usr/bin:/bin"}).stdout
+        assert ("bashclub-ssh-keyonly" in out) == shown, setting
+
+
+def test_motd_firmware_branch(config, disks):
+    from bashclub_install.install import motd
+    cfg, _ = check(config, disks)
+    welcome = motd(cfg)["/etc/update-motd.d/20-bashclub"][0]
+    tail = welcome.split('if [ "$fw" = BIOS ]; then')[1]
+    bios, uefi = tail.split("\nelse\n")
+    assert "Umschalt" in bios and "UEFI-Setup" not in bios and "Strg+X" not in bios
+    assert "UEFI-Setup" in uefi and "Strg+X → Speichertest" in uefi and "Umschalt" not in uefi
+
+
+def test_ssh_keyonly(config, disks, tmp_path):
+    import subprocess
+    from bashclub_install.install import KEYONLY, motd, sshd_config
+    cfg, _ = check({**config, "ssh_authorized_keys": [], "users": [{"name": "admin", "password_hash": "$6$x"}]}, disks)
+    script = tmp_path / "keyonly"
+    script.write_text(motd(cfg)[KEYONLY][0])
+    conf = tmp_path / "etc/ssh/sshd_config.d/00-bashclub.conf"
+    conf.parent.mkdir(parents=True)
+    conf.write_text(sshd_config(cfg))
+    run = lambda *a: subprocess.run(["sh", str(script), *a], capture_output=True, text=True,
+                                    env={"PATH": "/usr/bin:/bin", "BASHCLUB_ROOT": str(tmp_path)})
+    # Ohne Schlüssel: verweigert, nichts geändert (sonst Aussperren)
+    r = run()
+    assert r.returncode == 1 and "ssh-copy-id" in r.stderr and "PasswordAuthentication yes" in conf.read_text()
+    keys = tmp_path / "home/admin/.ssh/authorized_keys"
+    keys.parent.mkdir(parents=True)
+    keys.write_text("ssh-ed25519 AAAAtest admin\n")
+    r = run()
+    assert r.returncode == 0 and "abgeschaltet" in r.stdout
+    text = conf.read_text()
+    assert "PasswordAuthentication no" in text and "PasswordAuthentication yes" not in text
+    assert "PermitRootLogin prohibit-password" in text
+    assert run().stdout.startswith("Passwort-Anmeldung per SSH ist bereits")       # wiederholbar
+
+
+def test_plymouth_brings_what_its_initramfs_hook_needs():
+    from bashclub_install.install import EXTRA
+    # Gefunden im VM-Test 2026-10-24: update-initramfs scheiterte ohne fonts.conf
+    # und ohne fc-cache (Paket fontconfig); im chroot nachgestellt und behoben
+    assert {"plymouth", "fontconfig", "fonts-dejavu-core", "zstd"} <= set(EXTRA)
+
+
+def test_issue_branding(config, disks):
+    from bashclub_install.install import issue
+    cfg, _ = check(config, disks)
+    text = issue(cfg)
+    assert "Debian bashclub Edition (trixie)" in text and "\\4" in text and "\\n" in text
+
+
+@pytest.mark.parametrize("env,expected", [
+    ({"BASHCLUB_THEME": "light"}, "38;5;166"), ({"BASHCLUB_THEME": "dark"}, "38;5;208"),
+    ({"COLORFGBG": "0;15"}, "38;5;166"), ({"COLORFGBG": "15;0"}, "38;5;208"),
+    ({"TERM": "linux"}, "38;5;208"), ({}, "38;5;208"),                  # ohne Terminal: dunkel
+    ({"BASHCLUB_THEME": "light", "COLORTERM": "truecolor"}, "38;2;179;84;0"),
+])
+def test_shell_colors_follow_background(env, expected):
+    import shutil
+    import subprocess
+    from pathlib import Path
+    if not shutil.which("bash"):
+        pytest.skip("bash fehlt")
+    rc = Path(__file__).resolve().parent.parent / "shell" / "bashrc"
+    base = {"PATH": "/usr/bin:/bin", "HOME": "/tmp", "TERM": "xterm-256color"}
+    # -i: interaktiv; stdin ist keine Konsole, also keine OSC-11-Abfrage
+    out = subprocess.run(["bash", "--norc", "-i", "-c", f". {rc}; echo \"$PS1\"; alias ls"],
+                         capture_output=True, text=True, env={**base, **env}, stdin=subprocess.DEVNULL).stdout
+    assert expected in out and "--color=auto" in out

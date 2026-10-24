@@ -5,7 +5,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from bashclub_install import __version__, config, disks as disks_mod, install, plan, regions, secureboot, wizard
+from bashclub_install import __version__, config, console, disks as disks_mod, install, plan, regions, secureboot, wizard
 from bashclub_install import i18n
 from bashclub_install.i18n import _
 
@@ -31,6 +31,7 @@ def parser():
     t.add_argument("--zbm", required=True)
     t.add_argument("--log", default="/var/log/bashclub-install.log")
     t.add_argument("--output", default="/run/bashclub-install/install.yaml")
+    sub.add_parser("font", help="setfont-Argumente für die Konsole passend zur Auflösung (Live-System)")
     i = sub.add_parser("install", help="installieren (löscht die Platten des Plans)")
     i.add_argument("config")
     i.add_argument("--packages", required=True, help="Verzeichnis mit bashclub-zfs-kernel und OpenZFS-Paketen")
@@ -54,33 +55,30 @@ def boot_language(cmdline_path="/proc/cmdline"):
 
 
 def tui(args, discover, ui, runner_factory=install.Runner, language=None, sb_check=secureboot.check):
-    """Secure Boot prüfen, dann Assistent → Zusammenfassung → Bestätigung →
-    Installation, bis es klappt oder der Nutzer eine Shell möchte."""
+    """Secure Boot prüfen, dann Assistent (mit Zusammenfassung und
+    Bestätigung) → Installation, bis es klappt oder der Nutzer eine Shell
+    möchte. Esc bei einer Ja/Nein-Frage hier gilt als Nein."""
     language = language or boot_language()
     i18n.set_language(language)
-    state = sb_check(ui)
-    if state == secureboot.REBOOT:
+    try:
+        sb = sb_check(ui)
+    except wizard.Back:
+        sb = secureboot.SHELL
+    if sb == secureboot.REBOOT:
         return REBOOT
-    if state == secureboot.SHELL:
+    if sb == secureboot.SHELL:
         return SHELL
+    state = {}                       # Eingaben bleiben über Neustarts des Assistenten erhalten
     while True:
         found = discover()
         try:
-            cfg = wizard.run(ui, found, language=language)
+            cfg = wizard.run(ui, found, language=language, state=state, confirm=True)
         except (wizard.Cancelled, config.ConfigError) as e:
             text = _("Assistent abgebrochen.") + (f"\n\n{e}" if str(e) else "")
-            if ui.yesno(text + "\n\n" + _("Neu beginnen? (Nein: Shell, zurück mit exit)")):
+            if _yes(ui, text + "\n\n" + _("Zurück in den Assistenten? (Nein: Shell, zurück mit exit)")):
                 continue
             return SHELL
         language = cfg["language"]
-        ok, text = wizard.summary(cfg, found)
-        if not ok:
-            ui.message(_("Die Konfiguration hat Fehler:") + f"\n\n{text}")
-            continue
-        ui.message(_("Zusammenfassung") + f"\n\n{text}")
-        if not ui.yesno(_("Jetzt installieren?") + "\n\n" + _("Die gewählten Platten werden GELÖSCHT."),
-                        default_no=True):
-            continue
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
         wizard.save(cfg, args.output)
         checked, _findings = config.check(cfg, found)
@@ -90,12 +88,19 @@ def tui(args, discover, ui, runner_factory=install.Runner, language=None, sb_che
                             out=lambda line: print(f"* {line}", flush=True))
         except install.InstallError as e:
             ui.message(_("Installation fehlgeschlagen:") + f"\n\n{e}\n\n" + _tail(args.log))
-            if ui.yesno(_("Shell öffnen? (Nein: Assistent erneut)")):
+            if _yes(ui, _("Shell öffnen? (Nein: Assistent erneut)")):
                 return SHELL
             continue
         ui.message(_("Installation abgeschlossen.") + "\n\n"
                    + _("Installationsmedium entfernen; mit OK wird neu gestartet."))
         return OK
+
+
+def _yes(ui, text):
+    try:
+        return ui.yesno(text)
+    except wizard.Back:
+        return False
 
 
 def _tail(log, lines=20):
@@ -109,6 +114,9 @@ def main(argv=None, discover=disks_mod.discover, ui=None):
     args = parser().parse_args(argv)
     if args.command == "tui":
         return tui(args, discover, ui or wizard.WhiptailUI())
+    if args.command == "font":
+        print(" ".join(console.setfont_args()))
+        return OK
     found = discover()
     if args.command == "wizard":
         ui = ui or wizard.WhiptailUI()

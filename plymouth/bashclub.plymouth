@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=bashclub
+Description=Debian bashclub Edition: Logo und Fortschrittsbalken auf Grafit
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/bashclub
+ScriptFile=/usr/share/plymouth/themes/bashclub/bashclub.script

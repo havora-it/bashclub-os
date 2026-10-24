@@ -8,7 +8,7 @@ testing | release) ;;
 esac
 version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' /src/bashclub_install/__init__.py)
 apt-get update -qq
-DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext mtools dosfstools >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext mtools dosfstools librsvg2-bin netpbm >/dev/null
 # MokManager für den Hook 9100-mokmanager (nur entpackt, nicht installiert)
 (cd /tmp && apt-get download -qq shim-helpers-amd64-signed && dpkg-deb -x shim-helpers-amd64-signed_*.deb /tmp/shim)
 # Nur der bekannte bashclub-Schlüssel kommt auf die ISO
@@ -56,6 +56,7 @@ cp /src/iso/bootloaders/live.cfg.in config/bootloaders/syslinux_common/live.cfg.
 sed -i 's/Memory Diagnostic Tool (@MEMTEST_VERSION@)/Speichertest \/ Memory test (@MEMTEST_VERSION@)/; s/\^Memory Diagnostic Tool/^Speichertest \/ Memory test/' \
 	config/bootloaders/grub-pc/memtest.cfg config/bootloaders/syslinux_common/memtest.cfg
 sed -i '/memtest/Id' config/bootloaders/syslinux_common/utilities.cfg
+# UEFI-Speichertest: eigener Eintrag in grub.cfg (signiert, mit Anleitung), Hook 9150
 # isolinux kennt kein UTF-8, nur CP437 (Umlaute); Titel weg, das Logo steht darüber
 iconv -f UTF-8 -t CP437 config/bootloaders/syslinux_common/live.cfg.in >/tmp/live.cfg.in
 mv /tmp/live.cfg.in config/bootloaders/syslinux_common/live.cfg.in
@@ -70,7 +71,18 @@ for deb in /debs/*.deb; do
 	esac
 done
 cp /zbm/zfsbootmenu.EFI /zbm/vmlinuz-bootmenu /zbm/initramfs-bootmenu.img config/includes.chroot/usr/share/bashclub-install/zbm/
-cp -r /src/bashclub_install /src/schema /src/keys config/includes.chroot/usr/share/bashclub-install/
+# Speichertest für das installierte System (signiert, aus bashclub-zfsbootmenu), falls vorhanden
+for f in memtest86+x64.efi memtest86+x64.bin; do
+	if [ -f "/zbm/$f" ]; then cp "/zbm/$f" config/includes.chroot/usr/share/bashclub-install/zbm/; fi
+done
+# Plymouth-Theme für das installierte System: Logo und Balken als PNG
+theme=config/includes.chroot/usr/share/bashclub-install/plymouth
+mkdir -p "$theme"
+cp /src/plymouth/bashclub.plymouth /src/plymouth/bashclub.script "$theme/"
+rsvg-convert -w 480 /src/iso/branding/bashclub-logo-horizontal-dark.svg -o "$theme/logo.png"
+ppmmake '#3b3e44' 320 6 | pnmtopng >"$theme/bar.png"
+ppmmake '#f07d1a' 320 6 | pnmtopng >"$theme/fill.png"
+cp -r /src/bashclub_install /src/schema /src/keys /src/shell config/includes.chroot/usr/share/bashclub-install/
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
 # MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter
 # Secure Boot einzuschreiben

@@ -21,8 +21,11 @@ iputils-ping
 # Passwort-Hash im Assistenten (openssl passwd -6)
 openssl
 ca-certificates
-dhcpcd-base
-dhcpcd
+# Netz: NetworkManager allein (Ethernet, WLAN), wie im installierten System
+network-manager
+wpasupplicant
+wireless-regdb
+iw
 locales
 console-setup
 keyboard-configuration
@@ -31,6 +34,7 @@ less
 nano
 openssh-client
 pciutils
+usbutils
 smartmontools
 nvme-cli
 # Länder- und Tastaturnamen in der Sprache des Assistenten

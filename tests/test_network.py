@@ -9,17 +9,27 @@ from bashclub_install import network
 
 
 class FakeRun:
-    def __init__(self, fail=()):
-        self.calls, self.fail = [], set(fail)
+    """subprocess.run-Attrappe: ip-Ausgaben für eno1, nmcli-Antworten vorgegeben."""
+
+    def __init__(self, fail=(), scan="", routes=None):
+        self.calls, self.fail, self.scan, self.routes = [], set(fail), scan, routes
 
     def __call__(self, argv, **kw):
         self.calls.append(argv)
         out = "[]"
         if argv[:4] == ["ip", "-j", "-4", "addr"] and argv[-1] == "eno1":
             out = json.dumps([{"addr_info": [{"local": "192.168.1.23", "prefixlen": 24}]}])
-        if argv[:4] == ["ip", "-j", "-4", "route"] and argv[-1] == "eno1":
-            out = json.dumps([{"dst": "default", "gateway": "192.168.1.1"}])
-        return subprocess.CompletedProcess(argv, 1 if argv[0] in self.fail else 0, out, "")
+        if argv[:5] == ["ip", "-j", "-4", "route", "show"]:
+            if argv[-1] == "eno1":
+                out = json.dumps([{"dst": "default", "gateway": "192.168.1.1"}])
+            elif argv[-1] == "default" and self.routes is not None:
+                out = json.dumps(self.routes)
+        if argv[:3] == ["nmcli", "-g", "IP4.DNS"]:
+            out = "192.168.1.1 | 9.9.9.9\n"
+        if argv[:2] == ["nmcli", "-t"]:
+            out = self.scan
+        fails = argv[0] in self.fail or " ".join(argv[:3]) in self.fail
+        return subprocess.CompletedProcess(argv, 1 if fails else 0, out, "Fehler" if fails else "")
 
 
 @pytest.fixture
@@ -36,54 +46,77 @@ def sysfs(tmp_path):
         if carrier:
             (d / "carrier").write_text(carrier + "\n")
     (root / "lo").mkdir()                                # virtuell: kein device
-    (root / "wlp2s0" / "device").mkdir(parents=True)     # WLAN: nicht angeboten
+    (root / "wlp2s0" / "device").mkdir(parents=True)     # WLAN
     (root / "wlp2s0" / "wireless").mkdir()
+    (root / "wlp2s0" / "address").write_text("aa:00:00:00:00:03\n")
     return root
 
 
 def test_interfaces(sysfs, tmp_path):
-    live = network.Live(sysfs, tmp_path / "resolv.conf", FakeRun())
-    nics = live.interfaces()
-    assert [n.name for n in nics] == ["eno1", "eno2"]
+    nics = network.Live(sysfs, FakeRun()).interfaces()
+    assert [n.name for n in nics] == ["eno1", "eno2", "wlp2s0"]
     assert nics[0] == network.Interface("eno1", "aa:00:00:00:00:01", "igb", True, ["192.168.1.23/24"], "192.168.1.1")
     assert nics[1].carrier is False and nics[1].addresses == [] and nics[1].driver == "r8169"
+    assert nics[2].kind == network.WIFI and nics[0].kind == network.ETHERNET
 
 
-def test_dns(tmp_path):
-    resolv = tmp_path / "resolv.conf"
-    resolv.write_text("# dhcpcd\nsearch lan\nnameserver 192.168.1.1\nnameserver fd00::1\n")
-    assert network.Live(tmp_path, resolv, FakeRun()).dns() == ["192.168.1.1", "fd00::1"]
-    assert network.Live(tmp_path, tmp_path / "fehlt", FakeRun()).dns() == []
+def test_dns():
+    assert network.Live(run=FakeRun()).dns("eno1") == ["192.168.1.1", "9.9.9.9"]
 
 
-def test_apply_static(tmp_path):
+def test_scan_best_signal_per_ssid():
+    scan = "Heim:70:WPA2\nHeim:40:WPA2\nGast:55:\nmit\\:Doppelpunkt:30:WPA1 WPA2\n:20:WPA2\n"
+    found = network.Live(run=FakeRun(scan=scan)).scan("wlp2s0")
+    assert [(n.ssid, n.signal, n.secured) for n in found] == [
+        ("Heim", 70, True), ("Gast", 55, False), ("mit:Doppelpunkt", 30, True)]
+
+
+def test_connect_ethernet_static_disconnects_others(sysfs):
+    routes = [{"dst": "default", "gateway": "192.168.1.1", "dev": "eno1"},
+              {"dst": "default", "gateway": "10.0.0.1", "dev": "eno2"}]
+    run = FakeRun(routes=routes)
+    live = network.Live(sysfs, run)
+    nic = live.interfaces()[0]
+    net = {"dhcp": False, "mac": nic.mac, "address": "10.1.0.5/24", "gateway": "10.1.0.1", "dns": ["9.9.9.9", "1.1.1.1"]}
+    assert live.connect(nic, net) == ""
+    assert ["nmcli", "device", "disconnect", "eno2"] in run.calls and ["nmcli", "device", "disconnect", "wlp2s0"] in run.calls
+    assert ["nmcli", "device", "disconnect", "eno1"] not in run.calls
+    add = next(c for c in run.calls if c[:3] == ["nmcli", "connection", "add"])
+    assert add[add.index("ipv4.method") + 1] == "manual" and add[add.index("ipv4.addresses") + 1] == "10.1.0.5/24"
+    assert add[add.index("ipv4.dns") + 1] == "9.9.9.9,1.1.1.1" and add[add.index("ipv6.method") + 1] == "auto"
+    assert ["nmcli", "--wait", "45", "connection", "up", "bashclub"] in run.calls
+    # Fremde Default-Route entfernt, die eigene bleibt
+    assert ["ip", "route", "del", "default", "via", "10.0.0.1", "dev", "eno2"] in run.calls
+    assert not any(c[:3] == ["ip", "route", "del"] and "eno1" in c for c in run.calls)
+
+
+def test_connect_wifi_and_error(sysfs):
     run = FakeRun()
-    resolv = tmp_path / "resolv.conf"
-    network.Live(tmp_path, resolv, run, sleep=lambda s: None).apply_static(
-        "eno1", "10.1.0.5/24", "10.1.0.1", ["9.9.9.9", "1.1.1.1"])
-    assert run.calls[0] == ["systemctl", "stop", "dhcpcd.service"]
-    # pkill findet so lange etwas, bis kein dhcpcd mehr läuft (hier: sofort Rückgabe 0 → bis zu 10 Versuche)
-    assert run.calls.count(["pkill", "-x", "dhcpcd"]) == 10
-    assert ["ip", "addr", "add", "10.1.0.5/24", "dev", "eno1"] in run.calls
-    assert run.calls[-1] == ["ip", "route", "replace", "default", "via", "10.1.0.1", "dev", "eno1"]
-    assert resolv.read_text() == "nameserver 9.9.9.9\nnameserver 1.1.1.1\n"
-    run = FakeRun(fail={"pkill"})
-    network.Live(tmp_path, resolv, run, sleep=lambda s: None).apply_static("eno1", "10.1.0.5/24", "", ["9.9.9.9"])
-    assert run.calls.count(["pkill", "-x", "dhcpcd"]) == 1 and not any(c[:2] == ["ip", "route"] for c in run.calls)
+    live = network.Live(sysfs, run)
+    wlan = live.interfaces()[2]
+    psk = network.wpa_psk("Heim", "geheimwlan")
+    assert live.connect(wlan, {"dhcp": True, "mac": wlan.mac, "wifi": {"ssid": "Heim", "psk": psk}}) == ""
+    add = next(c for c in run.calls if c[:3] == ["nmcli", "connection", "add"])
+    assert add[add.index("type") + 1] == "wifi" and add[add.index("ssid") + 1] == "Heim"
+    assert add[add.index("wifi-sec.psk") + 1] == psk
+    run = FakeRun(fail={"nmcli --wait 45"})
+    assert network.Live(sysfs, run).connect(wlan, {"dhcp": True, "wifi": {"ssid": "Heim"}}) == "Fehler"
+    # Rohtext von nmcli bei falschem Passwort → verständlicher Hinweis (gesehen 2026-10-24)
+    class PskRun(FakeRun):
+        def __call__(self, argv, **kw):
+            result = super().__call__(argv, **kw)
+            if argv[:3] == ["nmcli", "--wait", "45"]:
+                result.returncode, result.stderr = 4, "Warning: password for '802-11-wireless-security.psk' not given"
+            return result
+    assert network.Live(sysfs, PskRun()).connect(wlan, {"dhcp": True, "wifi": {"ssid": "Heim"}}).startswith(
+        "WLAN-Passwort falsch?")
 
 
-def test_apply_dhcp_waits_for_lease(tmp_path):
-    run = FakeRun()
-    network.Live(tmp_path, tmp_path / "r", run, sleep=lambda s: None).apply_dhcp("eno1")
-    assert ["systemctl", "start", "dhcpcd.service"] in run.calls
-    assert run.calls[-1][:4] == ["ip", "-j", "-4", "addr"]          # Lease sofort da: keine weitere Runde
-
-
-def test_probe(tmp_path):
-    assert network.Live(tmp_path, tmp_path / "r", FakeRun()).probe("10.0.0.1") == []
-    problems = network.Live(tmp_path, tmp_path / "r", FakeRun(fail={"ping", "curl"})).probe("10.0.0.1")
+def test_probe():
+    assert network.Live(run=FakeRun()).probe("10.0.0.1") == []
+    problems = network.Live(run=FakeRun(fail={"ping", "curl"})).probe("10.0.0.1")
     assert len(problems) == 2 and "10.0.0.1" in problems[0] and "deb.debian.org" in problems[1]
-    assert network.Live(tmp_path, tmp_path / "r", FakeRun(fail={"ping"})).probe("") == []
+    assert network.Live(run=FakeRun(fail={"ping"})).probe("") == []
 
 
 @pytest.mark.parametrize("text,expected", [("192.168.1.5/24", "192.168.1.5/24"), (" 10.0.0.2/8 ", "10.0.0.2/8"),

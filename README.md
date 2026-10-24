@@ -17,22 +17,36 @@ bashclub-install install install.yaml --packages DIR --zbm DIR
 
 `--packages`: bashclub-zfs-kernel und OpenZFS-Pakete, `--zbm`: Ergebnis von bashclub-zfsbootmenu. Beides kommt später aus `apt.bashclub.org` bzw. von der ISO.
 
-- **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
+- **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab, zeigt am Ende die Zusammenfassung („Installieren“ oder „Zurück“) und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
+  - **Vor und Zurück:** Jeder Schritt hat „Zurück“ (Knopf oder Esc). Eingaben bleiben erhalten, auch wenn der Assistent nach einem Abbruch oder einer gescheiterten Installation neu beginnt; ein leeres Passwortfeld behält das bisherige Passwort.
+  - **Schrift:** Bei hoher Auflösung wählt der Installer die größte Terminus-Schrift, bei der der Assistent noch passt (bei 4K verdoppelt); das installierte System bekommt die passende Größe in `/etc/default/console-setup` (`console_font`, Standard `auto`).
   - **Sprachen:** Deutsch (Standard) und Englisch; Französisch, Italienisch, Spanisch, Niederländisch und Polnisch als Entwurf. Übersetzungen in `po/<sprache>.po` (gettext); `po/update.sh` zieht neue Texte nach, `po/build.sh` erzeugt die `.mo`-Dateien.
   - **Land:** EU-27, EFTA und Vereinigtes Königreich; es belegt Zeitzone, Tastatur und Locale vor. Länder- und Tastaturnamen kommen übersetzt aus Debian (`iso-codes`, `xkb-data`). Über „Andere …“ sind alle europäischen Zeitzonen erreichbar.
-  - **Netz:** Liste der Netzwerkkarten (Name, MAC, Treiber, Link, Adresse); bei nur einer Karte keine Frage. Zur gewählten Karte zeigt der Assistent die per DHCP bezogenen Werte (Adresse, Gateway, DNS) und fragt, ob sie bleiben oder fest eingestellt werden (Felder mit den DHCP-Werten vorbelegt). Feste Werte gelten sofort im Live-System; danach prüft er Gateway (`ping`) und `deb.debian.org`, bei Problemen fragt er nach. Das installierte System bindet die Konfiguration an die MAC der Karte.
-  - **Benutzer:** Name und Passwort (mindestens 8 Zeichen, gespeichert nur als SHA-512-Hash), mit sudo. Ohne SSH-Schlüssel darf sich der Benutzer per Passwort anmelden; danach `ssh-copy-id` und in `/etc/ssh/sshd_config.d/00-bashclub.conf` auf `PasswordAuthentication no` stellen. root meldet sich nie per Passwort an.
+  - **Netz (NetworkManager):** Liste der Karten (Ethernet und WLAN, mit MAC, Treiber, Link, Adresse); bei nur einer Karte keine Frage. Die übrigen Karten werden abgeschaltet, fremde Default-Routen entfernt. Bei WLAN: Suche (stärkstes Signal zuerst, „Andere SSID“ für versteckte Netze) und WPA2-Personal-Passwort; gespeichert wird nur der PSK-Hash. Der Assistent zeigt die per DHCP bezogenen Werte (Adresse, Gateway, DNS) und fragt, ob sie bleiben oder fest eingestellt werden (vorbelegt). Alles gilt sofort im Live-System; danach prüft er Gateway (`ping`) und `deb.debian.org`, bei Problemen fragt er nach. Das installierte System bekommt die Verbindung als Keyfile (`/etc/NetworkManager/system-connections/bashclub.nmconnection`, an die MAC gebunden) und keine automatischen Verbindungen für andere Karten. Später ändern: `nmtui` oder `nmcli`.
+  - **Benutzer:** Name und Passwort (mindestens 8 Zeichen, gespeichert nur als SHA-512-Hash), mit sudo. Ohne SSH-Schlüssel darf sich der Benutzer per Passwort anmelden, bis es abgeschaltet wird (siehe „Nach der Installation“). root meldet sich nie per Passwort an.
   - **Platten:** Jede Platte erscheint einmal (lesbarster by-id-Name), Platten in Benutzung gar nicht; Pool-Namen und Labels vorhandener Inhalte sind sichtbar. Über der Auswahl steht, welches Layout bei welcher Anzahl entsteht; gibt es nur eines, wählt der Assistent es selbst, für den Boot-Pool nie RAIDZ. Belegte Platten löscht er nur nach Eintippen des Bestätigungsworts (z. B. `LÖSCHEN`, auch ohne Umlaut). Am Ende stehen Zusammenfassung und Plan.
 - **Installation:**
   - Hostid.
   - Pools und Datasets nach Plan.
   - debootstrap der Suite.
   - Pakete: Kernel mit OpenZFS, shim, SSH.
-  - systemd-networkd (DHCP oder fest; mit `network.mac` nur diese Karte, sonst alle `en*`), Benutzer, SSH (siehe oben), Zeitzone, Tastatur, Locale, Konsolenschrift mit allen lateinischen Sonderzeichen.
+  - NetworkManager (DHCP oder fest, Ethernet oder WLAN; mit `network.mac` nur diese Karte, ohne Angaben DHCP auf allen Karten), ifupdown entfernt, Benutzer, SSH (siehe oben), Zeitzone, Tastatur, Locale, Konsolenschrift mit allen lateinischen Sonderzeichen.
   - Paketquellen: Debian `main non-free-firmware`, bashclub `https://apt.bashclub.org/<kanal>/` (`testing` oder `release`, Standard: Kanal der ISO). Microcode passend zur CPU. Firmware für die im Live-System geladenen Treiber (`modinfo -F firmware`, Paket per `dpkg -S`), z. B. `firmware-realtek` für die Netzwerkkarte.
-  - Jede ESP des Boot-Pools bekommt shim + signiertes ZFSBootMenu unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag). Dazu je Platte ein UEFI-Booteintrag und für BIOS syslinux mit Kernel und initramfs von ZBM.
+  - Jede ESP des Boot-Pools bekommt shim + signiertes ZFSBootMenu (mit bashclub-Logo als Startbild) unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag). Dazu je Platte ein UEFI-Booteintrag und für BIOS syslinux mit Kernel und initramfs von ZBM.
+  - Speichertest: signiertes memtest86+ hinter shim unter `EFI/memtest/` mit UEFI-Eintrag „bashclub memtest“ (auch mit Secure Boot), aufrufbar auch aus dem Power-Menü von ZFSBootMenu (Strg+X); unter BIOS beim Start Umschalt halten und `memtest` eintippen.
+  - Startbild beim Debian-Start: Plymouth-Theme `bashclub` (Logo, Fortschrittsbalken; Esc zeigt die Meldungen), Kommandozeile `quiet splash`.
+  - motd „Debian bashclub Edition“ (`/etc/update-motd.d/20-bashclub`) mit Hinweisen passend zur Firmware, beim Login erkannt: unter UEFI UEFI-Setup und Speichertest über ZFSBootMenu (Strg+X), unter BIOS der Speichertest über Umschalt; Secure Boot wird angezeigt. Solange SSH Passwörter annimmt, ein Kasten mit `sudo bashclub-ssh-keyonly`; Anmeldebildschirm der Konsole mit Namenszug und IP-Adressen (`/etc/issue.d/10-bashclub.issue`).
+  - Shell: bash-completion (auch für root), Prompt und Farben (`ls`, `grep`, `ip`) in bashclub-Farben aus `/etc/bashclub/bashrc`, geladen am Ende von `~/.bashrc`. Die Farben folgen dem Hintergrund des Terminals: `BASHCLUB_THEME=dark|light`, sonst `COLORFGBG`, sonst Abfrage per OSC 11 (0,3 s), auf der Linux-Konsole dunkel.
   - Alle Pools stehen in `/etc/zfs/zpool.cache` des neuen Systems und werden beim Start importiert.
   - Hooks `pre_partition`, `post_install` (im chroot) und `first_boot` (einmalige Unit).
+
+### Nach der Installation
+
+1. **SSH-Schlüssel hinterlegen** (vom eigenen Rechner): `ssh-copy-id <benutzer>@<server>`, danach mit dem Schlüssel anmelden.
+2. **Passwort-Anmeldung per SSH abschalten** (bewusst nicht automatisch; die motd zeigt einen Hinweis, bis es erledigt ist): `sudo bashclub-ssh-keyonly`. Der Befehl verweigert, solange kein Schlüssel hinterlegt ist (sonst sperrte man sich aus; `--force` übergeht das), prüft die Konfiguration mit `sshd -t` und lädt sshd neu. Danach mit dem Schlüssel neu anmelden, bevor die alte Sitzung geschlossen wird.
+3. **Netz ändern:** `sudo nmtui` (Menü) oder `nmcli` (z. B. `nmcli connection show`, `nmcli device wifi list`). Die Installation legt eine Verbindung `bashclub` an der gewählten Karte an.
+4. **Secure Boot:** Wurde der bashclub-Schlüssel im Installer eingeschrieben, ist nichts weiter zu tun; `mokutil --sb-state` zeigt den Stand.
+5. **UEFI-Setup:** im ZFSBootMenu `Strg+X` (Power-Menü) → „Reboot to UEFI Firmware“. **Speichertest:** ebenda „Speichertest / Memory test“ oder Booteintrag „bashclub memtest“ im Bootmenü der Firmware; unter BIOS beim Start Umschalt halten und `memtest` eintippen.
 
 Beispiel: Boot-Pool als Mirror auf zwei NVMe, Datenpool RAIDZ2 auf sechs Festplatten.
 
@@ -50,7 +64,7 @@ pools:
             /dev/disk/by-id/ata-4, /dev/disk/by-id/ata-5, /dev/disk/by-id/ata-6]
 ```
 
-Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language: de`, `country: DE` (daraus `timezone`, `keyboard`, `locale`), `esp_size: 2G`, `firmware: uefi+bios`, `ashift: 12`, Kompression zstd. Zugang über `users` (Name, `password_hash` aus `openssl passwd -6`, optional Schlüssel) oder `ssh_authorized_keys` für root; eins von beiden ist Pflicht.
+Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language: de`, `country: DE` (daraus `timezone`, `keyboard`, `locale`), `esp_size: 2G`, `firmware: uefi+bios`, `ashift: 12`, Kompression zstd. Zugang über `users` (Name, `password_hash` aus `openssl passwd -6`, optional Schlüssel) oder `ssh_authorized_keys` für root; eins von beiden ist Pflicht. WLAN in der Antwortdatei: `network: {wifi: {ssid: Heim, psk: <64 Hex-Zeichen aus wpa_passphrase Heim passwort>}}`.
 
 - **Layouts:**
 
@@ -104,7 +118,7 @@ Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennun
 1. Start von der ISO unter UEFI (GRUB) und BIOS (isolinux): Bildschirmfotos von Bootmenü und Assistent; geprüft wird, dass der Assistent in den Markenfarben als zusammenhängende Fläche erscheint (nicht zerrissen, kein Bootmenü, keine Fehlermeldung).
 2. Unbeaufsichtigt unter UEFI und BIOS (Kernel direkt, `bashclub.config=<URL>`): Installation endet mit Ausschalten, Start von den Platten, Root auf ZFS im Mirror, signiertes Modul, Land DE → `Europe/Berlin`, Tastatur `de`, Locale `de_DE`, Benutzer mit sudo und Passwort, feste Adresse an der MAC, Paketquellen mit `apt update`.
 3. Secure Boot ohne bashclub-Schlüssel (`ONLY=secureboot`): Frage im Assistenten, Bestätigung, MokManager (`test/mokenroll.py` über die serielle Konsole), nach dem Neustart Anmeldung über die serielle Konsole (`test/serial-run.py`): Schlüssel eingeschrieben, ZFS-Modul geladen.
-4. Netz im Live-System (`ONLY=network`, `test/live-network.py`): DHCP-Werte gelesen, feste Adresse gesetzt und erreichbar, dhcpcd holt die Karte nicht zurück, Rückkehr zu DHCP.
+4. Netz im Live-System (`ONLY=network`, `test/live-network.py`) mit NetworkManager: DHCP-Werte gelesen, feste Adresse gesetzt, erreichbar und stabil, Rückkehr zu DHCP; WLAN gegen einen simulierten Access Point (`mac80211_hwsim`, hostapd, WPA2): Suche, falsches Passwort gemeldet, richtiges verbindet, Ethernet dabei getrennt.
 
 Stand 2026-10-24: alle Prüfungen grün. Unterwegs gefunden: Das Live-System blieb nach `poweroff.target` stehen (jetzt sysrq nach der Installation); `live-media-timeout=60` verhinderte die Suche nach dem Medium ganz (live-boot beginnt die Suche erst nach dieser Zeit, sucht aber nur 60 s); `noprompt` gegen „Medium entfernen“.
 

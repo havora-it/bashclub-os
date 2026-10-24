@@ -7,7 +7,7 @@
 #   iso/test-vm.sh <iso> [--keep]
 #  4. Netz im Live-System: DHCP lesen, feste Adresse, zurück zu DHCP
 #   ONLY=start: nur Teil 1 (Bootmenü, Assistent); ONLY=secureboot: nur Teil 3;
-#   ONLY=network: nur Teil 4
+#   ONLY=install: nur Teil 2; ONLY=network: nur Teil 4
 set -u
 iso=$1
 keep=${2:-}
@@ -106,7 +106,7 @@ sys.exit(0 if d.count(bytes([0x3b, 0x3e, 0x44]) * 50) > 200 and d.count(bytes([0
 done
 
 fws="ovmf seabios"
-[ -n "${ONLY:-}" ] && fws=""
+[ -n "${ONLY:-}" ] && [ "${ONLY:-}" != install ] && fws=""
 for fw in $fws; do
 	echo "== 2. Unbeaufsichtigt ($fw)"
 	fresh_vm "$fw"
@@ -117,10 +117,29 @@ for fw in $fws; do
 	qm set "$vmid" --delete args >/dev/null
 	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"
+	# Startbilder für die Sichtprüfung: ZBM-Splash (UEFI), ZBM, Plymouth
+	for t in 4 8 14 22 32; do
+		sleep $((t - ${last:-0}))
+		last=$t
+		echo "screendump $work/boot-$fw-$t.ppm" | qm monitor "$vmid" >/dev/null 2>&1
+	done
+	last=0
 	check "installiertes System erreichbar ($fw)" reachable
 	check "Root auf ZFS, Mirror, unser Kernel ($fw)" on "test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && zpool status rpool | grep -q mirror && modinfo -F signer zfs | grep -q bashclub"
 	check "Land DE: Europe/Berlin, Tastatur de, Locale de_DE ($fw)" on "test \$(readlink /etc/localtime) = /usr/share/zoneinfo/Europe/Berlin && grep -q 'XKBLAYOUT=\"de\"' /etc/default/keyboard && grep -q LANG=de_DE.UTF-8 /etc/default/locale && locale -a | grep -qi de_DE.utf8"
 	check "Benutzer admin mit sudo, Passwort gesetzt ($fw)" on "id -nG admin | grep -qw sudo && test \$(passwd -S admin | cut -d' ' -f2) = P"
+	check "NetworkManager: Verbindung an der MAC, feste Adresse, keine Standardverbindungen ($fw)" on "systemctl is-active -q NetworkManager && grep -q 'mac-address=$mac' /etc/NetworkManager/system-connections/bashclub.nmconnection && grep -q 'no-auto-default=\\*' /etc/NetworkManager/conf.d/10-bashclub.conf && test \$(nmcli -g GENERAL.CONNECTION device show \$(ip -o -4 addr show | awk '/$installed/ {print \$2}')) = bashclub && ! dpkg -l ifupdown 2>/dev/null | grep -q ^ii"
+	# Die Antwortdatei hat einen SSH-Schlüssel: Passwort-Anmeldung aus, also kein SSH-Hinweis
+	check "Plymouth-Theme bashclub, quiet splash, motd und issue, kein SSH-Hinweis mit Schlüssel ($fw)" on "test \$(plymouth-set-default-theme) = bashclub && zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT | grep -q splash && grep -q 'Debian bashclub Edition' /etc/update-motd.d/20-bashclub && test ! -s /etc/motd && grep -q 'Debian bashclub Edition' /etc/issue.d/10-bashclub.issue && test -z \"\$(sh /etc/update-motd.d/50-bashclub-ssh)\""
+	check "Shell: bash-completion, Farben für root und admin ($fw)" on "dpkg -l bash-completion | grep -q ^ii && test -f /etc/bashclub/bashrc && grep -q /etc/bashclub/bashrc /root/.bashrc /home/admin/.bashrc"
+	# sanoid verlangt zfsutils-linux: Provides von openzfs-zfsutils muss reichen
+	check "fremdes Paket mit Depends zfsutils-linux installierbar ($fw)" on "apt-get install -s -q sanoid 2>&1 | grep -q '^Inst sanoid' && ! apt-get install -s -q sanoid 2>&1 | grep -q '^Inst zfsutils-linux'"
+	if [ "$fw" = ovmf ]; then hint=UEFI-Setup; other=Umschalt; else hint=Umschalt; other=UEFI-Setup; fi
+	check "motd passend zur Firmware, bashclub-ssh-keyonly ($fw)" on "sh /etc/update-motd.d/20-bashclub | grep -q $hint && ! sh /etc/update-motd.d/20-bashclub | grep -q $other && bashclub-ssh-keyonly | grep -q bereits"
+	check "Speichertest auf der ESP ($fw)" on "mount $(disk 1)-part1 /mnt && test -f /mnt/EFI/memtest/grubx64.efi && test -f /mnt/memtest/memtest86+x64.bin && grep -q 'LABEL memtest' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; exit \$r"
+	if [ "$fw" = ovmf ]; then
+		check "UEFI-Einträge: bashclub zuerst, memtest dahinter ($fw)" on "efibootmgr | grep -q 'bashclub memtest' && test \"\$(efibootmgr | sed -n 's/^BootOrder: //p' | cut -d, -f1)\" = \"\$(efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1.*/\\1/p')\""
+	fi
 	check "Paketquellen: non-free-firmware, bashclub testing ($fw)" on "grep -q 'Components: main non-free-firmware' /etc/apt/sources.list.d/debian.sources && grep -q 'apt.bashclub.org/testing/' /etc/apt/sources.list.d/bashclub.sources && apt-get update -q 2>&1 | grep -q apt.bashclub.org && ! apt-get update -q 2>&1 | grep -qE '^(E|W):'"
 done
 
@@ -151,7 +170,7 @@ if [ -z "${ONLY:-}" ] || [ "${ONLY:-}" = network ]; then
 	qm start "$vmid"
 	sleep 150
 	check "DHCP lesen, feste Adresse, zurück zu DHCP" sh -c "python3 '$tests/serial-run.py' '$vmid' \
-		'curl -fsS http://$web:$port/live-network.py | sudo PYTHONPATH=/usr/share/bashclub-install python3 - 10.91.0.151/24 10.91.0.1' 300 \
+		'curl -fsS http://$web:$port/live-network.py | sudo PYTHONPATH=/usr/share/bashclub-install python3 - 10.91.0.151/24 10.91.0.1 http://10.91.0.20:3142' 600 \
 		| tee /dev/stderr | grep -q NETZ-OK"
 fi
 
