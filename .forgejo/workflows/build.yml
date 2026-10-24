@@ -28,6 +28,10 @@ jobs:
         id: check
         run: |
           . ./versions-current
+          # Kernel-ABI des veröffentlichten bashclub-zfs-kernel (folgt Debian, siehe dort)
+          KERNEL_ABI=$(python3 .ci/ci/kernel-abi.py bashclub-zfs-kernel \
+            "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages")
+          echo "KERNEL_ABI=$KERNEL_ABI" >>"$GITHUB_ENV"
           python3 .ci/ci/apt-versions.py "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages" \
             bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" openzfs-zfsutils bashclub-zfsbootmenu >.inputs
           cat .inputs
