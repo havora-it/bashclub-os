@@ -98,7 +98,7 @@ for po in /src/po/*.po; do
 	msgfmt --check -o "$mo/bashclub-install.mo" "$po"
 done
 lb build >/build/lb.log 2>&1 || { tail -40 /build/lb.log; exit 1; }
-iso="bashclub-debian-$suite-$CHANNEL-$version-$(date +%Y%m%d)-amd64.iso"
+iso="bashclub-debian-$suite-$CHANNEL-$version-$(date -u +%Y%m%d-%H%M)-amd64.iso"
 mv live-image-amd64.hybrid.iso "/out/$iso"
 cp /build/lb.log "/out/$iso.log"
 (cd /out && sha256sum "$iso" > "$iso.sha256")
