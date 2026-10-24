@@ -10,6 +10,10 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+  # nachts (nach ZBM um 2:30): nur bauen, wenn sich die Eingangspakete in apt
+  # testing geändert haben
+  schedule:
+    - cron: "0 4 * * *"
 
 jobs:
   iso:
@@ -20,9 +24,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: CI-Skripte
         run: git clone -q --depth 1 https://code.bashclub.org/bashclub/bashclub-ci.git .ci
+      - name: Neubau nötig?
+        id: check
+        run: |
+          . ./versions-current
+          python3 .ci/ci/apt-versions.py "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages" \
+            bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" openzfs-zfsutils bashclub-zfsbootmenu >.inputs
+          cat .inputs
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && curl -fsS -A bashclub-ci "https://repo.bashclub.org/iso/testing/bashclub-debian-$SUITE-latest-amd64.inputs" | cmp -s - .inputs; then
+            echo "Eingangspakete unverändert, kein Neubau"
+            echo "build=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "build=true" >>"$GITHUB_OUTPUT"
+          fi
       - name: Unit-Tests
+        if: steps.check.outputs.build == 'true'
         run: sh tests/run-in-container.sh
       - name: Pakete aus apt testing holen
+        if: steps.check.outputs.build == 'true'
         run: |
           . ./versions-current
           rm -rf .debs && mkdir .debs
@@ -30,24 +49,28 @@ jobs:
             openzfs-zfsutils openzfs-zfs-zed openzfs-zfs-initramfs openzfs-libnvpair3 openzfs-libuutil3 \
             openzfs-libzfs7 openzfs-libzfsbootenv1 openzfs-libzpool7 bashclub-zfsbootmenu
       - name: Eigene Pakete bauen
+        if: steps.check.outputs.build == 'true'
         run: |
           . ./versions-current
           rm -rf .own
           BUILD_NUMBER=${{ github.run_number }} MOK_CERT=.ci/keys/bashclub-mok-test.der sh packages/build.sh "$SUITE" .own
           cp .own/*.deb .debs/
       - name: ISO bauen
+        if: steps.check.outputs.build == 'true'
         run: |
           . ./versions-current
           case "$GITHUB_REF" in refs/tags/*) channel=release ;; *) channel=testing ;; esac
           rm -rf .out
           MOK_CERT=.ci/keys/bashclub-mok-test.der CHANNEL=$channel sh iso/build.sh "$SUITE" .debs .out
       - name: VM-Test auf pvebuild
+        if: steps.check.outputs.build == 'true'
         run: |
           rm -rf .pack && mkdir .pack
           cp -r iso test .pack/
           ln .out/*.iso .pack/
           tar -C .pack -ch . | ssh -o BatchMode=yes root@10.91.0.1 iso
       - name: Eigene Pakete nach apt
+        if: steps.check.outputs.build == 'true'
         env:
           PULP_URL: ${{ secrets.PULP_URL }}
           PULP_USER: ${{ secrets.PULP_USER }}
@@ -59,7 +82,7 @@ jobs:
           git clone -q --depth 1 --branch v1 https://code.bashclub.org/bashclub/ci-tools.git .ci-tools
           DEB_DISTS=$SUITE RPM_TARGETS= bash .ci-tools/pulp-publish/pulp-publish.sh "$channel" .own
       - name: Alte Versionen aus apt testing entfernen
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ steps.check.outputs.build == 'true' && !startsWith(github.ref, 'refs/tags/') }}
         env:
           PULP_URL: ${{ secrets.PULP_URL }}
           PULP_USER: ${{ secrets.PULP_USER }}
@@ -67,6 +90,7 @@ jobs:
           PULP_SIGNING_SERVICE: ${{ secrets.PULP_SIGNING_SERVICE }}
         run: python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring
       - name: ISO nach Pulp
+        if: steps.check.outputs.build == 'true'
         env:
           PULP_URL: ${{ secrets.PULP_URL }}
           PULP_USER: ${{ secrets.PULP_USER }}
@@ -84,3 +108,7 @@ jobs:
           sh ../.ci/ci/pulp.sh file "$repo" --latest "$latest" --keep "$keep" "$iso"
           sh ../.ci/ci/pulp.sh file "$repo" --keep "$keep" "$iso.sha256"
           sh ../.ci/ci/pulp.sh file "$repo" "$latest.sha256"
+          if [ "$repo" = iso-testing ]; then
+            cp ../.inputs "bashclub-debian-$SUITE-latest-amd64.inputs"
+            sh ../.ci/ci/pulp.sh file "$repo" "bashclub-debian-$SUITE-latest-amd64.inputs"
+          fi
