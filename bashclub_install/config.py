@@ -8,7 +8,7 @@ from pathlib import Path
 import jsonschema
 import yaml
 
-from bashclub_install import regions
+from bashclub_install import network as net_mod, regions
 from bashclub_install.disks import human
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "install.schema.json"
@@ -78,6 +78,17 @@ def check(data, disks):
     network = config["network"]
     if not network["dhcp"] and "address" not in network:
         findings.append(Finding(ERROR, "network", "ohne dhcp braucht es address (z. B. 192.168.10.5/24)"))
+    for key, parse in (("address", net_mod.parse_address), ("gateway", net_mod.parse_ip)):
+        if network.get(key):
+            try:
+                parse(network[key])
+            except ValueError as e:
+                findings.append(Finding(ERROR, "network", f"{key} {network[key]}: {e}"))
+    for server in network["dns"]:
+        try:
+            net_mod.parse_ip(server)
+        except ValueError as e:
+            findings.append(Finding(ERROR, "network", f"dns {server}: {e}"))
     return config, findings
 
 

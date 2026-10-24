@@ -5,12 +5,15 @@
 #     gestartet mit bashclub.config=<URL>, Mirror installiert, danach Start
 #     von den Platten und Prüfung per SSH
 #   iso/test-vm.sh <iso> [--keep]
-#   ONLY=start: nur Teil 1 (Bootmenü, Assistent); ONLY=secureboot: nur Teil 3
+#  4. Netz im Live-System: DHCP lesen, feste Adresse, zurück zu DHCP
+#   ONLY=start: nur Teil 1 (Bootmenü, Assistent); ONLY=secureboot: nur Teil 3;
+#   ONLY=network: nur Teil 4
 set -u
 iso=$1
 keep=${2:-}
 vmid=9250
 installed=10.91.0.150
+mac=52:54:00:91:00:50
 web=10.91.0.1
 port=8099
 work=/root/iso-test
@@ -47,7 +50,7 @@ fresh_vm() { # $1: ovmf|seabios
 		qm destroy "$vmid" --purge >/dev/null || exit 1
 	fi
 	qm create "$vmid" --name bashclub-iso-test --memory 4096 --cores 2 --machine q35 \
-		--bios "$1" --scsihw virtio-scsi-single --net0 virtio,bridge=vmbr1 --serial0 socket \
+		--bios "$1" --scsihw virtio-scsi-single --net0 virtio=$mac,bridge=vmbr1 --serial0 socket \
 		--scsi1 local-lvm:10 --scsi2 local-lvm:10 --ide2 "local:iso/$(basename "$iso"),media=cdrom" \
 		--boot "order=ide2;scsi1;scsi2" >/dev/null || exit 1
 	if [ "$1" = ovmf ]; then
@@ -58,6 +61,7 @@ fresh_vm() { # $1: ovmf|seabios
 disk() { echo "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi$1"; }
 
 mkdir -p "$work/mnt" "$work/www"
+cp "$tests/live-network.py" "$work/www/"
 cp "$iso" /var/lib/vz/template/iso/
 mount -o loop,ro "$iso" "$work/mnt" || exit 1
 cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/"
@@ -70,7 +74,7 @@ hostname: bashclub-iso
 ssh_authorized_keys: ["$key"]
 users: [{name: admin, password_hash: '$hash'}]
 mirror: http://10.91.0.20:3142/deb.debian.org/debian
-network: {dhcp: false, address: $installed/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
+network: {dhcp: false, mac: '$mac', address: $installed/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
 pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
@@ -80,7 +84,7 @@ httpd=$!
 trap 'kill $httpd 2>/dev/null' EXIT
 
 starts="ovmf seabios"
-[ "${ONLY:-}" = secureboot ] && starts=""
+[ -n "${ONLY:-}" ] && [ "${ONLY:-}" != start ] && starts=""
 for fw in $starts; do
 	echo "== 1. Start von der ISO ($fw): Bootmenü und Assistent"
 	fresh_vm "$fw"
@@ -139,6 +143,16 @@ if [ -z "${ONLY:-}" ] || [ "${ONLY:-}" = secureboot ]; then
 	check "Schlüssel eingeschrieben, ZFS-Modul geladen" sh -c "python3 '$tests/serial-run.py' '$vmid' \
 		'sudo mokutil --test-key /usr/share/bashclub-install/mok.der; sudo mokutil --sb-state; lsmod | grep -c ^zfs' 300 \
 		| tee /dev/stderr | grep -q 'is already enrolled'"
+fi
+
+if [ -z "${ONLY:-}" ] || [ "${ONLY:-}" = network ]; then
+	echo "== 4. Netz im Live-System"
+	fresh_vm ovmf
+	qm start "$vmid"
+	sleep 150
+	check "DHCP lesen, feste Adresse, zurück zu DHCP" sh -c "python3 '$tests/serial-run.py' '$vmid' \
+		'curl -fsS http://$web:$port/live-network.py | sudo PYTHONPATH=/usr/share/bashclub-install python3 - 10.91.0.151/24 10.91.0.1' 300 \
+		| tee /dev/stderr | grep -q NETZ-OK"
 fi
 
 if [ "$keep" != --keep ]; then

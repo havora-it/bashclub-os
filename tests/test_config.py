@@ -181,3 +181,41 @@ def test_sshd_password_only_without_keys(config, disks):
     assert "PasswordAuthentication yes" in text and "PermitRootLogin prohibit-password" in text
     cfg["users"][0]["ssh_authorized_keys"] = ["ssh-ed25519 AAAA k"]
     assert "PasswordAuthentication no" in sshd_config(cfg)
+
+
+def test_network_values_checked(config, disks):
+    config["network"] = {"dhcp": False, "address": "192.168.1.5", "gateway": "192.168.1.300", "dns": ["x"]}
+    _, findings = check(config, disks)
+    assert len([f for f in findings if f.level == ERROR and f.path == "network"]) == 3
+
+
+def test_networkd_by_mac_or_all(config, disks):
+    from bashclub_install.install import networkd
+    cfg, _ = check(config, disks)
+    assert networkd(cfg["network"]) == "[Match]\nName=en*\n\n[Network]\nDHCP=yes\n"
+    net = {"dhcp": False, "mac": "52:54:00:aa:bb:cc", "address": "10.0.0.5/24", "gateway": "", "dns": ["9.9.9.9"]}
+    assert networkd(net) == "[Match]\nMACAddress=52:54:00:aa:bb:cc\n\n[Network]\nAddress=10.0.0.5/24\nDNS=9.9.9.9\n"
+
+
+def test_firmware_for_loaded_drivers(tmp_path):
+    import subprocess
+    from bashclub_install.install import firmware
+    modules = tmp_path / "modules"
+    modules.write_text("r8169 118784 0 - Live 0x0\namdgpu 1 0 - Live 0x0\nzfs 1 0 - Live 0x0\n")
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        out = {"r8169": "rtl_nic/rtl8168h-2.fw\nrtl_nic/rtl8125b-2.fw\n", "amdgpu": "amdgpu/green_sardine_dmcub.bin\n"}
+        if argv[0] == "modinfo":
+            return subprocess.CompletedProcess(argv, 0, out.get(argv[-1], ""), "")
+        return subprocess.CompletedProcess(argv, 1, (
+            "firmware-realtek: /usr/lib/firmware/rtl_nic/rtl8168h-2.fw\n"
+            "firmware-realtek: /usr/lib/firmware/rtl_nic/rtl8125b-2.fw\n"
+            "firmware-amd-graphics, firmware-misc-nonfree: /usr/lib/firmware/amdgpu/green_sardine_dmcub.bin\n"
+            "linux-image-6.12.113+deb13-amd64: /usr/lib/firmware/x\n"), "dpkg-query: no path found")
+
+    assert firmware(["main", "non-free-firmware"], run, modules) == [
+        "firmware-amd-graphics", "firmware-misc-nonfree", "firmware-realtek"]
+    assert "*/firmware/rtl_nic/rtl8168h-2.fw*" in calls[-1]
+    assert firmware(["main"], run, modules) == []

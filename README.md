@@ -20,6 +20,7 @@ bashclub-install install install.yaml --packages DIR --zbm DIR
 - **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
   - **Sprachen:** Deutsch (Standard) und Englisch; Französisch, Italienisch, Spanisch, Niederländisch und Polnisch als Entwurf. Übersetzungen in `po/<sprache>.po` (gettext); `po/update.sh` zieht neue Texte nach, `po/build.sh` erzeugt die `.mo`-Dateien.
   - **Land:** EU-27, EFTA und Vereinigtes Königreich; es belegt Zeitzone, Tastatur und Locale vor. Länder- und Tastaturnamen kommen übersetzt aus Debian (`iso-codes`, `xkb-data`). Über „Andere …“ sind alle europäischen Zeitzonen erreichbar.
+  - **Netz:** Liste der Netzwerkkarten (Name, MAC, Treiber, Link, Adresse); bei nur einer Karte keine Frage. Zur gewählten Karte zeigt der Assistent die per DHCP bezogenen Werte (Adresse, Gateway, DNS) und fragt, ob sie bleiben oder fest eingestellt werden (Felder mit den DHCP-Werten vorbelegt). Feste Werte gelten sofort im Live-System; danach prüft er Gateway (`ping`) und `deb.debian.org`, bei Problemen fragt er nach. Das installierte System bindet die Konfiguration an die MAC der Karte.
   - **Benutzer:** Name und Passwort (mindestens 8 Zeichen, gespeichert nur als SHA-512-Hash), mit sudo. Ohne SSH-Schlüssel darf sich der Benutzer per Passwort anmelden; danach `ssh-copy-id` und in `/etc/ssh/sshd_config.d/00-bashclub.conf` auf `PasswordAuthentication no` stellen. root meldet sich nie per Passwort an.
   - **Platten:** Jede Platte erscheint einmal (lesbarster by-id-Name), Platten in Benutzung gar nicht; Pool-Namen und Labels vorhandener Inhalte sind sichtbar. Über der Auswahl steht, welches Layout bei welcher Anzahl entsteht; gibt es nur eines, wählt der Assistent es selbst, für den Boot-Pool nie RAIDZ. Belegte Platten löscht er nur nach Eintippen des Bestätigungsworts (z. B. `LÖSCHEN`, auch ohne Umlaut). Am Ende stehen Zusammenfassung und Plan.
 - **Installation:**
@@ -27,8 +28,8 @@ bashclub-install install install.yaml --packages DIR --zbm DIR
   - Pools und Datasets nach Plan.
   - debootstrap der Suite.
   - Pakete: Kernel mit OpenZFS, shim, SSH.
-  - systemd-networkd (DHCP oder fest), Benutzer, SSH (siehe oben), Zeitzone, Tastatur, Locale, Konsolenschrift mit allen lateinischen Sonderzeichen.
-  - Paketquellen: Debian `main non-free-firmware`, bashclub `https://apt.bashclub.org/<kanal>/` (`testing` oder `release`, Standard: Kanal der ISO). Microcode passend zur CPU.
+  - systemd-networkd (DHCP oder fest; mit `network.mac` nur diese Karte, sonst alle `en*`), Benutzer, SSH (siehe oben), Zeitzone, Tastatur, Locale, Konsolenschrift mit allen lateinischen Sonderzeichen.
+  - Paketquellen: Debian `main non-free-firmware`, bashclub `https://apt.bashclub.org/<kanal>/` (`testing` oder `release`, Standard: Kanal der ISO). Microcode passend zur CPU. Firmware für die im Live-System geladenen Treiber (`modinfo -F firmware`, Paket per `dpkg -S`), z. B. `firmware-realtek` für die Netzwerkkarte.
   - Jede ESP des Boot-Pools bekommt shim + signiertes ZFSBootMenu unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag). Dazu je Platte ein UEFI-Booteintrag und für BIOS syslinux mit Kernel und initramfs von ZBM.
   - Alle Pools stehen in `/etc/zfs/zpool.cache` des neuen Systems und werden beim Start importiert.
   - Hooks `pre_partition`, `post_install` (im chroot) und `first_boot` (einmalige Unit).
@@ -99,10 +100,11 @@ Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennun
 
 `test/secureboot-vm.sh` (frische VM, OVMF mit Microsoft-Schlüsseln, Secure Boot an): Der Testschlüssel wird per MokManager eingeschrieben, `test/mokenroll.py` bedient ihn über die serielle Konsole. Danach lädt das signierte OpenZFS-Modul im Live-System, und die Installation läuft durch (Mirror). Das installierte System startet über shim → ZFSBootMenu (MOK) → kexec Debian-Kernel → ZFS-Modul (MOK), mit Lockdown. Ohne NVRAM-Einträge startet es über `EFI/BOOT/BOOTX64.EFI`. Stand 2026-10-23: alle 13 Prüfungen grün. Hinweis: Ein zusätzlich installiertes `zfs-dkms` überdeckt die signierten Module (`updates/dkms` hat Vorrang); das Metapaket `bashclub-zfs-kernel` schließt es deshalb aus.
 
-`iso/test-vm.sh <iso>` (Proxmox der Sandbox, `ONLY=start` nur Teil 1):
+`iso/test-vm.sh <iso>` (Proxmox der Sandbox; `ONLY=start|secureboot|network` nur der jeweilige Teil):
 1. Start von der ISO unter UEFI (GRUB) und BIOS (isolinux): Bildschirmfotos von Bootmenü und Assistent; geprüft wird, dass der Assistent in den Markenfarben als zusammenhängende Fläche erscheint (nicht zerrissen, kein Bootmenü, keine Fehlermeldung).
-2. Unbeaufsichtigt unter UEFI und BIOS (Kernel direkt, `bashclub.config=<URL>`): Installation endet mit Ausschalten, Start von den Platten, Root auf ZFS im Mirror, signiertes Modul, Land DE → `Europe/Berlin`, Tastatur `de`, Locale `de_DE`, Benutzer mit sudo und Passwort, Paketquellen mit `apt update`.
+2. Unbeaufsichtigt unter UEFI und BIOS (Kernel direkt, `bashclub.config=<URL>`): Installation endet mit Ausschalten, Start von den Platten, Root auf ZFS im Mirror, signiertes Modul, Land DE → `Europe/Berlin`, Tastatur `de`, Locale `de_DE`, Benutzer mit sudo und Passwort, feste Adresse an der MAC, Paketquellen mit `apt update`.
 3. Secure Boot ohne bashclub-Schlüssel (`ONLY=secureboot`): Frage im Assistenten, Bestätigung, MokManager (`test/mokenroll.py` über die serielle Konsole), nach dem Neustart Anmeldung über die serielle Konsole (`test/serial-run.py`): Schlüssel eingeschrieben, ZFS-Modul geladen.
+4. Netz im Live-System (`ONLY=network`, `test/live-network.py`): DHCP-Werte gelesen, feste Adresse gesetzt und erreichbar, dhcpcd holt die Karte nicht zurück, Rückkehr zu DHCP.
 
 Stand 2026-10-24: alle Prüfungen grün. Unterwegs gefunden: Das Live-System blieb nach `poweroff.target` stehen (jetzt sysrq nach der Installation); `live-media-timeout=60` verhinderte die Suche nach dem Medium ganz (live-boot beginnt die Suche erst nach dieser Zeit, sucht aber nur 60 s); `noprompt` gegen „Medium entfernen“.
 

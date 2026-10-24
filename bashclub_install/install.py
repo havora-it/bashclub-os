@@ -65,6 +65,19 @@ def sshd_config(config):
             "PermitRootLogin prohibit-password\n")
 
 
+def networkd(net):
+    """systemd-networkd: die gewählte Karte (MAC), sonst alle Ethernet-Karten."""
+    match = f"MACAddress={net['mac']}" if net.get("mac") else "Name=en*"
+    lines = ["[Match]", match, "", "[Network]"]
+    if net["dhcp"]:
+        lines.append("DHCP=yes")
+    else:
+        lines.append(f"Address={net['address']}")
+        if net.get("gateway"):
+            lines.append(f"Gateway={net['gateway']}")
+    lines += [f"DNS={d}" for d in net["dns"]]
+    return "\n".join(lines) + "\n"
+
 def _create_users(config, runner):
     for user in config["users"]:
         name = user["name"]
@@ -90,6 +103,27 @@ def microcode(cpuinfo, components):
         return ["amd64-microcode"]
     return []
 
+
+def firmware(components, run=subprocess.run, modules=Path("/proc/modules")):
+    """Firmware-Pakete für die Treiber, die im Live-System geladen sind (dort
+    ist alle Firmware installiert): modinfo nennt die Dateien, dpkg das Paket.
+    Nur mit non-free-firmware, wie bei d-i."""
+    if "non-free-firmware" not in components or not modules.is_file():
+        return []
+    names = set()
+    for line in modules.read_text().splitlines():
+        result = run(["modinfo", "-F", "firmware", line.split()[0]], capture_output=True, text=True)
+        names.update(result.stdout.split())
+    if not names:
+        return []
+    # dpkg -S mit Muster: auch komprimierte Dateien (.zst, .xz); Rückgabe 1,
+    # wenn einzelne Dateien in keinem Paket stecken
+    result = run(["dpkg", "-S", *sorted(f"*/firmware/{n}*" for n in names)], capture_output=True, text=True)
+    packages = set()
+    for line in result.stdout.splitlines():
+        if ": " in line:
+            packages.update(p.strip() for p in line.split(": ", 1)[0].split(","))
+    return sorted(p for p in packages if p.startswith("firmware-"))
 
 class InstallError(Exception):
     pass
@@ -144,6 +178,9 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
     mounts = _bind_mounts(runner)
     try:
         out(_("Pakete: Kernel mit OpenZFS, shim, SSH"))
+        firmware_packages = firmware(config["components"])
+        if firmware_packages:
+            out(_("Firmware für diese Hardware: {packages}").format(packages=", ".join(firmware_packages)))
         cache = Path(T, "var/cache/bashclub-install")
         cache.mkdir(parents=True, exist_ok=True)
         for f in packages:
@@ -151,7 +188,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         runner.chroot(["apt-get", "update", "-qq"])
         runner.chroot(["apt-get", "install", "-y", "-q", "--no-install-recommends",
                        *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
-                       *microcode(Path("/proc/cpuinfo").read_text(), config["components"])])
+                       *microcode(Path("/proc/cpuinfo").read_text(), config["components"]), *firmware_packages])
         runner.chroot(["systemctl", "enable", "systemd-networkd", "systemd-resolved", "ssh"])
         runner.chroot(["locale-gen"])
         out(_("Benutzer anlegen"))
@@ -219,16 +256,7 @@ def _write_system_files(config):
         _write(f"/etc/apt/sources.list.d/{name}", text)
     if config["bashclub_repo"]["enabled"]:
         _write(BASHCLUB_KEYRING, KEYRING_SOURCE.read_bytes())
-    net = config["network"]
-    lines = ["[Match]", "Name=en*", "", "[Network]"]
-    if net["dhcp"]:
-        lines.append("DHCP=yes")
-    else:
-        lines.append(f"Address={net['address']}")
-        if net.get("gateway"):
-            lines.append(f"Gateway={net['gateway']}")
-    lines += [f"DNS={d}" for d in net["dns"]]
-    _write("/etc/systemd/network/50-bashclub.network", "\n".join(lines) + "\n")
+    _write("/etc/systemd/network/50-bashclub.network", networkd(config["network"]))
     if config["ssh_authorized_keys"]:
         _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
         os.chmod(Path(T, "root/.ssh"), 0o700)

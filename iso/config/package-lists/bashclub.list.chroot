@@ -17,6 +17,7 @@ dosfstools
 efibootmgr
 mokutil
 curl
+iputils-ping
 # Passwort-Hash im Assistenten (openssl passwd -6)
 openssl
 ca-certificates

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from bashclub_install import config as config_mod, plan, regions
+from bashclub_install import config as config_mod, network, plan, regions
 from bashclub_install.disks import human
 from bashclub_install.i18n import _, set_language
 
@@ -207,7 +207,88 @@ def _ask_user(ui, hasher):
     return {"name": name, "password_hash": hasher(password), "sudo": True}
 
 
-def run(ui, disks, hasher=None, keyboard=None, language="de"):
+def _nic_label(nic):
+    link = _("Link") if nic.carrier else _("kein Link")
+    addr = ", ".join(nic.addresses) or _("keine Adresse")
+    return f"{nic.name}  {nic.mac}  {nic.driver}  [{link}]  {addr}"
+
+
+def _ask_nic(ui, nics):
+    if len(nics) == 1:
+        return nics[0]
+    preferred = next((n for n in nics if n.addresses), next((n for n in nics if n.carrier), nics[0]))
+    name = ui.choose(_("Netzwerkkarte für das System:"), [(n.name, _nic_label(n)) for n in nics],
+                     default=preferred.name)
+    return next(n for n in nics if n.name == name)
+
+
+def _ask_static(ui, nic, dns):
+    """Feste Adresse eingeben, mit den DHCP-Werten vorbelegt; erst gültige Werte zurück."""
+    address = nic.addresses[0] if nic.addresses else ""
+    gateway, servers = nic.gateway, " ".join(dns or network.DEFAULT_DNS)
+    while True:
+        address = ui.ask(_("Adresse mit Präfix (z. B. 192.168.10.5/24):"), address)
+        gateway = ui.ask(_("Gateway (leer: keines):"), gateway)
+        servers = ui.ask(_("DNS-Server (Leerzeichen getrennt):"), servers)
+        try:
+            result = {"address": network.parse_address(address),
+                      "gateway": network.parse_ip(gateway) if gateway.strip() else "",
+                      "dns": [network.parse_ip(d) for d in servers.split()]}
+        except ValueError as e:
+            ui.message(_("Ungültige Eingabe:") + f" {e}")
+            continue
+        if not result["dns"]:
+            ui.message(_("Mindestens ein DNS-Server ist nötig."))
+            continue
+        return result
+
+
+def _ask_network(ui, net):
+    """Karte wählen, DHCP-Werte zeigen, auf Wunsch fest einstellen; die Werte
+    gelten sofort im Live-System und werden geprüft."""
+    while True:
+        nics = net.interfaces()
+        if not nics:
+            ui.message(_("Keine Netzwerkkarte gefunden. Das System bekommt DHCP auf allen Ethernet-Karten."))
+            return {"dhcp": True}
+        nic = _ask_nic(ui, nics)
+        dns = net.dns()
+        if nic.addresses:
+            text = (_("{name} hat per DHCP bekommen:").format(name=nic.name) + "\n\n"
+                    + f"  {_('Adresse')}: {', '.join(nic.addresses)}\n"
+                    + f"  {_('Gateway')}: {nic.gateway or '-'}\n"
+                    + f"  {_('DNS')}: {' '.join(dns) or '-'}\n\n"
+                    + _("Übernehmen oder anpassen?"))
+            options = [("dhcp", _("DHCP behalten")), ("static", _("Feste Adresse einstellen (vorbelegt)"))]
+            default = "dhcp"
+        else:
+            text = (_("{name} hat keine Adresse per DHCP bekommen.").format(name=nic.name) + "\n\n"
+                    + _("Feste Adresse einstellen oder erneut nach DHCP schauen?"))
+            options = [("static", _("Feste Adresse einstellen")), ("retry", _("Erneut prüfen"))]
+            default = "static"
+        choice = ui.choose(text, options, default=default)
+        if choice == "retry":
+            continue
+        if choice == "dhcp":
+            result = {"dhcp": True, "mac": nic.mac}
+            gateway = nic.gateway
+        else:
+            static = _ask_static(ui, nic, dns)
+            net.apply_static(nic.name, static["address"], static["gateway"], static["dns"])
+            result = {"dhcp": False, "mac": nic.mac, **static}
+            gateway = static["gateway"]
+        problems = net.probe(gateway)
+        if not problems:
+            return result
+        if not ui.yesno("\n".join(problems) + "\n\n"
+                        + _("Ohne Netz scheitert die Installation (Pakete kommen aus dem Internet).") + "\n"
+                        + _("Netz anders einstellen?")):
+            return result
+        if choice == "static":
+            net.apply_dhcp(nic.name)
+
+
+def run(ui, disks, hasher=None, keyboard=None, language="de", net=None):
     """Fragt alles ab und gibt die Konfiguration (dict) zurück. language:
     Vorauswahl, z. B. aus dem Bootmenü (locales=… auf der Befehlszeile)."""
     available = {n: d for n, d in physical_disks(disks).items() if not d.mounted}
@@ -222,12 +303,7 @@ def run(ui, disks, hasher=None, keyboard=None, language="de"):
            "keyboard": layout, "locale": regions.locale_for(language, country)}
     cfg["hostname"] = ui.ask(_("Rechnername (Hostname):"), "debian")
 
-    if ui.yesno(_("Netzwerk per DHCP?")):
-        cfg["network"] = {"dhcp": True}
-    else:
-        cfg["network"] = {"dhcp": False, "address": ui.ask(_("Adresse mit Präfix (z. B. 192.168.10.5/24):")),
-                          "gateway": ui.ask(_("Gateway:")),
-                          "dns": ui.ask(_("DNS-Server (Leerzeichen getrennt):"), "9.9.9.9").split()}
+    cfg["network"] = _ask_network(ui, net or network.Live())
     cfg["users"] = [_ask_user(ui, hasher or hash_password)]
 
     cfg["pools"] = []
@@ -272,9 +348,18 @@ def summary(cfg, disks):
         lines += [f"{_('Sprache')}: {regions.LANGUAGES[checked['language']][0]} · {_('Zeitzone')}: "
                   f"{checked['timezone']} · {_('Tastatur')}: {checked['keyboard']}",
                   f"{_('Rechnername')}: {checked['hostname']} · {_('Benutzer')}: "
-                  + ", ".join(u["name"] for u in checked["users"]), ""]
+                  + ", ".join(u["name"] for u in checked["users"]),
+                  f"{_('Netz')}: {network_text(checked['network'])}", ""]
         lines += [f"* {s.text}" for s in plan.build(checked, disks) if s.text]
     return ok, "\n".join(lines)
+
+
+def network_text(net):
+    where = net.get("mac") or _("alle Ethernet-Karten")
+    if net["dhcp"]:
+        return f"DHCP ({where})"
+    gateway = f", {_('Gateway')} {net['gateway']}" if net.get("gateway") else ""
+    return f"{net['address']}{gateway}, DNS {' '.join(net['dns'])} ({where})"
 
 
 def save(cfg, path):

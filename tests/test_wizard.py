@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from bashclub_install import cli, i18n, regions, secureboot, wizard
+from bashclub_install import cli, i18n, network, regions, secureboot, wizard
 from bashclub_install.cli import OK, SHELL, USAGE, boot_language, main
 from conftest import ids
 
@@ -57,14 +57,41 @@ PW = "geheim123"
 REAL_HASH = wizard.hash_password
 # Sprache, Land, Zeitzone, Tastatur jeweils mit der Vorauswahl; Rechnername
 REGION = [None, None, None, None, "h"]
-# DHCP, Benutzer admin mit Passwort
-ACCESS = [True, None, PW, PW]
+# Netz: DHCP behalten (Vorauswahl), Benutzer admin mit Passwort
+ACCESS = [None, None, PW, PW]
+MAC = "52:54:00:12:34:56"
+
+
+class FakeNet:
+    """Live-System mit einer Karte, die per DHCP eine Adresse hat."""
+
+    def __init__(self, nics=None, problems=()):
+        self.nics = nics if nics is not None else [
+            network.Interface("enp1s0", MAC, "virtio_net", True, ["10.0.0.7/24"], "10.0.0.1")]
+        self.problems = list(problems)
+        self.applied = []
+
+    def interfaces(self):
+        return self.nics
+
+    def dns(self):
+        return ["10.0.0.1"]
+
+    def apply_static(self, name, address, gateway, dns):
+        self.applied.append(("static", name, address, gateway, dns))
+
+    def apply_dhcp(self, name):
+        self.applied.append(("dhcp", name))
+
+    def probe(self, gateway):
+        return self.problems.pop(0) if self.problems else []
 
 
 @pytest.fixture(autouse=True)
 def fakes(monkeypatch):
     monkeypatch.setattr(wizard, "hash_password", lambda p: f"$6$test${p}")
     monkeypatch.setattr(wizard, "apply_keyboard", lambda layout: None)
+    monkeypatch.setattr(network, "Live", FakeNet)
     yield
     i18n.set_language("de")
 
@@ -81,15 +108,19 @@ def test_full_run_defaults_german(disks, tmp_path):
     assert cfg["users"] == [{"name": "admin", "password_hash": f"$6$test${PW}", "sudo": True}]
     assert cfg["pools"][0] == {"name": "rpool", "boot": True, "layout": "mirror", "disks": ids("nvme-A", "nvme-B")}
     assert cfg["pools"][1]["layout"] == "raidz2" and cfg["pools"][1]["mountpoint"] == "/tank"
+    assert cfg["network"] == {"dhcp": True, "mac": MAC}
     assert "wipe" not in cfg and "ssh_authorized_keys" not in cfg
     # Reihenfolge: Sprache, Land, Zeitzone, Tastatur, …, Boot-Platten, Datenpool-Platten
     assert ui.defaults[:4] == ["de", "DE", "Europe/Berlin", "de"]
-    assert "/dev/disk/by-id/usb-Stick" not in ui.choices[4]          # Installationsmedium nie angeboten
-    assert "/dev/disk/by-id/nvme-A" not in ui.choices[5]             # Boot-Platten nicht mehr für tank
-    assert "raidz2" in ui.choices[6] and "raidz1" in ui.choices[6]
+    assert ui.choices[4] == ["dhcp", "static"]                        # DHCP-Werte gezeigt, Vorauswahl behalten
+    assert "10.0.0.7/24" in ui.texts[5] and "10.0.0.1" in ui.texts[5]
+    assert "/dev/disk/by-id/usb-Stick" not in ui.choices[5]          # Installationsmedium nie angeboten
+    assert "/dev/disk/by-id/nvme-A" not in ui.choices[6]             # Boot-Platten nicht mehr für tank
+    assert "raidz2" in ui.choices[7] and "raidz1" in ui.choices[7]
     assert "2 oder 3 → Mirror (automatisch)" in next(t for t in ui.texts if t.startswith("Boot-Pool"))
     ok, text = wizard.summary(cfg, disks)
     assert ok and "Pool tank: raidz2" in text and "Zeitzone: Europe/Berlin" in text
+    assert f"Netz: DHCP ({MAC})" in text
     path = tmp_path / "install.yaml"
     wizard.save(cfg, path)
     assert yaml.safe_load(path.read_text())["pools"][1]["disks"] == cfg["pools"][1]["disks"]
@@ -147,11 +178,59 @@ def test_used_disk_needs_confirmation(disks):
 
 
 def test_static_network(disks):
-    ui = ScriptedUI([*REGION, False, "192.168.10.5/24", "192.168.10.1", "9.9.9.9 1.1.1.1", None, PW, PW,
-                     ids("nvme-A"), False])
+    net = FakeNet()
+    # Ungültige Adresse (ohne Präfix) wird abgewiesen, dann gültige Werte
+    ui = ScriptedUI([*REGION, "static", "192.168.10.5", None, None, "192.168.10.5/24", "192.168.10.1",
+                     "9.9.9.9 1.1.1.1", None, PW, PW, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, net=net)
+    assert cfg["network"] == {"dhcp": False, "mac": MAC, "address": "192.168.10.5/24",
+                              "gateway": "192.168.10.1", "dns": ["9.9.9.9", "1.1.1.1"]}
+    assert "Präfix fehlt" in ui.messages[0]
+    assert net.applied == [("static", "enp1s0", "192.168.10.5/24", "192.168.10.1", ["9.9.9.9", "1.1.1.1"])]
+    ok, text = wizard.summary(cfg, disks)
+    assert ok and "192.168.10.5/24, Gateway 192.168.10.1, DNS 9.9.9.9 1.1.1.1" in text
+
+
+def test_static_network_prefilled_from_dhcp(disks):
+    ui = ScriptedUI([*REGION, "static", None, None, None, None, PW, PW, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
-    assert cfg["network"] == {"dhcp": False, "address": "192.168.10.5/24", "gateway": "192.168.10.1",
-                              "dns": ["9.9.9.9", "1.1.1.1"]}
+    assert cfg["network"] == {"dhcp": False, "mac": MAC, "address": "10.0.0.7/24", "gateway": "10.0.0.1",
+                              "dns": ["10.0.0.1"]}
+
+
+def test_network_problem_asks_again(disks):
+    # Feste Adresse, Gateway antwortet nicht → anders einstellen → DHCP zurück und behalten
+    net = FakeNet(problems=[["Gateway 10.0.0.9 antwortet nicht auf ping."]])
+    ui = ScriptedUI([*REGION, "static", None, "10.0.0.9", None, True, "dhcp", None, PW, PW, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, net=net)
+    assert cfg["network"] == {"dhcp": True, "mac": MAC}
+    assert [a[0] for a in net.applied] == ["static", "dhcp"]
+    assert any("10.0.0.9 antwortet nicht" in t for t in ui.texts)
+
+
+def test_network_problem_continue_anyway(disks):
+    net = FakeNet(problems=[["nicht erreichbar"]])
+    ui = ScriptedUI([*REGION, None, False, None, PW, PW, ids("nvme-A"), False])
+    assert wizard.run(ui, disks, net=net)["network"] == {"dhcp": True, "mac": MAC}
+
+
+def test_network_choose_card_and_no_lease(disks):
+    nics = [network.Interface("eno1", "aa:aa:aa:aa:aa:01", "igb", False),
+            network.Interface("eno2", "aa:aa:aa:aa:aa:02", "r8169", True)]
+    # Ohne Lease: Vorauswahl feste Adresse; erst „erneut prüfen“, dann fest einstellen
+    ui = ScriptedUI([*REGION, None, "retry", None, None, "192.168.1.9/24", "", "1.1.1.1",
+                     None, PW, PW, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, net=FakeNet(nics))
+    assert ui.choices[4] == ["eno1", "eno2"] and ui.defaults[4] == "eno2"     # Karte mit Link vorgewählt
+    assert ui.choices[5] == ["static", "retry"]
+    assert cfg["network"] == {"dhcp": False, "mac": "aa:aa:aa:aa:aa:02", "address": "192.168.1.9/24",
+                              "gateway": "", "dns": ["1.1.1.1"]}
+
+
+def test_no_network_card(disks):
+    ui = ScriptedUI([*REGION, None, PW, PW, ids("nvme-A"), False])
+    assert wizard.run(ui, disks, net=FakeNet([]))["network"] == {"dhcp": True}
+    assert "Keine Netzwerkkarte" in ui.messages[0]
 
 
 def test_one_entry_per_physical_disk(disks):
@@ -174,11 +253,11 @@ def test_cli_wizard(disks, tmp_path):
 def test_boot_pool_never_offers_raidz(disks):
     ui = ScriptedUI([*REGION, *ACCESS, ids(*(f"ata-HDD{i}" for i in range(1, 5))), "raid10", False])
     cfg = wizard.run(ui, disks)
-    assert ui.choices[5] == ["mirror", "raid10"] and cfg["pools"][0]["layout"] == "raid10"
+    assert ui.choices[6] == ["mirror", "raid10"] and cfg["pools"][0]["layout"] == "raid10"
 
 
 def test_password_too_short_or_mismatch_asks_again(disks):
-    ui = ScriptedUI([*REGION, True, "root", "admin", "kurz", PW, "anders123", PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, None, "root", "admin", "kurz", PW, "anders123", PW, PW, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["users"][0]["name"] == "admin"
     assert [m for m in ui.messages if "Ungültiger Name" in m]

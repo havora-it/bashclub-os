@@ -182,11 +182,16 @@
       "default": {
         "dhcp": true
       },
-      "description": "systemd-networkd auf allen Ethernet-Schnittstellen (en*); dhcp oder feste Adresse",
+      "description": "systemd-networkd auf der Karte mit dieser MAC, ohne mac auf allen Ethernet-Schnittstellen (en*); dhcp oder feste Adresse",
       "properties": {
         "dhcp": {
           "type": "boolean",
           "default": true
+        },
+        "mac": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$",
+          "description": "MAC-Adresse der Netzwerkkarte, klein geschrieben (z. B. 52:54:00:12:34:56)"
         },
         "address": {
           "type": "string",
