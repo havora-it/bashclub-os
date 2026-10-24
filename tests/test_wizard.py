@@ -465,3 +465,18 @@ def test_tui_reboots_after_mok_import(disks, tmp_path):
     args = cli.parser().parse_args(["tui", "--packages", "p", "--zbm", "z"])
     assert cli.tui(args, lambda: disks, ScriptedUI([]), language="de",
                    sb_check=lambda ui: secureboot.REBOOT) == cli.REBOOT
+
+
+def test_whiptail_focus_on_button(monkeypatch):
+    # Kurze Meldungen und Fragen ohne --scrolltext: sonst liegt der Fokus im
+    # Text statt auf OK/Ja (gefunden 2026-10-24), nur lange Texte scrollen
+    calls = []
+    monkeypatch.setattr(wizard.subprocess, "run",
+                        lambda argv, **kw: calls.append(argv) or subprocess.CompletedProcess(argv, 0, "", ""))
+    ui = wizard.WhiptailUI()
+    ui.message("Installation abgeschlossen.\n\nMit OK wird neu gestartet.")
+    ui.yesno("Jetzt installieren?")
+    ui.message("\n".join(f"Zeile {i}" for i in range(30)))
+    assert "--scrolltext" not in calls[0] and "--scrolltext" not in calls[1]
+    assert "--scrolltext" in calls[2]
+    assert calls[0][calls[0].index("--msgbox") + 2] == "10"            # Höhe nach Inhalt

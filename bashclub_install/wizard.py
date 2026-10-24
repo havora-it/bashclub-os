@@ -60,6 +60,11 @@ class Back(Exception):
     """Zurück zum vorigen Schritt (Knopf „Zurück“ oder Esc)."""
 
 
+def _lines(text):
+    """Zeilen im 100 Zeichen breiten Fenster (Umbruch bei 94 Zeichen Text)."""
+    return sum(1 + len(line) // 94 for line in text.split("\n"))
+
+
 class WhiptailUI:
     """Dialoge mit whiptail; „Zurück“ und Esc werfen Back."""
 
@@ -78,7 +83,11 @@ class WhiptailUI:
         return value
 
     def message(self, text):
-        self._run(["--ok-button", _("OK"), "--scrolltext", "--msgbox", text, "24", "100"])
+        """Meldung mit OK. --scrolltext nur, wenn der Text nicht passt: Mit
+        Scrollbalken liegt der Fokus im Text, nicht auf OK (Enter wirkungslos)."""
+        lines = _lines(text)
+        scroll = ["--scrolltext"] if lines > 16 else []
+        self._run(["--ok-button", _("OK"), *scroll, "--msgbox", text, str(min(24, lines + 7)), "100"])
 
     def info(self, text):
         """Hinweis ohne Warten (z. B. während einer Verbindung)."""
@@ -94,7 +103,7 @@ class WhiptailUI:
         """True/False; Esc wirft Back. Ohne --scrolltext: sonst liegt der Fokus
         im Textfeld, kein Knopf ist markiert und Enter tut nichts (gefunden im
         VM-Test 2026-10-24). Lange Texte gehören vorher in message()."""
-        lines = sum(1 + len(line) // 94 for line in text.split("\n"))
+        lines = _lines(text)
         code, _value = self._run([*(["--defaultno"] if default_no else []), "--yesno", text,
                                   str(min(22, lines + 7)), "100"], yes, no)
         if code == 255:

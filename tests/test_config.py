@@ -282,6 +282,7 @@ def test_motd_firmware_branch(config, disks):
     bios, uefi = tail.split("\nelse\n")
     assert "Umschalt" in bios and "UEFI-Setup" not in bios and "Strg+X" not in bios
     assert "UEFI-Setup" in uefi and "Strg+X → Speichertest" in uefi and "Umschalt" not in uefi
+    assert "Esc, dann Strg+X" in uefi                                # erst ins Menü, dann Tasten
 
 
 def test_ssh_keyonly(config, disks, tmp_path):
@@ -341,3 +342,11 @@ def test_shell_colors_follow_background(env, expected):
     out = subprocess.run(["bash", "--norc", "-i", "-c", f". {rc}; echo \"$PS1\"; alias ls"],
                          capture_output=True, text=True, env={**base, **env}, stdin=subprocess.DEVNULL).stdout
     assert expected in out and "--color=auto" in out
+
+
+def test_memtest_through_signed_grub():
+    from bashclub_install.install import EXTRA, MEMTEST_EFI, MEMTEST_GRUB
+    # shim → signiertes GRUB → linux memtest (wie auf der ISO); shim direkt auf
+    # memtest scheiterte unter Secure Boot (gesehen 2026-10-24)
+    assert "grub-efi-amd64-signed" in EXTRA
+    assert f"linux /memtest/{MEMTEST_EFI}" in MEMTEST_GRUB and "set timeout=0" in MEMTEST_GRUB

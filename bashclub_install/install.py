@@ -23,7 +23,9 @@ PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "
             "openzfs-libzfsbootenv1", "openzfs-libzpool7")
 # plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
 # fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs
-EXTRA = ["openssh-server", "network-manager", "plymouth", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed", "mokutil", "efibootmgr", "syslinux",
+EXTRA = ["openssh-server", "network-manager", "plymouth", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed",
+         # signiertes GRUB nur als Lader für den Speichertest (kein Bootloader)
+         "grub-efi-amd64-signed", "mokutil", "efibootmgr", "syslinux",
          "syslinux-common", "dosfstools", "gdisk", "locales", "console-setup", "keyboard-configuration"]
 # Werkzeuge für den Betrieb (Wunschliste Thorsten, 2026-10-24); dnsutils heißt
 # in trixie bind9-dnsutils, curl kommt schon mit debootstrap
@@ -38,6 +40,12 @@ KEYRING_SOURCE = SHARE / "keys" / "bashclub-archive-keyring.gpg"
 # Plymouth-Theme (vom ISO-Build mit Logo und Balken als PNG abgelegt)
 PLYMOUTH_THEME = SHARE / "plymouth"
 MEMTEST_EFI, MEMTEST_BIOS = "memtest86+x64.efi", "memtest86+x64.bin"
+MEMTEST_GRUB = ("# bashclub-install: Speichertest (shim → GRUB → memtest86+), Eintrag „bashclub memtest“\n"
+                "set timeout=0\n"
+                f"search --no-floppy --file --set=root /memtest/{MEMTEST_EFI}\n"
+                "menuentry \"Speichertest / Memory test (memtest86+)\" {\n"
+                f"\tlinux /memtest/{MEMTEST_EFI}\n"
+                "}\n")
 
 
 def sources(config):
@@ -190,7 +198,7 @@ def install(config, disks, packages_dir, zbm_dir, runner, out=print):
         out(_("Benutzer anlegen"))
         _setup_shell(runner)
         _create_users(config, runner)
-        _write_motd(config)
+        _write_motd(config, runner)
         splash = _setup_plymouth(runner)
         runner.run(["zfs", "set", f"org.zfsbootmenu:commandline=quiet{' splash' if splash else ''}",
                     f"{boot['name']}/ROOT"])
@@ -324,8 +332,8 @@ def motd(config):
     annimmt. Texte in der Sprache der Installation; ANSI-Farben, lesbar auf
     hellem und dunklem Grund. Ergebnis: {Pfad: (Inhalt, Modus)}."""
     network = (_("Netzwerk"), "sudo nmtui")
-    uefi = [network, (_("UEFI-Setup"), _("ZFSBootMenu → Strg+X → Reboot to UEFI Firmware")),
-            (_("Speichertest"), _("ZFSBootMenu → Strg+X → Speichertest"))]
+    uefi = [network, (_("UEFI-Setup"), _("ZFSBootMenu: Esc, dann Strg+X → Reboot to UEFI Firmware")),
+            (_("Speichertest"), _("ZFSBootMenu: Esc, dann Strg+X → Speichertest"))]
     bios = [network, (_("Speichertest"), _("beim Start Umschalt halten, dann memtest eintippen"))]
     width = max(len(label) for label, _text in uefi + bios) + 3
     logo = (f"\n   {ORANGE}╭───────╮{RESET}\n"
@@ -410,15 +418,20 @@ def _setup_shell(runner):
 
 def issue(config):
     """Anmeldebildschirm der Konsole (agetty): Namenszug, Rechner, Adressen.
-    Als /etc/issue.d/…, damit /etc/issue (base-files) unverändert bleibt."""
+    Ersetzt /etc/issue ganz (Diversion, siehe _write_motd), damit nicht
+    zusätzlich Debians Zeile erscheint."""
     return (f"\\e{{bold}}  >_ Debian bashclub Edition ({config['suite']})\\e{{reset}}   \\n · \\l\n"
             "  IPv4: \\4   IPv6: \\6\n\n")
 
 
-def _write_motd(config):
+def _write_motd(config, runner):
     for path, (text, mode) in motd(config).items():
         _write(path, text, mode)
-    _write("/etc/issue.d/10-bashclub.issue", issue(config))
+    # /etc/issue gehört base-files: per Diversion beiseitelegen (Updates landen
+    # in /etc/issue.debian, kein Nachfragen von dpkg), dann unsere Fassung.
+    # Das Branding-Paket übernimmt die Diversion später (ADR 0010).
+    runner.chroot(["dpkg-divert", "--local", "--rename", "--divert", "/etc/issue.debian", "--add", "/etc/issue"])
+    _write("/etc/issue", issue(config))
 
 
 def _write_first_boot(config):
@@ -462,12 +475,21 @@ def _setup_esp(config, name, index, zbm, runner):
                 shutil.copy(f"{T}/usr/lib/shim/mmx64.efi.signed", d / "mmx64.efi")
                 shutil.copy(zbm / "zfsbootmenu.EFI", d / "grubx64.efi")
             if (zbm / MEMTEST_EFI).is_file():
-                # Speichertest hinter shim: signiert mit demselben Schlüssel wie ZBM
+                # Speichertest wie auf der ISO: shim → Debians signiertes GRUB →
+                # „linux“ lädt das (mit unserem Schlüssel signierte) memtest. shim
+                # direkt auf memtest scheitert unter Secure Boot (gesehen 2026-10-24)
                 d = Path(esp, "EFI/memtest")
                 d.mkdir(parents=True, exist_ok=True)
                 shutil.copy(f"{T}/usr/lib/shim/shimx64.efi.signed", d / "shimx64.efi")
                 shutil.copy(f"{T}/usr/lib/shim/mmx64.efi.signed", d / "mmx64.efi")
-                shutil.copy(zbm / MEMTEST_EFI, d / "grubx64.efi")
+                shutil.copy(f"{T}/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed", d / "grubx64.efi")
+                Path(esp, "memtest").mkdir(exist_ok=True)
+                shutil.copy(zbm / MEMTEST_EFI, Path(esp, "memtest", MEMTEST_EFI))
+                # Debians GRUB sucht seine Konfiguration unter /EFI/debian, dann
+                # neben der eigenen Datei: beide Orte, gleicher Inhalt
+                for cfg in ("EFI/memtest/grub.cfg", "EFI/debian/grub.cfg"):
+                    Path(esp, cfg).parent.mkdir(parents=True, exist_ok=True)
+                    Path(esp, cfg).write_text(MEMTEST_GRUB)
             components = Path(esp, "zfsbootmenu")
             components.mkdir(exist_ok=True)
             for f in ("vmlinuz-bootmenu", "initramfs-bootmenu.img"):
