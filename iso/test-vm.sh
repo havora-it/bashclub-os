@@ -316,6 +316,17 @@ part_probe() {
 	check "Rückfall nach Hänger (Watchdog 120 s): anderes fallback-BE läuft" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 60 ssh $ssh_opts root@$installed 'test \$(cat /proc/sys/kernel/random/boot_id) != $boot && r=\$(findmnt -no SOURCE /) && test \$r != $fb && echo \$r | grep -q /fallback- && grep -q \"Probe von $fb nicht bestätigt\" /var/lib/bashclub-be/probe-failed'"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
 	check "Rückfall quittiert: Meldungen weg, Checkmk OK" on "bashclub-be ack >/dev/null && ! run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && test ! -e /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^0 '"
+
+	# 4. Nach dem Rückfall weitergearbeitet, dann Probe aus dem Rückfall-BE:
+	# es bleibt (nie mit den alten Rückfall-BEs aufgeräumt) und ist danach
+	# der Hauptstand
+	cur=$(on "findmnt -no SOURCE /")
+	on "bashclub-be snapshot >/dev/null"
+	boot=$(on cat /proc/sys/kernel/random/boot_id)
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 20
+	check "Neustart zur Probe aus dem Rückfall-BE" rebooted "$boot"
+	check "Probe aus dem Rückfall-BE bestätigt: läuft weiter, ist bootfs, nicht mehr als Rückfall markiert" on "test \$(findmnt -no SOURCE /) = $cur && test \$(zpool get -H -o value bootfs rpool) = $cur && test \$(zfs get -H -o value org.bashclub:be $cur) = - && test \$(zfs list -H -o name -d 1 rpool/ROOT | grep -c /fallback-) = 2"
 }
 
 mkdir -p "$work/mnt" "$work/www"
