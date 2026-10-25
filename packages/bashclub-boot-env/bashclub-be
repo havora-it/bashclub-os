@@ -27,9 +27,10 @@
 #   bashclub-be confirm
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
 #       auf das neue BE, ältere Rückfall-BEs löschen) oder den Rückfall
-#       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1)
+#       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1); misst
+#       außerdem bei jedem Start die Startdauer (WATCHDOG_SEC=auto)
 #   bashclub-be status
-#       laufendes BE, bootfs, Probe-Zustand, letzter Rückfall
+#       laufendes BE, bootfs, Probe-Zustand, Probe-Fenster, letzter Rückfall
 #
 # Zurück zu einem Snapshot: im Bootmenü (ZFSBootMenu) das Boot Environment
 # wählen, Strg+S zeigt seine Snapshots; daraus ein neues BE klonen oder
@@ -39,7 +40,7 @@ set -eu
 
 KEEP_APT=10
 PROBE=yes
-WATCHDOG_SEC=600
+WATCHDOG_SEC=auto
 CONF=${BASHCLUB_BE_CONF:-/etc/bashclub/boot-env.conf}
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
@@ -52,6 +53,13 @@ ZBM_FEATURES=/usr/lib/bashclub-zfsbootmenu/features
 # bashclub-zfsbootmenu: <neues BE>|<altes BE>|<versuch>|<watchdog-sekunden>
 PROBE_FILE=bashclub/probe
 ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+# WATCHDOG_SEC=auto: das Dreifache der längsten der letzten BOOT_TIMES
+# gemessenen Startdauern, begrenzt auf WATCHDOG_MIN..WATCHDOG_MAX, ohne
+# Messung WATCHDOG_DEFAULT
+BOOT_TIMES=5
+WATCHDOG_MIN=120
+WATCHDOG_MAX=900
+WATCHDOG_DEFAULT=600
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'bashclub-be: %s\n' "$*" >&2; }
@@ -205,9 +213,10 @@ reboot_() {
 		else
 			fallback=${be%/*}/fallback-$(date +%Y%m%d-%H%M%S)
 			zfs clone -o canmount=noauto -o mountpoint=/ -o "$PROP=fallback" "$good" "$fallback"
-			if on_esps write "$be|$fallback|0|$WATCHDOG_SEC"; then
+			wdsec=$(watchdog_sec)
+			if on_esps write "$be|$fallback|0|$wdsec"; then
 				zpool set bootfs="$fallback" "$pool"
-				say "Probe-Boot: $be startet einmal zur Probe, Rückfall auf $fallback (Stand $good)."
+				say "Probe-Boot: $be startet einmal zur Probe, Rückfall auf $fallback (Stand $good), Watchdog $wdsec s."
 			else
 				warn "Zustand auf keiner ESP geschrieben: Neustart ohne Probe"
 				zfs destroy "$fallback"
@@ -217,7 +226,38 @@ reboot_() {
 	systemctl reboot
 }
 
+# Probe-Fenster in Sekunden: fester Wert aus WATCHDOG_SEC oder (auto) aus
+# den gemessenen Startdauern
+watchdog_sec() {
+	case $WATCHDOG_SEC in
+	auto) ;;
+	*[!0-9]* | '') warn "WATCHDOG_SEC=$WATCHDOG_SEC ungültig, nehme auto" ;;
+	*) say "$WATCHDOG_SEC"; return ;;
+	esac
+	if [ ! -s "$LIB/boot-times" ]; then say $WATCHDOG_DEFAULT; return; fi
+	awk -v min=$WATCHDOG_MIN -v max=$WATCHDOG_MAX -v def=$WATCHDOG_DEFAULT '
+		$1 ~ /^[0-9]+$/ && $1 > m {m = $1}
+		END {
+			if (m == 0) {print def; exit}
+			s = 3 * m
+			print (s < min ? min : (s > max ? max : s))
+		}' "$LIB/boot-times"
+}
+
+# Startdauer bis hierher (multi-user.target): Uptime zählt ab dem kexec aus
+# ZFSBootMenu, also ab dem Start des Probe-Fensters; die letzten BOOT_TIMES
+# Werte bleiben. Nur einmal je Start (Unit neu gestartet, Aufruf von Hand)
+record_boot_time() {
+	[ ! -e "$STATE/boot-time" ] || return 0
+	mkdir -p "$LIB" "$STATE"
+	: >"$STATE/boot-time"
+	up=$(cut -d. -f1 /proc/uptime)
+	{ tail -n $((BOOT_TIMES - 1)) "$LIB/boot-times" 2>/dev/null || true; say "$up"; } >"$LIB/boot-times.new"
+	mv -f "$LIB/boot-times.new" "$LIB/boot-times"
+}
+
 confirm() {
+	record_boot_time || warn "Startdauer nicht gespeichert"
 	line=$(on_esps read) || exit 0
 	IFS='|' read -r new old tries _wd <<LINE
 $line
@@ -251,6 +291,8 @@ status() {
 	say "läuft: $(current || echo '-')"
 	say "bootfs: $(zpool get -H -o value bootfs "$pool" 2>/dev/null || echo '-')"
 	say "Probe: $(on_esps read 2>/dev/null || echo 'keine')"
+	times=$(tr '\n' ' ' <"$LIB/boot-times" 2>/dev/null || true)
+	say "Probe-Fenster: $(watchdog_sec) s (WATCHDOG_SEC=$WATCHDOG_SEC, Startdauern: ${times:-keine})"
 	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed")"; fi
 }
 

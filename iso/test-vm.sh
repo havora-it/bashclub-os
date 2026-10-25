@@ -277,7 +277,8 @@ part_probe() {
 	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"
 	check "installiertes System erreichbar" reachable
-	# Kurzes Probe-Fenster für den Test
+	check "Probe-Fenster auto aus gemessener Startdauer (120–900 s)" on "test -s /var/lib/bashclub-be/boot-times && bashclub-be status | grep -E 'Probe-Fenster: [0-9]+ s \\(WATCHDOG_SEC=auto' && w=\$(bashclub-be status | sed -n 's/^Probe-Fenster: \\([0-9]*\\) s.*/\\1/p') && test \$w -ge 120 && test \$w -le 900"
+	# Kurzes, festes Probe-Fenster für den Hänger-Test
 	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=120/' /etc/bashclub/boot-env.conf"
 	check "ZBM mit Probe-Boot, Bestätigung aktiv" on "grep -qx probe-boot /usr/lib/bashclub-zfsbootmenu/features && systemctl is-enabled -q bashclub-be-confirm.service"
 
