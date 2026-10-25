@@ -1,4 +1,4 @@
-# Debian bashclub Edition: Unit-Tests, eigene Pakete bauen (bashclub-base,
+# bashclub OS: Unit-Tests, eigene Pakete bauen (bashclub-base,
 # -branding-default, -archive-keyring, Metapaket; Version mit Laufnummer), ISO bauen
 # (Kernel, OpenZFS und bashclub-zfsbootmenu aus apt testing), VM-Test auf
 # pvebuild (6 VMs parallel), danach Pakete nach apt und ISO nach Pulp mit
@@ -97,7 +97,7 @@ jobs:
           PULP_SIGNING_SERVICE: ${{ secrets.PULP_SIGNING_SERVICE }}
         run: |
           . ./product.env
-          python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-boot-env "$PRODUCT_SLUG"
+          python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-boot-env bashclub-debian "$PRODUCT_SLUG"
       - name: ISO nach Pulp
         if: steps.check.outputs.build == 'true'
         env:

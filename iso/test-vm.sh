@@ -269,7 +269,9 @@ debs=$(dirname "$iso")/debs
 previous=""
 if want update && ls "$debs"/*.deb >/dev/null 2>&1; then
 	previous=/var/lib/vz/template/iso/bashclub-previous-testing.iso
-	if curl -fsS -o "$previous" "https://repo.bashclub.org/iso/testing/$PRODUCT_SLUG-trixie-latest-amd64.iso"; then
+	# bashclub-debian-…: Name bis 2026-10-25, bis zur ersten ISO unter neuem Namen
+	if curl -fsS -o "$previous" "https://repo.bashclub.org/iso/testing/$PRODUCT_SLUG-trixie-latest-amd64.iso" ||
+		curl -fsS -o "$previous" "https://repo.bashclub.org/iso/testing/bashclub-debian-trixie-latest-amd64.iso"; then
 		mkdir -p "$work/previous"
 		mount -o loop,ro "$previous" "$work/mnt" && cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/previous/"
 		umount "$work/mnt"

@@ -1,4 +1,4 @@
-# Debian bashclub Edition: Logo mittig auf Grafit (#2a2c30), darunter ein
+# bashclub OS: Logo mittig auf Grafit (#2a2c30), darunter ein
 # Fortschrittsbalken in Orange (#f07d1a). Esc zeigt die Meldungen.
 Window.SetBackgroundTopColor(0.165, 0.173, 0.188);
 Window.SetBackgroundBottomColor(0.165, 0.173, 0.188);

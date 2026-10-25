@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=bashclub
-Description=Debian bashclub Edition: Logo und Fortschrittsbalken auf Grafit
+Description=bashclub OS: Logo und Fortschrittsbalken auf Grafit
 ModuleName=script
 
 [script]

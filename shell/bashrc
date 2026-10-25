@@ -1,4 +1,4 @@
-# Debian bashclub Edition: Prompt, Farben und Vervollständigung für
+# bashclub OS: Prompt, Farben und Vervollständigung für
 # interaktive Shells. Geladen am Ende von ~/.bashrc (bashclub-install).
 # Die Farben folgen dem Hintergrund des Terminals (hell oder dunkel):
 #   BASHCLUB_THEME=dark|light  fest vorgeben (z. B. in ~/.bashrc davor)

@@ -1,8 +1,8 @@
-# bashclub-debian
+# bashclub-os
 
-**Debian bashclub Edition:** Debian mit Root auf ZFS, ZFSBootMenu, Boot Environments, Secure Boot. Installer und Live-/Recovery-ISO; Paketquelle `apt.bashclub.org`. Baut auf `bashclub-zfs-kernel` (Kernel mit signierten OpenZFS-Modulen) und `bashclub-zfsbootmenu` (signiertes ZBM-Image).
+**bashclub OS:** Debian mit Root auf ZFS, ZFSBootMenu, Boot Environments, Secure Boot. Installer und Live-/Recovery-ISO; Paketquelle `apt.bashclub.org`. Baut auf `bashclub-zfs-kernel` (Kernel mit signierten OpenZFS-Modulen) und `bashclub-zfsbootmenu` (signiertes ZBM-Image).
 
-Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, geführtem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. ISO „Debian bashclub Edition“ (Live-System mit Installer). Boot-Environment-Werkzeug mit Probe-Boot, Offline-Installation und Recovery folgen.
+Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, geführtem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. ISO „bashclub OS“ (Live-System mit Installer). Boot-Environment-Werkzeug mit Probe-Boot, Offline-Installation und Recovery folgen.
 
 ## bashclub-install
 
@@ -15,7 +15,7 @@ bashclub-install tui --packages DIR   # Installer der ISO: Assistent, Bestätigu
 bashclub-install install install.yaml --packages DIR
 ```
 
-`--packages`: unsere Pakete (bashclub-zfs-kernel und OpenZFS, bashclub-zfsbootmenu, bashclub-base, bashclub-branding-default, bashclub-archive-keyring, Metapaket bashclub-debian), auf der ISO unter `/usr/share/bashclub-install/packages`. Danach hält apt sie aus `apt.bashclub.org` aktuell, siehe „Pakete“.
+`--packages`: unsere Pakete (bashclub-zfs-kernel und OpenZFS, bashclub-zfsbootmenu, bashclub-base, bashclub-branding-default, bashclub-archive-keyring, bashclub-boot-env, Metapaket bashclub-os), auf der ISO unter `/usr/share/bashclub-install/packages`. Danach hält apt sie aus `apt.bashclub.org` aktuell, siehe „Pakete“.
 
 - **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab, zeigt am Ende die Zusammenfassung („Installieren“ oder „Zurück“) und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
   - **Vor und Zurück:** Jeder Schritt hat „Zurück“ (Knopf oder Esc). Eingaben bleiben erhalten, auch wenn der Assistent nach einem Abbruch oder einer gescheiterten Installation neu beginnt; ein leeres Passwortfeld behält das bisherige Passwort.
@@ -35,7 +35,7 @@ bashclub-install install install.yaml --packages DIR
   - Jede ESP des Boot-Pools richtet `bashclub-zbm-update --install` aus `bashclub-zfsbootmenu` ein: shim + signiertes ZFSBootMenu (mit bashclub-Logo als Startbild) unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag), je Platte ein UEFI-Booteintrag vorn in der Bootreihenfolge, für BIOS syslinux mit Kernel und initramfs von ZBM. Derselbe Weg aktualisiert die ESPs bei jedem Update des Pakets und behält den vorigen Stand als Rückfall.
   - Speichertest: signiertes memtest86+ hinter shim unter `EFI/memtest/` mit UEFI-Eintrag „bashclub memtest“ (auch mit Secure Boot), aufrufbar auch aus dem Power-Menü von ZFSBootMenu (Strg+X); unter BIOS beim Start Umschalt halten und `memtest` eintippen.
   - Startbild beim Debian-Start: Plymouth-Theme `bashclub` (Logo, Fortschrittsbalken; Esc zeigt die Meldungen), Kommandozeile `quiet splash`.
-  - motd „Debian bashclub Edition“ (`/etc/update-motd.d/20-bashclub`) mit Hinweisen passend zur Firmware, beim Login erkannt: unter UEFI UEFI-Setup und Speichertest über ZFSBootMenu (Strg+X), unter BIOS der Speichertest über Umschalt; Secure Boot wird angezeigt. Solange SSH Passwörter annimmt, ein Kasten mit `sudo bashclub-ssh-keyonly`; Anmeldebildschirm der Konsole nur mit unserem Namenszug, Rechnername und IP-Adressen: `/etc/issue` ersetzt, Debians Fassung per `dpkg-divert` als `/etc/issue.debian` beiseitegelegt (Updates von base-files ohne Nachfrage).
+  - motd „bashclub OS“ (`/etc/update-motd.d/20-bashclub`) mit Hinweisen passend zur Firmware, beim Login erkannt: unter UEFI UEFI-Setup und Speichertest über ZFSBootMenu (Strg+X), unter BIOS der Speichertest über Umschalt; Secure Boot wird angezeigt. Solange SSH Passwörter annimmt, ein Kasten mit `sudo bashclub-ssh-keyonly`; Anmeldebildschirm der Konsole nur mit unserem Namenszug, Rechnername und IP-Adressen: `/etc/issue` ersetzt, Debians Fassung per `dpkg-divert` als `/etc/issue.debian` beiseitegelegt (Updates von base-files ohne Nachfrage).
   - WLAN: Auf Rechnern mit WLAN-Karte kommen `wpasupplicant`, `wireless-regdb` und `iw` mit (bei NetworkManager nur empfohlen, fehlten sonst), auch nach einer Installation per Kabel. Nachgerüstete Karte: `sudo bashclub-wifi-setup` erkennt sie über die Hardware-IDs (auch ohne Firmware), installiert Pakete und passende Firmware und lädt den Treiber neu; die motd weist darauf hin.
   - Shell: bash-completion (auch für root), Prompt und Farben (`ls`, `grep`, `ip`, newt-Programme wie `nmtui` über `NEWT_COLORS`) in bashclub-Farben aus `/etc/bashclub/bashrc`, geladen am Ende von `~/.bashrc`. Die Farben folgen dem Hintergrund des Terminals: `BASHCLUB_THEME=dark|light`, sonst `COLORFGBG`, sonst Abfrage per OSC 11 (0,3 s), auf der Linux-Konsole dunkel.
   - Alle Pools stehen in `/etc/zfs/zpool.cache` des neuen Systems und werden beim Start importiert.
@@ -52,11 +52,12 @@ Alles, was von uns ins System kommt, ist ein Paket aus `apt.bashclub.org` und wi
 | `bashclub-base` | hier (`packages/`) | motd mit Hinweisen, `bashclub-ssh-keyonly`, `bashclub-mok-enroll`, `bashclub-wifi-setup`, `/etc/bashclub/bashrc`, MOK-Zertifikat; Texte in allen Sprachen des Installers, gewählt zur Laufzeit (`LANG` der Sitzung, sonst `/etc/default/locale`) |
 | `bashclub-branding-default` | hier | Name der Marke (`/usr/share/bashclub/branding.sh`), `/etc/issue` (Diversion von Debians Fassung), Plymouth-Theme; Provides `bashclub-branding`, `freehold-branding` ersetzt es |
 | `bashclub-archive-keyring` | hier | Schlüssel von `apt.bashclub.org`, damit ein Schlüsselwechsel per apt kommt |
-| `bashclub-debian` (Metapaket, Name = `PRODUCT_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
+| `bashclub-boot-env` | hier (`packages/bashclub-boot-env/`) | `bashclub-be`: Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook, `@apt-<datum>`, Aufbewahrung `KEEP_APT` in `/etc/bashclub/boot-env.conf`), `list`, `prune`, Reboot-Guard `check-reboot` (neuester Kernel mit ZFS-Modul im initramfs, ZFSBootMenu auf einer ESP). Probe-Boot mit Rückfall folgt (#11) |
+| `bashclub-os` (Metapaket, Name = `PRODUCT_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-boot-env`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; `bashclub-debian` (Name bis 2026-10-25) ist ein Übergangspaket darauf; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
 
 Bauen: `MOK_CERT=<zertifikat.der> packages/build.sh trixie <ausgabe>` (Inhalt aus `bashclub_install/system.py`). Die CI baut sie vor der ISO, testet sie mit der ISO auf den VMs und veröffentlicht sie danach.
 
-**Installationen aus Prototyp-ISOs bis Oktober 2026** haben diese Dateien noch ohne Paket. Einmal `sudo apt update && sudo apt install bashclub-debian` (das Metapaket): Die Pakete übernehmen die Dateien (auch die lokale Diversion von `/etc/issue`), entfernen die alten Befehle aus `/usr/local/sbin` und bringen ZFSBootMenu auf alle ESPs; der bisherige ZBM-Stand bleibt als Booteintrag „bashclub <n> (vorige Version)“.
+**Installationen aus Prototyp-ISOs bis Oktober 2026** haben diese Dateien noch ohne Paket. Einmal `sudo apt update && sudo apt install bashclub-os` (das Metapaket): Die Pakete übernehmen die Dateien (auch die lokale Diversion von `/etc/issue`), entfernen die alten Befehle aus `/usr/local/sbin` und bringen ZFSBootMenu auf alle ESPs; der bisherige ZBM-Stand bleibt als Booteintrag „bashclub <n> (vorige Version)“.
 
 ### Nach der Installation
 
@@ -111,7 +112,7 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language:
 CHANNEL=testing MOK_CERT=<mok.der> APT_PROXY=http://10.91.0.20:3142 iso/build.sh trixie <debs> <out>
 ```
 
-live-build im Container `debian:<suite>`; `<debs>`: alle unsere Pakete (Kernel und OpenZFS, bashclub-zfsbootmenu, die aus `packages/build.sh`). Ergebnis `bashclub-debian-<suite>-<kanal>-<version>-<datum>-<uhrzeit UTC>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
+live-build im Container `debian:<suite>`; `<debs>`: alle unsere Pakete (Kernel und OpenZFS, bashclub-zfsbootmenu, die aus `packages/build.sh`). Ergebnis `bashclub-os-<suite>-<kanal>-<version>-<datum>-<uhrzeit UTC>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
 
 - **Bootmenü** im bashclub-Design: Installieren (Deutsch, Standard nach 5 s), Install (English), Grafik-Kompatibilitätsmodus (`nomodeset`), Speichertest (memtest86+), unter UEFI Firmware-Einstellungen.
 - **Live-System:** unser Kernel mit OpenZFS, Netz per DHCP; auf tty1 startet der Assistent in den Markenfarben, auf tty2–6 eine Konsole (`user`/`live`). Vorhandene Pools werden nicht importiert oder eingehängt, bis die Installation bestätigt ist.

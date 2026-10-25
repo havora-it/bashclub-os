@@ -1,7 +1,7 @@
 #!/bin/sh
 # Pakete bashclub-base, bashclub-branding-default, bashclub-archive-keyring,
-# bashclub-boot-env und das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns
-# ins System kommt) bauen (Inhalt aus bashclub_install/system.py), in einem Container
+# bashclub-boot-env, das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns
+# ins System kommt) und das Übergangspaket bashclub-debian bauen (Inhalt aus bashclub_install/system.py), in einem Container
 # debian:<suite>.
 #   packages/build.sh <suite> <ausgabe>
 #   MOK_CERT: Zertifikat (DER) des Modulschlüssels, kommt nach bashclub-base
@@ -82,5 +82,10 @@ Recommends: mokutil, openssh-server, kmod
  OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und
  Schlüssel der Paketquelle.
  Neue Bausteine kommen als weitere Abhängigkeit mit apt upgrade."
+	# Übergang vom Arbeitsnamen (bis 2026-10-25): bashclub-debian zieht das
+	# Metapaket nach, apt upgrade installiert es; entfällt nach dem ersten Release
+	control bashclub-debian all "Depends: $PRODUCT_SLUG
+" "Description: Übergangspaket für $PRODUCT_SLUG
+ Früherer Name des Metapakets von $PRODUCT_NAME. Kann entfernt werden."
 	ls -l /out
 '

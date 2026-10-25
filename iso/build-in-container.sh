@@ -71,7 +71,7 @@ mkdir -p config/packages.chroot config/includes.chroot/usr/share/bashclub-instal
 for deb in /debs/*.deb; do
 	case $(basename "$deb") in
 	*-dbgsym_* | *-dev_* | *-test_* | *-doc_* | *-dkms_* | *-dracut_* | *pyzfs*) ;;
-	bashclub-zfsbootmenu_* | bashclub-base_* | bashclub-branding-* | bashclub-archive-keyring_* | bashclub-boot-env_* | "$PRODUCT_SLUG"_*)
+	bashclub-zfsbootmenu_* | bashclub-base_* | bashclub-branding-* | bashclub-archive-keyring_* | bashclub-boot-env_* | "$PRODUCT_SLUG"_* | bashclub-debian_*)
 		cp "$deb" config/includes.chroot/usr/share/bashclub-install/packages/ ;;
 	*) cp "$deb" config/packages.chroot/ && cp "$deb" config/includes.chroot/usr/share/bashclub-install/packages/ ;;
 	esac

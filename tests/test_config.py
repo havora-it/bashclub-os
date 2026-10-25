@@ -484,7 +484,7 @@ def test_meta_package_installed(tmp_path):
     for prefix in PACKAGES:
         name = prefix + "6.12.48+deb13-amd64" if prefix.endswith("-") else prefix
         (tmp_path / f"{name}_1.0+b1_all.deb").touch()
-    # bashclub-debian darf nicht bashclub-debian-irgendwas treffen und umgekehrt
+    # <slug> darf nicht <slug>-irgendwas treffen
     (tmp_path / f"{product.SLUG}-extra_1.0_all.deb").touch()
     chosen = [f.name for f in _package_files(tmp_path)]
     assert chosen[-1] == f"{product.SLUG}_1.0+b1_all.deb" and len(chosen) == len(PACKAGES)

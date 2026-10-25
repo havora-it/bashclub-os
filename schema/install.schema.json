@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Debian bashclub Edition – Installationskonfiguration",
+  "title": "bashclub OS – Installationskonfiguration",
   "type": "object",
   "additionalProperties": false,
   "required": [

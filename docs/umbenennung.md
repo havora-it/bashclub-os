@@ -1,8 +1,10 @@
 # Umbenennung des Produkts
 
-**Stand 2026-10-25:** Der Name „Debian bashclub Edition“ ist ein Arbeitsname. Debians Markenrichtlinie erlaubt „Debian“ nicht als Teil eines Produktnamens ohne Zustimmung, beschreibend („based on Debian“) schon; auch Namen, die mit „Debian“ verwechselt werden können, sind ausgeschlossen. Der endgültige Name steht noch nicht fest (Kandidaten: Pool OS, Poolcraft OS, Poolguard OS, Zettabyte OS, bashclub OS, Poolwart). Bis dahin bleibt alles beim Arbeitsnamen; dieses Dokument beschreibt, wie die Umbenennung danach sauber abläuft.
+**Stand 2026-10-25:** Der Arbeitsname „Debian bashclub Edition“ ist durch **„bashclub OS“** (Zusatz „based on Debian“, technisch `bashclub-os`) ersetzt (Entscheidung Thorsten). Debians Markenrichtlinie erlaubt „Debian“ nicht als Teil eines Produktnamens ohne Zustimmung, beschreibend („based on Debian“) schon. Vor einem Produktivrelease kann der Name noch einmal wechseln (Kandidaten waren u. a. Pool OS, Poolcraft OS, Poolguard OS, Zettabyte OS, Zebian, Poolwart); dieses Dokument beschreibt, wie das sauber abläuft.
 
-Vor der Festlegung: Name im DPMA- und EUIPO-Register (Klasse 9 und 42) und als Domain prüfen.
+**Umstellung 2026-10-25 („bashclub OS“):** Weil der neue Name schon „bashclub“ trägt, bleiben die Paketnamen `bashclub-base`, `-branding-default`, `-boot-env`, `-zfsbootmenu`, `-zfs-kernel` unverändert. Umgestellt: `product.env`, Metapaket `bashclub-debian` → `bashclub-os` (altes als Übergangspaket), Repo `bashclub/bashclub-debian` → `bashclub/bashclub-os`, ISO-Dateien `bashclub-os-…`, Website `/debian/` → `/os/`, Doku. Die alte feste ISO-Adresse `bashclub-debian-trixie-latest-amd64.iso` wird nicht mehr aktualisiert.
+
+Vor einer weiteren Festlegung: Name im DPMA- und EUIPO-Register (Klasse 9 und 42) und als Domain prüfen.
 
 ## Was umbenannt wird und was bleibt
 
