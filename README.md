@@ -15,7 +15,7 @@ bashclub-install tui --packages DIR   # Installer der ISO: Assistent, Bestätigu
 bashclub-install install install.yaml --packages DIR
 ```
 
-`--packages`: unsere Pakete (bashclub-zfs-kernel und OpenZFS, bashclub-zfsbootmenu, bashclub-base, bashclub-branding-default, bashclub-archive-keyring), auf der ISO unter `/usr/share/bashclub-install/packages`. Danach hält apt sie aus `apt.bashclub.org` aktuell, siehe „Pakete“.
+`--packages`: unsere Pakete (bashclub-zfs-kernel und OpenZFS, bashclub-zfsbootmenu, bashclub-base, bashclub-branding-default, bashclub-archive-keyring, Metapaket bashclub-debian), auf der ISO unter `/usr/share/bashclub-install/packages`. Danach hält apt sie aus `apt.bashclub.org` aktuell, siehe „Pakete“.
 
 - **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab, zeigt am Ende die Zusammenfassung („Installieren“ oder „Zurück“) und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
   - **Vor und Zurück:** Jeder Schritt hat „Zurück“ (Knopf oder Esc). Eingaben bleiben erhalten, auch wenn der Assistent nach einem Abbruch oder einer gescheiterten Installation neu beginnt; ein leeres Passwortfeld behält das bisherige Passwort.
@@ -52,10 +52,11 @@ Alles, was von uns ins System kommt, ist ein Paket aus `apt.bashclub.org` und wi
 | `bashclub-base` | hier (`packages/`) | motd mit Hinweisen, `bashclub-ssh-keyonly`, `bashclub-mok-enroll`, `bashclub-wifi-setup`, `/etc/bashclub/bashrc`, MOK-Zertifikat; Texte in allen Sprachen des Installers, gewählt zur Laufzeit (`LANG` der Sitzung, sonst `/etc/default/locale`) |
 | `bashclub-branding-default` | hier | Name der Marke (`/usr/share/bashclub/branding.sh`), `/etc/issue` (Diversion von Debians Fassung), Plymouth-Theme; Provides `bashclub-branding`, `freehold-branding` ersetzt es |
 | `bashclub-archive-keyring` | hier | Schlüssel von `apt.bashclub.org`, damit ein Schlüsselwechsel per apt kommt |
+| `bashclub-debian` (Metapaket, Name = `PRODUCT_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
 
 Bauen: `MOK_CERT=<zertifikat.der> packages/build.sh trixie <ausgabe>` (Inhalt aus `bashclub_install/system.py`). Die CI baut sie vor der ISO, testet sie mit der ISO auf den VMs und veröffentlicht sie danach.
 
-**Installationen aus Prototyp-ISOs bis Oktober 2026** haben diese Dateien noch ohne Paket. Einmal `sudo apt update && sudo apt install bashclub-base bashclub-zfsbootmenu`: Die Pakete übernehmen die Dateien (auch die lokale Diversion von `/etc/issue`), entfernen die alten Befehle aus `/usr/local/sbin` und bringen ZFSBootMenu auf alle ESPs; der bisherige ZBM-Stand bleibt als Booteintrag „bashclub <n> (vorige Version)“.
+**Installationen aus Prototyp-ISOs bis Oktober 2026** haben diese Dateien noch ohne Paket. Einmal `sudo apt update && sudo apt install bashclub-debian` (das Metapaket): Die Pakete übernehmen die Dateien (auch die lokale Diversion von `/etc/issue`), entfernen die alten Befehle aus `/usr/local/sbin` und bringen ZFSBootMenu auf alle ESPs; der bisherige ZBM-Stand bleibt als Booteintrag „bashclub <n> (vorige Version)“.
 
 ### Nach der Installation
 

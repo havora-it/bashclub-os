@@ -5,7 +5,7 @@
 #   iso/build.sh <suite> <debs> <out>
 #   <debs>: unsere Pakete: bashclub-zfs-kernel und openzfs-*, bashclub-zfsbootmenu
 #           (beide aus apt.bashclub.org), bashclub-base, -branding-default und
-#           -archive-keyring (packages/build.sh)
+#           -archive-keyring und das Metapaket (packages/build.sh)
 #   APT_PROXY (z. B. http://10.91.0.20:3142): Paket-Cache
 #   CHANNEL: testing (Standard) oder release – bashclub-Paketquelle der Installation
 #   MOK_CERT: Zertifikat (DER) des Schlüssels, mit dem die ZFS-Module signiert sind

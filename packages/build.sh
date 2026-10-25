@@ -1,6 +1,6 @@
 #!/bin/sh
-# Pakete bashclub-base, bashclub-branding-default und bashclub-archive-keyring
-# bauen (Inhalt aus bashclub_install/system.py), in einem Container
+# Pakete bashclub-base, bashclub-branding-default, bashclub-archive-keyring und
+# das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns ins System kommt) bauen (Inhalt aus bashclub_install/system.py), in einem Container
 # debian:<suite>.
 #   packages/build.sh <suite> <ausgabe>
 #   MOK_CERT: Zertifikat (DER) des Modulschlüssels, kommt nach bashclub-base
@@ -64,5 +64,11 @@ Recommends: mokutil, openssh-server, kmod
  und SSH; Befehle bashclub-ssh-keyonly, bashclub-mok-enroll und
  bashclub-wifi-setup; Prompt und Farben der Shell; Zertifikat des
  bashclub-Schlüssels (MOK). Texte in allen Sprachen des Installers."
+	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
+	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-zfsbootmenu, bashclub-zfs-kernel
+" "Description: $PRODUCT_NAME (Metapaket)
+ Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
+ OpenZFS, ZFSBootMenu, Grundsystem, Branding und Schlüssel der Paketquelle.
+ Neue Bausteine kommen als weitere Abhängigkeit mit apt upgrade."
 	ls -l /out
 '

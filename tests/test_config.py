@@ -473,3 +473,18 @@ def test_product_name_from_one_file():
                            "--include=*.svg", "--include=*.service", product.NAME, "bashclub_install", "po", "iso"],
                           cwd=root, capture_output=True, text=True).stdout.split()
     assert [h for h in hits if not h.startswith("bashclub_install/locale/")] == []
+
+
+def test_meta_package_installed(tmp_path):
+    """Das Metapaket (Name aus product.env) kommt mit, damit spätere Bausteine
+    als neue Abhängigkeit per apt upgrade nachkommen."""
+    from bashclub_install import product
+    from bashclub_install.install import PACKAGES, _package_files
+    assert PACKAGES[-1] == product.SLUG
+    for prefix in PACKAGES:
+        name = prefix + "6.12.48+deb13-amd64" if prefix.endswith("-") else prefix
+        (tmp_path / f"{name}_1.0+b1_all.deb").touch()
+    # bashclub-debian darf nicht bashclub-debian-irgendwas treffen und umgekehrt
+    (tmp_path / f"{product.SLUG}-extra_1.0_all.deb").touch()
+    chosen = [f.name for f in _package_files(tmp_path)]
+    assert chosen[-1] == f"{product.SLUG}_1.0+b1_all.deb" and len(chosen) == len(PACKAGES)

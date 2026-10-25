@@ -17,7 +17,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-from bashclub_install import clock, console, network, plan, regions, secureboot
+from bashclub_install import clock, console, network, plan, product, regions, secureboot
 from bashclub_install.i18n import _
 from bashclub_install.system import WIFI_PACKAGES
 
@@ -25,7 +25,8 @@ T = plan.TARGET
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
             "openzfs-zfs-initramfs", "openzfs-libnvpair3", "openzfs-libuutil3", "openzfs-libzfs7",
             "openzfs-libzfsbootenv1", "openzfs-libzpool7", "bashclub-zfsbootmenu", "bashclub-base",
-            "bashclub-branding-default", "bashclub-archive-keyring")
+            "bashclub-branding-default", "bashclub-archive-keyring",
+            product.SLUG)  # Metapaket: hält die Liste nach Updates vollständig
 # plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
 # fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs
 EXTRA = ["openssh-server", "network-manager", "plymouth", "systemd-timesyncd", "util-linux-extra", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed",

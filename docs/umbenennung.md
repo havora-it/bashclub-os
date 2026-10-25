@@ -29,6 +29,7 @@ Vor der Festlegung: Name im DPMA- und EUIPO-Register (Klasse 9 und 42) und als D
 2. **Pakete mit Übergang**, damit installierte Systeme per `apt upgrade` umziehen:
    - Die neuen Pakete (`<slug>-base` usw.) tragen `Provides`, `Replaces` und `Breaks` auf den alten Namen (`Breaks: bashclub-base (<< <neue Version>)`).
    - Die alten Namen bleiben eine Zeit lang als leere Übergangspakete (`Depends: <slug>-base`, `Section: oldlibs`), danach entfallen sie. Beim Kernel: `bashclub-zfs-kernel` hängt dann von `<slug>-zfs-kernel` ab; die OpenZFS-Pakete (`openzfs-*`) behalten ihre Namen.
+   - Metapaket: heißt wie `PRODUCT_SLUG`, wechselt also mit `product.env` den Namen. Das neue `<slug>` trägt `Provides`/`Replaces`/`Breaks: bashclub-debian`; `bashclub-debian` bleibt eine Zeit lang als Übergangspaket mit `Depends: <slug>` (eigener `control`-Eintrag in `packages/build.sh`).
    - Virtuelles Paket `bashclub-branding` → `<slug>-branding`; `freehold-branding` stellt beide bereit, bis das alte entfällt.
    - Diversion von `/etc/issue`: Das `preinst` des neuen Branding-Pakets übernimmt sie auch vom alten Paketnamen (wie heute von der lokalen Diversion der Prototyp-Installationen: alte Diversion ohne Umbenennen entfernen, eigene anlegen).
    - Befehle: `bashclub-zbm-update` → `<slug>-zbm-update`, der alte Name bleibt als Verweis. `bashclub-ssh-keyonly`, `-mok-enroll`, `-wifi-setup` bleiben (Werkzeuge des Lieferanten) oder bekommen ebenso einen Verweis.

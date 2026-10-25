@@ -1,5 +1,5 @@
 # Debian bashclub Edition: Unit-Tests, eigene Pakete bauen (bashclub-base,
-# -branding-default, -archive-keyring; Version mit Laufnummer), ISO bauen
+# -branding-default, -archive-keyring, Metapaket; Version mit Laufnummer), ISO bauen
 # (Kernel, OpenZFS und bashclub-zfsbootmenu aus apt testing), VM-Test auf
 # pvebuild (6 VMs parallel), danach Pakete nach apt und ISO nach Pulp mit
 # fester Adresse …-latest-amd64.iso: Push auf main → testing, Tag v* →
@@ -95,7 +95,9 @@ jobs:
           PULP_USER: ${{ secrets.PULP_USER }}
           PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
           PULP_SIGNING_SERVICE: ${{ secrets.PULP_SIGNING_SERVICE }}
-        run: python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring
+        run: |
+          . ./product.env
+          python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring "$PRODUCT_SLUG"
       - name: ISO nach Pulp
         if: steps.check.outputs.build == 'true'
         env:
