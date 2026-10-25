@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-25 12:34+0000\n"
+"POT-Creation-Date: 2026-10-25 21:02+0100\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -231,7 +231,7 @@ msgstr "Sans UEFI et shim, la clé bashclub ne peut pas être enregistrée."
 msgid "Diese ISO enthält keinen Schlüssel zum Einschreiben."
 msgstr "Cette ISO ne contient aucune clé à enregistrer."
 
-#: bashclub_install/secureboot.py:96 bashclub_install/system.py:161
+#: bashclub_install/secureboot.py:96 bashclub_install/system.py:171
 msgid "Der bashclub-Schlüssel ist bereits eingeschrieben."
 msgstr "La clé bashclub est déjà enregistrée."
 
@@ -243,73 +243,89 @@ msgstr ""
 "La clé bashclub est en attente. Avec OK, l'ordinateur redémarre dans le "
 "MokManager bleu :"
 
-#: bashclub_install/system.py:63
+#: bashclub_install/system.py:65
 msgid "Netzwerk"
 msgstr "Réseau"
 
-#: bashclub_install/system.py:64
+#: bashclub_install/system.py:66
 msgid "UEFI-Setup"
 msgstr "Setup UEFI"
 
-#: bashclub_install/system.py:64
+#: bashclub_install/system.py:66
 msgid "ZFSBootMenu: Esc, dann Strg+X → Reboot to UEFI Firmware"
 msgstr "ZFSBootMenu : Échap, puis Ctrl+X → Reboot to UEFI Firmware"
 
-#: bashclub_install/system.py:65 bashclub_install/system.py:66
+#: bashclub_install/system.py:67 bashclub_install/system.py:68
 msgid "Speichertest"
 msgstr "Test mémoire"
 
-#: bashclub_install/system.py:65
+#: bashclub_install/system.py:67
 msgid "ZFSBootMenu: Esc, dann Strg+X → Speichertest"
 msgstr "ZFSBootMenu : Échap, puis Ctrl+X → Memory test"
 
-#: bashclub_install/system.py:66
+#: bashclub_install/system.py:68
 msgid "beim Start Umschalt halten, dann memtest eintippen"
 msgstr "maintenir Maj au démarrage, puis taper memtest"
 
-#: bashclub_install/system.py:80
+#: bashclub_install/system.py:82
 msgid "Root auf ZFS mit ZFSBootMenu"
 msgstr "Racine sur ZFS avec ZFSBootMenu"
 
-#: bashclub_install/system.py:83
+#: bashclub_install/system.py:85
 msgid "Anmeldung per Passwort ist noch erlaubt."
 msgstr "La connexion par mot de passe est encore autorisée."
 
-#: bashclub_install/system.py:84
+#: bashclub_install/system.py:86
 msgid "Nach ssh-copy-id abschalten:"
 msgstr "Désactiver après ssh-copy-id :"
 
-#: bashclub_install/system.py:88
+#: bashclub_install/system.py:90
 msgid "Secure Boot"
 msgstr "Secure Boot"
 
-#: bashclub_install/system.py:88
+#: bashclub_install/system.py:90
 msgid "Der bashclub-Schlüssel ist nicht eingeschrieben. Wird Secure Boot"
 msgstr "La clé bashclub n'est pas enregistrée. Si Secure Boot est"
 
-#: bashclub_install/system.py:89
+#: bashclub_install/system.py:91
 msgid "eingeschaltet, startet das System nicht mehr:"
 msgstr "activé, le système ne démarrera plus :"
 
-#: bashclub_install/system.py:94 bashclub_install/wizard.py:231
+#: bashclub_install/system.py:96 bashclub_install/wizard.py:231
 #: bashclub_install/wizard.py:612
 msgid "WLAN"
 msgstr "Wi-Fi"
 
-#: bashclub_install/system.py:94
+#: bashclub_install/system.py:96
 msgid "WLAN-Karte erkannt, die Unterstützung fehlt:"
 msgstr "Carte Wi-Fi détectée, la prise en charge manque :"
 
-#: bashclub_install/system.py:108 bashclub_install/system.py:159
-#: bashclub_install/system.py:190
+#: bashclub_install/system.py:100
+msgid "Start nach dem Update gescheitert, es läuft der vorige Stand."
+msgstr "Échec du démarrage après la mise à jour, l'état précédent est actif."
+
+#: bashclub_install/system.py:101
+msgid "Details:"
+msgstr "Détails :"
+
+#: bashclub_install/system.py:101
+msgid "Danach quittieren:"
+msgstr "Puis acquitter :"
+
+#: bashclub_install/system.py:107
+msgid "Rückfall"
+msgstr "Retour arrière"
+
+#: bashclub_install/system.py:118 bashclub_install/system.py:169
+#: bashclub_install/system.py:200
 msgid "Bitte mit sudo aufrufen."
 msgstr "Veuillez lancer avec sudo."
 
-#: bashclub_install/system.py:109
+#: bashclub_install/system.py:119
 msgid "Keine WLAN-Hardware erkannt."
 msgstr "Aucun matériel Wi-Fi détecté."
 
-#: bashclub_install/system.py:110
+#: bashclub_install/system.py:120
 msgid ""
 "WLAN-Unterstützung installiert. Verbinden: sudo nmtui oder nmcli device wifi "
 "connect <SSID> --ask"
@@ -317,15 +333,15 @@ msgstr ""
 "Prise en charge Wi-Fi installée. Connexion : sudo nmtui ou nmcli device wifi "
 "connect <SSID> --ask"
 
-#: bashclub_install/system.py:160
+#: bashclub_install/system.py:170
 msgid "Ohne UEFI gibt es kein Secure Boot; nichts zu tun."
 msgstr "Sans UEFI, pas de Secure Boot ; rien à faire."
 
-#: bashclub_install/system.py:162
+#: bashclub_install/system.py:172
 msgid "Vorgemerkt. Beim nächsten Neustart im blauen MokManager:"
 msgstr "En attente. Au prochain redémarrage, dans le MokManager bleu :"
 
-#: bashclub_install/system.py:191
+#: bashclub_install/system.py:201
 msgid ""
 "Kein SSH-Schlüssel hinterlegt (authorized_keys von root oder einem "
 "Benutzer). Erst ssh-copy-id, dann erneut; ohne Schlüssel sperrt man sich "
@@ -335,7 +351,7 @@ msgstr ""
 "D'abord ssh-copy-id, puis réessayer ; sans clé, on se verrouille dehors. --"
 "force passe outre."
 
-#: bashclub_install/system.py:193
+#: bashclub_install/system.py:203
 msgid ""
 "Passwort-Anmeldung per SSH ist abgeschaltet. Neue Anmeldung mit Schlüssel "
 "testen, bevor diese Sitzung geschlossen wird."
@@ -343,7 +359,7 @@ msgstr ""
 "La connexion SSH par mot de passe est désactivée. Testez une nouvelle "
 "connexion avec la clé avant de fermer cette session."
 
-#: bashclub_install/system.py:195
+#: bashclub_install/system.py:205
 msgid "Passwort-Anmeldung per SSH ist bereits abgeschaltet."
 msgstr "La connexion SSH par mot de passe est déjà désactivée."
 

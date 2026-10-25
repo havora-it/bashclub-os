@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-25 12:34+0000\n"
+"POT-Creation-Date: 2026-10-25 21:02+0100\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -229,7 +229,7 @@ msgstr "Zonder UEFI en shim kan de bashclub-sleutel niet worden ingeschreven."
 msgid "Diese ISO enthält keinen Schlüssel zum Einschreiben."
 msgstr "Deze ISO bevat geen sleutel om in te schrijven."
 
-#: bashclub_install/secureboot.py:96 bashclub_install/system.py:161
+#: bashclub_install/secureboot.py:96 bashclub_install/system.py:171
 msgid "Der bashclub-Schlüssel ist bereits eingeschrieben."
 msgstr "De bashclub-sleutel is al ingeschreven."
 
@@ -241,73 +241,89 @@ msgstr ""
 "De bashclub-sleutel staat klaar. Met OK start de computer opnieuw in de "
 "blauwe MokManager:"
 
-#: bashclub_install/system.py:63
+#: bashclub_install/system.py:65
 msgid "Netzwerk"
 msgstr "Netwerk"
 
-#: bashclub_install/system.py:64
+#: bashclub_install/system.py:66
 msgid "UEFI-Setup"
 msgstr "UEFI-setup"
 
-#: bashclub_install/system.py:64
+#: bashclub_install/system.py:66
 msgid "ZFSBootMenu: Esc, dann Strg+X → Reboot to UEFI Firmware"
 msgstr "ZFSBootMenu: Esc, dan Ctrl+X → Reboot to UEFI Firmware"
 
-#: bashclub_install/system.py:65 bashclub_install/system.py:66
+#: bashclub_install/system.py:67 bashclub_install/system.py:68
 msgid "Speichertest"
 msgstr "Geheugentest"
 
-#: bashclub_install/system.py:65
+#: bashclub_install/system.py:67
 msgid "ZFSBootMenu: Esc, dann Strg+X → Speichertest"
 msgstr "ZFSBootMenu: Esc, dan Ctrl+X → Memory test"
 
-#: bashclub_install/system.py:66
+#: bashclub_install/system.py:68
 msgid "beim Start Umschalt halten, dann memtest eintippen"
 msgstr "Shift ingedrukt houden bij het opstarten, dan memtest typen"
 
-#: bashclub_install/system.py:80
+#: bashclub_install/system.py:82
 msgid "Root auf ZFS mit ZFSBootMenu"
 msgstr "Root op ZFS met ZFSBootMenu"
 
-#: bashclub_install/system.py:83
+#: bashclub_install/system.py:85
 msgid "Anmeldung per Passwort ist noch erlaubt."
 msgstr "Aanmelden met wachtwoord is nog toegestaan."
 
-#: bashclub_install/system.py:84
+#: bashclub_install/system.py:86
 msgid "Nach ssh-copy-id abschalten:"
 msgstr "Na ssh-copy-id uitschakelen:"
 
-#: bashclub_install/system.py:88
+#: bashclub_install/system.py:90
 msgid "Secure Boot"
 msgstr "Secure Boot"
 
-#: bashclub_install/system.py:88
+#: bashclub_install/system.py:90
 msgid "Der bashclub-Schlüssel ist nicht eingeschrieben. Wird Secure Boot"
 msgstr "De bashclub-sleutel is niet ingeschreven. Wordt Secure Boot"
 
-#: bashclub_install/system.py:89
+#: bashclub_install/system.py:91
 msgid "eingeschaltet, startet das System nicht mehr:"
 msgstr "ingeschakeld, dan start het systeem niet meer:"
 
-#: bashclub_install/system.py:94 bashclub_install/wizard.py:231
+#: bashclub_install/system.py:96 bashclub_install/wizard.py:231
 #: bashclub_install/wizard.py:612
 msgid "WLAN"
 msgstr "Wifi"
 
-#: bashclub_install/system.py:94
+#: bashclub_install/system.py:96
 msgid "WLAN-Karte erkannt, die Unterstützung fehlt:"
 msgstr "Wifi-kaart gevonden, ondersteuning ontbreekt:"
 
-#: bashclub_install/system.py:108 bashclub_install/system.py:159
-#: bashclub_install/system.py:190
+#: bashclub_install/system.py:100
+msgid "Start nach dem Update gescheitert, es läuft der vorige Stand."
+msgstr "Opstarten na de update mislukt, de vorige toestand draait."
+
+#: bashclub_install/system.py:101
+msgid "Details:"
+msgstr "Details:"
+
+#: bashclub_install/system.py:101
+msgid "Danach quittieren:"
+msgstr "Daarna bevestigen:"
+
+#: bashclub_install/system.py:107
+msgid "Rückfall"
+msgstr "Terugval"
+
+#: bashclub_install/system.py:118 bashclub_install/system.py:169
+#: bashclub_install/system.py:200
 msgid "Bitte mit sudo aufrufen."
 msgstr "Voer uit met sudo."
 
-#: bashclub_install/system.py:109
+#: bashclub_install/system.py:119
 msgid "Keine WLAN-Hardware erkannt."
 msgstr "Geen wifi-hardware gevonden."
 
-#: bashclub_install/system.py:110
+#: bashclub_install/system.py:120
 msgid ""
 "WLAN-Unterstützung installiert. Verbinden: sudo nmtui oder nmcli device wifi "
 "connect <SSID> --ask"
@@ -315,15 +331,15 @@ msgstr ""
 "Wifi-ondersteuning geïnstalleerd. Verbinden: sudo nmtui of nmcli device wifi "
 "connect <SSID> --ask"
 
-#: bashclub_install/system.py:160
+#: bashclub_install/system.py:170
 msgid "Ohne UEFI gibt es kein Secure Boot; nichts zu tun."
 msgstr "Zonder UEFI is er geen Secure Boot; niets te doen."
 
-#: bashclub_install/system.py:162
+#: bashclub_install/system.py:172
 msgid "Vorgemerkt. Beim nächsten Neustart im blauen MokManager:"
 msgstr "Klaargezet. Bij de volgende herstart in de blauwe MokManager:"
 
-#: bashclub_install/system.py:191
+#: bashclub_install/system.py:201
 msgid ""
 "Kein SSH-Schlüssel hinterlegt (authorized_keys von root oder einem "
 "Benutzer). Erst ssh-copy-id, dann erneut; ohne Schlüssel sperrt man sich "
@@ -333,7 +349,7 @@ msgstr ""
 "ssh-copy-id, dan opnieuw; zonder sleutel sluit je jezelf buiten. --force "
 "negeert dit."
 
-#: bashclub_install/system.py:193
+#: bashclub_install/system.py:203
 msgid ""
 "Passwort-Anmeldung per SSH ist abgeschaltet. Neue Anmeldung mit Schlüssel "
 "testen, bevor diese Sitzung geschlossen wird."
@@ -341,7 +357,7 @@ msgstr ""
 "Aanmelden via SSH met wachtwoord is uitgeschakeld. Test een nieuwe "
 "aanmelding met de sleutel voordat u deze sessie sluit."
 
-#: bashclub_install/system.py:195
+#: bashclub_install/system.py:205
 msgid "Passwort-Anmeldung per SSH ist bereits abgeschaltet."
 msgstr "Aanmelden via SSH met wachtwoord is al uitgeschakeld."
 

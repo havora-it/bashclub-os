@@ -36,22 +36,24 @@ WIFI_FIRMWARE = (("iwlwifi", "firmware-iwlwifi"), ("rtw88_*|rtw89_*|rtl8xxxu|rtl
                  ("ath9k*|ath10k*|ath11k*|ath12k*|carl9170", "firmware-atheros"),
                  ("brcmfmac*|brcmsmac", "firmware-brcm80211"), ("mt76*|mt79*", "firmware-mediatek"))
 # motd-Skripte und Befehle, die es je Sprache gibt
-MOTD = ("20-bashclub", "40-bashclub-mok", "45-bashclub-wifi", "50-bashclub-ssh")
+MOTD = ("20-bashclub", "30-bashclub-be", "40-bashclub-mok", "45-bashclub-wifi", "50-bashclub-ssh")
 COMMANDS = (KEYONLY, MOK_ENROLL, WIFI_SETUP)
 
-ORANGE, BOLD, RESET = "\033[38;5;208m", "\033[1m", "\033[0m"
+ORANGE, RED, BOLD, RESET = "\033[38;5;208m", "\033[1;31m", "\033[1m", "\033[0m"
+# Rückfall des Probe-Boots (bashclub-boot-env schreibt die Datei)
+PROBE_FAILED = "/var/lib/bashclub-be/probe-failed"
 
 
 def _table(rows, width):
     return "".join(f"   {ORANGE}{label:<{width}}{RESET}{text}\n" for label, text in rows)
 
 
-def _box(title, lines):
-    """Kasten in Orange, Breite nach dem längsten Text (lateinische Schrift)."""
+def _box(title, lines, color=ORANGE):
+    """Kasten in Orange (Fehler: Rot), Breite nach dem längsten Text (lateinische Schrift)."""
     width = max(len(line) for line in lines) + 2
     top = f"── {title} " + "─" * (width - len(title) - 4)
-    body = "".join(f"   {ORANGE}│{RESET} {line:<{width - 2}} {ORANGE}│{RESET}\n" for line in lines)
-    return f"   {ORANGE}┌{top}┐{RESET}\n{body}   {ORANGE}└{'─' * width}┘{RESET}\n"
+    body = "".join(f"   {color}│{RESET} {line:<{width - 2}} {color}│{RESET}\n" for line in lines)
+    return f"   {color}┌{top}┐{RESET}\n{body}   {color}└{'─' * width}┘{RESET}\n"
 
 
 def motd():
@@ -95,7 +97,15 @@ def motd():
     wifi = ("#!/bin/sh\n# bashclub-base: Hinweis, wenn WLAN-Hardware da ist, wpasupplicant aber fehlt\n"
             f"if ! dpkg -s wpasupplicant >/dev/null 2>&1 && {WIFI_SETUP} --detect >/dev/null 2>&1; then\n"
             f"\tcat <<'EOF'\n{wifi_box}\nEOF\nfi\n")
-    return {"20-bashclub": welcome, "40-bashclub-mok": mok, "45-bashclub-wifi": wifi, "50-bashclub-ssh": ssh,
+    fallback = _("Start nach dem Update gescheitert, es läuft der vorige Stand.")
+    be_lines = [fallback, _("Details:") + "  bashclub-be status", _("Danach quittieren:") + "  sudo bashclub-be ack"]
+    be = ("#!/bin/sh\n# bashclub-base: Hinweis nach einem Rückfall des Probe-Boots (bashclub-be), bis er\n"
+          "# quittiert ist; --issue: Fassung für /etc/issue.d (agetty), schreibt bashclub-be\n"
+          f"[ -s {PROBE_FAILED} ] || exit 0\n"
+          "if [ \"${1:-}\" = --issue ]; then\n"
+          f"\tcat <<'EOF'\n\\e{{red}}\\e{{bold}}  ! {fallback}\\e{{reset}}\n    bashclub-be status\n\nEOF\n"
+          f"else\n\tcat <<'EOF'\n{_box(_('Rückfall'), be_lines, RED)}\nEOF\nfi\n")
+    return {"20-bashclub": welcome, "30-bashclub-be": be, "40-bashclub-mok": mok, "45-bashclub-wifi": wifi, "50-bashclub-ssh": ssh,
             Path(KEYONLY).name: keyonly(), Path(MOK_ENROLL).name: mok_enroll(), Path(WIFI_SETUP).name: wifi_setup()}
 
 

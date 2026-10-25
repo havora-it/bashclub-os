@@ -488,3 +488,19 @@ def test_meta_package_installed(tmp_path):
     (tmp_path / f"{product.SLUG}-extra_1.0_all.deb").touch()
     chosen = [f.name for f in _package_files(tmp_path)]
     assert chosen[-1] == f"{product.SLUG}_1.0+b1_all.deb" and len(chosen) == len(PACKAGES)
+
+
+def test_motd_and_issue_after_probe_fallback(tmp_path):
+    import subprocess
+    from bashclub_install.system import MOTD, PROBE_FAILED, motd
+    script = motd()["30-bashclub-be"]
+    assert "30-bashclub-be" in MOTD and PROBE_FAILED in script
+    marker = tmp_path / "probe-failed"
+    path = tmp_path / "30-bashclub-be"
+    path.write_text(script.replace(PROBE_FAILED, str(marker)))
+    run = lambda *a: subprocess.run(["sh", str(path), *a], capture_output=True, text=True).stdout
+    assert run() == "" and run("--issue") == ""                           # kein Rückfall: nichts
+    marker.write_text("2026-10-25 12:00: Probe von rpool/ROOT/debian nicht bestätigt\n")
+    assert "bashclub-be ack" in run() and "vorige Stand" in run()
+    issue = run("--issue")
+    assert issue.startswith("\\e{red}") and "vorige Stand" in issue and "\033" not in issue

@@ -302,6 +302,7 @@ part_probe() {
 	on "(sleep 1; bashclub-be reboot >/root/reboot-2.log 2>&1) >/dev/null 2>&1 &"
 	sleep 20
 	check "Rückfall nach Kernel-Panic: fallback-BE läuft, Fehlschlag gemeldet" sh -c "reachable() { for _ in \$(seq 90); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && return 0; sleep 5; done; return 1; }; reachable && timeout 60 ssh $ssh_opts root@$installed 'findmnt -no SOURCE / | grep -q /fallback- && test \$(zpool get -H -o value bootfs rpool) = \$(findmnt -no SOURCE /) && test -s /var/lib/bashclub-be/probe-failed && systemctl is-failed -q bashclub-be-confirm.service'"
+	check "Rückfall gemeldet: motd, Anmeldebildschirm (issue.d), Checkmk CRIT" on "run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && grep -q 'bashclub-be status' /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^2 '"
 	on "zfs inherit org.zfsbootmenu:commandline rpool/ROOT/debian"
 
 	# 3. Hänger ohne Panic (emergency.target, kein SSH): Watchdog setzt zurück
@@ -312,6 +313,7 @@ part_probe() {
 	sleep 20
 	check "Rückfall nach Hänger (Watchdog 120 s): anderes fallback-BE läuft" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 60 ssh $ssh_opts root@$installed 'test \$(cat /proc/sys/kernel/random/boot_id) != $boot && r=\$(findmnt -no SOURCE /) && test \$r != $fb && echo \$r | grep -q /fallback- && grep -q \"Probe von $fb nicht bestätigt\" /var/lib/bashclub-be/probe-failed'"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
+	check "Rückfall quittiert: Meldungen weg, Checkmk OK" on "bashclub-be ack >/dev/null && ! run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && test ! -e /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^0 '"
 }
 
 mkdir -p "$work/mnt" "$work/www"

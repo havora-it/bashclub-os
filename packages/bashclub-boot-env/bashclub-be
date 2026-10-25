@@ -28,7 +28,10 @@
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
 #       auf das neue BE, ältere Rückfall-BEs löschen) oder den Rückfall
 #       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1); misst
-#       außerdem bei jedem Start die Startdauer (WATCHDOG_SEC=auto)
+#       außerdem bei jedem Start die Startdauer (WATCHDOG_SEC=auto). Ein
+#       Rückfall steht bis zum Quittieren in motd und /etc/issue.d
+#   bashclub-be ack
+#       Rückfall quittieren: Meldung in motd und Anmeldebildschirm entfernen
 #   bashclub-be status
 #       laufendes BE, bootfs, Probe-Zustand, Probe-Fenster, letzter Rückfall
 #
@@ -53,6 +56,10 @@ ZBM_FEATURES=/usr/lib/bashclub-zfsbootmenu/features
 # bashclub-zfsbootmenu: <neues BE>|<altes BE>|<versuch>|<watchdog-sekunden>
 PROBE_FILE=bashclub/probe
 ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+# Hinweis auf einen Rückfall: Text aus der motd von bashclub-base (übersetzt),
+# Fassung für den Anmeldebildschirm der Konsole (agetty liest /etc/issue.d)
+NOTICE=/etc/update-motd.d/30-bashclub-be
+ISSUE=${BASHCLUB_BE_ISSUE:-/etc/issue.d/bashclub-be.issue}
 # WATCHDOG_SEC=auto: das Dreifache der längsten der letzten BOOT_TIMES
 # gemessenen Startdauern, begrenzt auf WATCHDOG_MIN..WATCHDOG_MAX, ohne
 # Messung WATCHDOG_DEFAULT
@@ -256,9 +263,39 @@ record_boot_time() {
 	mv -f "$LIB/boot-times.new" "$LIB/boot-times"
 }
 
+# Anmeldebildschirm passend zu probe-failed: Meldung schreiben oder entfernen
+issue_sync() {
+	if [ -s "$LIB/probe-failed" ]; then
+		mkdir -p "${ISSUE%/*}"
+		if [ -x "$NOTICE" ] && "$NOTICE" --issue >"$ISSUE.new" 2>/dev/null && [ -s "$ISSUE.new" ]; then
+			mv -f "$ISSUE.new" "$ISSUE"
+		else
+			rm -f "$ISSUE.new"
+			printf '\\e{red}\\e{bold}  ! %s\\e{reset}\n    bashclub-be status\n\n' "$(head -n 1 "$LIB/probe-failed")" >"$ISSUE"
+		fi
+	else
+		rm -f "$ISSUE"
+	fi
+	# Bereits angezeigte Anmeldebildschirme neu ausgeben
+	agetty --reload >/dev/null 2>&1 || true
+}
+
+ack() {
+	if [ -s "$LIB/probe-failed" ]; then
+		say "quittiert: $(cat "$LIB/probe-failed")"
+		rm -f "$LIB/probe-failed"
+	else
+		say "Kein Rückfall gemeldet."
+	fi
+	issue_sync
+}
+
 confirm() {
 	record_boot_time || warn "Startdauer nicht gespeichert"
-	line=$(on_esps read) || exit 0
+	if ! line=$(on_esps read); then
+		issue_sync
+		exit 0
+	fi
 	IFS='|' read -r new old tries _wd <<LINE
 $line
 LINE
@@ -271,6 +308,7 @@ LINE
 		wd=$(sed -n 's/.*bashclub\.probe_wd=\([^ ]*\).*/\1/p' /proc/cmdline)
 		for m in $(printf '%s' "$wd" | tr ',' ' '); do modprobe "$m" || true; done
 		rm -f "$LIB/probe-failed"
+		issue_sync
 		# Ältere Rückfall-BEs löschen; das eben angelegte bleibt bis zur nächsten Probe
 		zfs list -H -o name,"$PROP" -d 1 -t filesystem "${new%/*}" |
 			awk -v keep="$old" '$2 == "fallback" && $1 != keep {print $1}' |
@@ -280,6 +318,7 @@ LINE
 	else
 		msg="$(date '+%Y-%m-%d %H:%M'): Probe von $new nicht bestätigt (Zustand $tries), läuft auf ${running:-?}; bootfs bleibt $old"
 		printf '%s\n' "$msg" >"$LIB/probe-failed"
+		issue_sync
 		warn "$msg"
 		logger -t bashclub-be -p err "$msg" || true
 		exit 1
@@ -293,7 +332,7 @@ status() {
 	say "Probe: $(on_esps read 2>/dev/null || echo 'keine')"
 	times=$(tr '\n' ' ' <"$LIB/boot-times" 2>/dev/null || true)
 	say "Probe-Fenster: $(watchdog_sec) s (WATCHDOG_SEC=$WATCHDOG_SEC, Startdauern: ${times:-keine})"
-	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed")"; fi
+	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed") (quittieren: bashclub-be ack)"; fi
 }
 
 case "${1:-}" in
@@ -304,6 +343,7 @@ check-reboot) check_reboot ;;
 reboot) shift; reboot_ "$@" ;;
 confirm) confirm ;;
 status) status ;;
+ack) ack ;;
 -h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
-*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | confirm | status" >&2; exit 2 ;;
+*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | confirm | status | ack" >&2; exit 2 ;;
 esac
