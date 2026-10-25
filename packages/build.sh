@@ -55,7 +55,7 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 	control bashclub-branding-default all "Provides: bashclub-branding
 Conflicts: bashclub-branding
 Replaces: bashclub-branding
-Depends: plymouth
+Depends: plymouth, plymouth-label
 " "Description: Branding von $PRODUCT_NAME
  Name der Marke für Begrüßung und Anmeldung, /etc/issue, Plymouth-Theme.
  Andere Brandings (z. B. freehold-branding) ersetzen dieses Paket."
