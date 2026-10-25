@@ -49,3 +49,26 @@ def test_wipe_only_used_disks(config, disks):
     cmds = commands(config, disks)
     assert "wipefs -a /dev/disk/by-id/ata-Alt" in cmds
     assert not any(c.startswith("wipefs") and "nvme" in c for c in cmds)
+
+
+def test_shared_datasets_outside_boot_environments(config, disks):
+    """/home, /root, /var/log und Container liegen außerhalb der BEs; Eltern
+    vor Kindern, /var und /var/lib hängen nichts selbst ein."""
+    cmds = commands(config, disks)
+    shared = [c for c in cmds if c.startswith("zfs create") and "/ROOT" not in c]
+    assert shared == [
+        "zfs create -o mountpoint=/home rpool/home",
+        "zfs create -o mountpoint=/root rpool/home/root",
+        "zfs create -o canmount=off -o mountpoint=/var rpool/var",
+        "zfs create -o mountpoint=/var/log rpool/var/log",
+        "zfs create -o canmount=off -o mountpoint=/var/lib rpool/var/lib",
+        "zfs create -o mountpoint=/var/lib/containers rpool/var/lib/containers",
+    ]
+    assert cmds.index("zfs mount rpool/ROOT/debian") < cmds.index(shared[0]) and "chmod 700 /mnt/root" in cmds
+
+
+def test_data_pool_takes_over_shared_mountpoint(config, disks):
+    config["pools"][1]["mountpoint"] = "/home"
+    cmds = commands(config, disks)
+    assert "zfs create -o mountpoint=/home rpool/home" not in cmds
+    assert "zfs create -o mountpoint=/root rpool/home/root" in cmds

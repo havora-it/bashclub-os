@@ -70,11 +70,14 @@ Recommends: mokutil, openssh-server, kmod
 	install -D -m 0755 packages/bashclub-boot-env/bashclub-be "$r/usr/sbin/bashclub-be"
 	install -D -m 0644 packages/bashclub-boot-env/apt.conf "$r/etc/apt/apt.conf.d/80bashclub-boot-env"
 	install -D -m 0644 packages/bashclub-boot-env/boot-env.conf "$r/etc/bashclub/boot-env.conf"
-	control bashclub-boot-env all "Depends: openzfs-zfsutils | zfsutils-linux, util-linux, procps, kmod, initramfs-tools-core, linux-base
+	install -D -m 0644 packages/bashclub-boot-env/bashclub-be-confirm.service "$r/usr/lib/systemd/system/bashclub-be-confirm.service"
+	control bashclub-boot-env all "Depends: openzfs-zfsutils | zfsutils-linux, util-linux, procps, kmod, initramfs-tools-core, linux-base, init-system-helpers
+Recommends: bashclub-zfsbootmenu
 " "Description: Boot Environments für $PRODUCT_NAME
  Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook,
- Aufbewahrung einstellbar), bashclub-be list/snapshot/prune und
- Reboot-Guard (bashclub-be check-reboot: startet der neueste Kernel mit ZFS?)."
+ Aufbewahrung einstellbar), bashclub-be list/snapshot/prune, Reboot-Guard
+ (startet der neueste Kernel mit ZFS?) und Neustart mit Probe-Boot und
+ automatischem Rückfall auf den vorigen Stand (bashclub-be reboot)."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
 	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-zfsbootmenu, bashclub-zfs-kernel
 " "Description: $PRODUCT_NAME (Metapaket)

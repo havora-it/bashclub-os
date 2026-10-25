@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+	deb-systemd-helper purge bashclub-be-confirm.service >/dev/null || true
+fi

@@ -97,6 +97,7 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language:
   | `raidz3` | ≥ 5 | nein, nur Datenpools |
 
 - **Boot-Pool** (genau einer): Jede Platte bekommt eine ESP (`esp_size`, FAT32, für BIOS mit „legacy BIOS bootable“) und eine ZFS-Partition. Fällt eine Platte aus, startet der Server von einer anderen. Boot Environments unter `<pool>/ROOT/<name>`, `bootfs` zeigt auf das aktive.
+  Außerhalb der Boot Environments liegen `<pool>/home` (`/home`), `<pool>/home/root` (`/root`), `<pool>/var/log` und `<pool>/var/lib/containers`: Ein Rückfall auf einen älteren Stand setzt das System zurück, nicht Benutzerdaten, Logs und Container. Hat ein Datenpool denselben Mountpoint, übernimmt er ihn.
 - **Datenpools:** ganze Platten, eingehängt unter `mountpoint` (Standard `/<name>`).
 - **Prüfungen vor jedem Schreibzugriff:**
   - Plattenzahl passt zum Layout.
@@ -105,6 +106,13 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language:
   - Warnung bei unterschiedlich großen Platten.
   - Belegte Platten nur mit `wipe: true`.
 - **Nie gelöscht** werden Platten in Benutzung, auch nicht mit `wipe: true`: eingehängte Partitionen (auch über LVM, LUKS, md), Swap, Platten in importierten ZFS-Pools, das Installationsmedium.
+
+### Boot Environments und Neustart (`bashclub-be`)
+
+- **Vor jedem apt-Lauf** ein Snapshot des laufenden BE (`@apt-<datum>`), die letzten `KEEP_APT` bleiben (`/etc/bashclub/boot-env.conf`). `bashclub-be list` zeigt BEs und Snapshots; zurück geht es im Bootmenü (Strg+S am BE).
+- **`bashclub-be reboot`** statt `reboot`: prüft zuerst, ob der neueste Kernel mit ZFS startet (Reboot-Guard, auch einzeln `bashclub-be check-reboot`), dann **Probe-Boot**: Der Stand, mit dem das System gestartet ist, wird als `<pool>/ROOT/fallback-<datum>` geklont und `bootfs`; das aktualisierte BE startet einmal zur Probe. Erst wenn es hochkommt (`bashclub-be-confirm.service`), wird es wieder `bootfs`. Bei Kernel-Panic (`panic=10`), Hänger (Hardware-Watchdog, `WATCHDOG_SEC`, Standard 600 s) oder Reset startet beim nächsten Mal der vorige Stand; den Fehlschlag meldet `/var/lib/bashclub-be/probe-failed` und die gescheiterte Unit.
+- Der Zustand liegt als `bashclub/probe` auf jeder ESP, die Hooks in ZFSBootMenu (`bashclub-zfsbootmenu`) werten ihn aus – unter UEFI und BIOS gleich. Ohne Hardware-Watchdog fängt nur `panic=10`; ein Hänger ohne Panic braucht dann den Reset von außen.
+- `PROBE=no` schaltet den Probe-Boot ab, `bashclub-be reboot --no-probe` einmalig.
 
 ## ISO
 

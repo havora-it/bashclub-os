@@ -15,6 +15,21 @@
 #   bashclub-be check-reboot
 #       Reboot-Guard: startet der neueste Kernel mit ZFS? Rückgabe 0 = ja,
 #       1 = nein (Gründe auf stderr), Ergebnis auch in /run/bashclub-be/
+#   bashclub-be reboot [--no-probe]
+#       Neustart über den Reboot-Guard, mit Probe-Boot: Der Stand, mit dem
+#       das System zuletzt gestartet ist (erster Snapshot dieses Starts),
+#       wird als BE <pool>/ROOT/fallback-<datum> geklont und bootfs; das
+#       laufende BE startet einmal zur Probe (ZBM-Hooks aus
+#       bashclub-zfsbootmenu). Bestätigt es nicht (Panic, Hänger mit
+#       Watchdog, Reset), startet beim nächsten Mal das Rückfall-BE.
+#       Ohne Änderung seit dem Start oder ohne Probe-fähiges ZFSBootMenu auf
+#       allen ESPs: normaler Neustart.
+#   bashclub-be confirm
+#       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
+#       auf das neue BE, ältere Rückfall-BEs löschen) oder den Rückfall
+#       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1)
+#   bashclub-be status
+#       laufendes BE, bootfs, Probe-Zustand, letzter Rückfall
 #
 # Zurück zu einem Snapshot: im Bootmenü (ZFSBootMenu) das Boot Environment
 # wählen, Strg+S zeigt seine Snapshots; daraus ein neues BE klonen oder
@@ -23,11 +38,20 @@
 set -eu
 
 KEEP_APT=10
+PROBE=yes
+WATCHDOG_SEC=600
 CONF=${BASHCLUB_BE_CONF:-/etc/bashclub/boot-env.conf}
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
 STATE=${BASHCLUB_BE_STATE:-/run/bashclub-be}
 PROP=org.bashclub:be
+BOOT_PROP=org.bashclub:boot
+LIB=${BASHCLUB_BE_LIB:-/var/lib/bashclub-be}
+ZBM_FEATURES=/usr/lib/bashclub-zfsbootmenu/features
+# Zustand des Probe-Boots auf jeder ESP, Format siehe Hooks in
+# bashclub-zfsbootmenu: <neues BE>|<altes BE>|<versuch>|<watchdog-sekunden>
+PROBE_FILE=bashclub/probe
+ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'bashclub-be: %s\n' "$*" >&2; }
@@ -55,7 +79,9 @@ snapshot() {
 		printf '%s\n' "$apt" >"$STATE/apt-pid"
 	fi
 	name=${1:-$kind-$(date +%Y%m%d-%H%M%S)}
-	zfs snapshot -r -o "$PROP=$kind" "$be@$name"
+	# Start, in dem der Snapshot entstand: der erste je Start ist der Stand,
+	# mit dem das System gestartet ist (Rückfall beim Probe-Boot)
+	zfs snapshot -r -o "$PROP=$kind" -o "$BOOT_PROP=$(cat /proc/sys/kernel/random/boot_id)" "$be@$name"
 	say "Snapshot $be@$name"
 	if [ $kind = apt ]; then prune; fi
 }
@@ -117,11 +143,124 @@ check_reboot() {
 	say "Neustart sicher: Kernel $kernel mit ZFS-Modul im initramfs, ZFSBootMenu vorhanden."
 }
 
+boot_pool() { zpool list -H -o name,bootfs 2>/dev/null | awk '$2 != "-" {print $1; exit}'; }
+
+# ESPs auf den Platten des Boot-Pools (wie bashclub-zbm-update)
+esps() {
+	zpool list -vHPL "$(boot_pool)" | awk '$1 ~ /^\/dev\// {print $1}' | while read -r dev; do
+		disk=$(lsblk -dno PKNAME "$dev" 2>/dev/null) || continue
+		[ -n "$disk" ] || continue
+		lsblk -lnpo NAME,PARTTYPE "/dev/$disk" | awk -v t=$ESP_TYPE 'tolower($2) == t {print $1}'
+	done | sort -u
+}
+
+# Zustand des Probe-Boots auf den ESPs: write <zeile> (alle) | read (erste
+# gefundene) | clear (alle)
+on_esps() {
+	mnt=$(mktemp -d /run/bashclub-be-esp.XXXXXX)
+	ok=0
+	for esp in $(esps); do
+		mount -t vfat "$esp" "$mnt" 2>/dev/null || { warn "$esp lässt sich nicht einhängen"; continue; }
+		case $1 in
+		write)
+			mkdir -p "$mnt/${PROBE_FILE%/*}"
+			if printf '%s\n' "$2" >"$mnt/$PROBE_FILE.new" && mv -f "$mnt/$PROBE_FILE.new" "$mnt/$PROBE_FILE"; then ok=$((ok + 1)); fi
+			;;
+		read) if [ -f "$mnt/$PROBE_FILE" ]; then head -n 1 "$mnt/$PROBE_FILE"; ok=1; fi ;;
+		clear) rm -f "$mnt/$PROBE_FILE" "$mnt/$PROBE_FILE.new" ;;
+		esac
+		sync
+		umount "$mnt"
+		if [ "$1" = read ] && [ $ok = 1 ]; then break; fi
+	done
+	rmdir "$mnt"
+	[ "$1" = clear ] || [ $ok -gt 0 ]
+}
+
+# Probe nur, wenn jede ESP das ZFSBootMenu dieses Pakets trägt und es die
+# Hooks hat: Startete die Firmware ein ZBM ohne Hooks, liefe ohne Not das
+# Rückfall-BE
+probe_ready() {
+	grep -qx probe-boot "$ZBM_FEATURES" 2>/dev/null || { warn "ZFSBootMenu ohne Probe-Boot (bashclub-zfsbootmenu zu alt)"; return 1; }
+	states=$(bashclub-zbm-update --list 2>/dev/null | grep -E ': (aktuell|veraltet|fehlt)$' || true)
+	if [ -z "$states" ] || printf '%s\n' "$states" | grep -qv ': aktuell$'; then
+		warn "nicht jede ESP hat das aktuelle ZFSBootMenu (bashclub-zbm-update)"
+		return 1
+	fi
+}
+
+reboot_() {
+	probe=$PROBE
+	if [ "${1:-}" = --no-probe ]; then probe=no; fi
+	check_reboot || exit 1
+	be=$(current) || { warn "Root liegt nicht auf ZFS"; exit 1; }
+	pool=$(boot_pool)
+	if [ "$probe" = yes ] && probe_ready; then
+		# Stand dieses Starts: erster Snapshot mit der aktuellen boot_id
+		good=$(zfs list -H -t snapshot -o name,"$BOOT_PROP" -s createtxg -d 1 "$be" |
+			awk -v b="$(cat /proc/sys/kernel/random/boot_id)" '$2 == b {print $1; exit}')
+		if [ -z "$good" ]; then
+			say "Keine Änderung seit dem Start (kein Snapshot dieses Starts): Neustart ohne Probe."
+		else
+			fallback=${be%/*}/fallback-$(date +%Y%m%d-%H%M%S)
+			zfs clone -o canmount=noauto -o mountpoint=/ -o "$PROP=fallback" "$good" "$fallback"
+			if on_esps write "$be|$fallback|0|$WATCHDOG_SEC"; then
+				zpool set bootfs="$fallback" "$pool"
+				say "Probe-Boot: $be startet einmal zur Probe, Rückfall auf $fallback (Stand $good)."
+			else
+				warn "Zustand auf keiner ESP geschrieben: Neustart ohne Probe"
+				zfs destroy "$fallback"
+			fi
+		fi
+	fi
+	systemctl reboot
+}
+
+confirm() {
+	line=$(on_esps read) || exit 0
+	IFS='|' read -r new old tries _wd <<LINE
+$line
+LINE
+	running=$(current || true)
+	on_esps clear
+	mkdir -p "$LIB"
+	if [ "$running" = "$new" ] && [ "$tries" = 1 ]; then
+		zpool set bootfs="$new" "$(boot_pool)"
+		# Probe-Fenster schließen: Watchdog-Treiber laden, er hält den Timer an
+		wd=$(sed -n 's/.*bashclub\.probe_wd=\([^ ]*\).*/\1/p' /proc/cmdline)
+		for m in $(printf '%s' "$wd" | tr ',' ' '); do modprobe "$m" || true; done
+		rm -f "$LIB/probe-failed"
+		# Ältere Rückfall-BEs löschen; das eben angelegte bleibt bis zur nächsten Probe
+		zfs list -H -o name,"$PROP" -d 1 -t filesystem "${new%/*}" |
+			awk -v keep="$old" '$2 == "fallback" && $1 != keep {print $1}' |
+			while read -r fs; do zfs destroy -r "$fs" && say "gelöscht: $fs"; done
+		say "Probe-Boot bestätigt: $new ist bootfs."
+		logger -t bashclub-be -p notice "Probe-Boot bestätigt: $new ist bootfs" || true
+	else
+		msg="$(date '+%Y-%m-%d %H:%M'): Probe von $new nicht bestätigt (Versuch $tries), läuft auf ${running:-?}; bootfs bleibt $old"
+		printf '%s\n' "$msg" >"$LIB/probe-failed"
+		warn "$msg"
+		logger -t bashclub-be -p err "$msg" || true
+		exit 1
+	fi
+}
+
+status() {
+	pool=$(boot_pool)
+	say "läuft: $(current || echo '-')"
+	say "bootfs: $(zpool get -H -o value bootfs "$pool" 2>/dev/null || echo '-')"
+	say "Probe: $(on_esps read 2>/dev/null || echo 'keine')"
+	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed")"; fi
+}
+
 case "${1:-}" in
 snapshot) shift; snapshot "$@" ;;
 prune) prune ;;
 list) list ;;
 check-reboot) check_reboot ;;
+reboot) shift; reboot_ "$@" ;;
+confirm) confirm ;;
+status) status ;;
 -h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
-*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot" >&2; exit 2 ;;
+*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | confirm | status" >&2; exit 2 ;;
 esac

@@ -1,0 +1,11 @@
+[Unit]
+Description=Probe-Boot bestätigen bzw. Rückfall melden (bashclub-be)
+After=multi-user.target boot-complete.target
+Wants=boot-complete.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/bashclub-be confirm
+
+[Install]
+WantedBy=multi-user.target

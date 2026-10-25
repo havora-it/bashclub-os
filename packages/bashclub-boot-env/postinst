@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+	# Probe-Boot bei jedem Start bestätigen (im Installer-chroot nur aktivieren)
+	deb-systemd-helper enable bashclub-be-confirm.service >/dev/null || true
+fi

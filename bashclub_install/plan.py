@@ -15,6 +15,13 @@ ROOT_PROPERTIES = {"acltype": "posixacl", "xattr": "sa", "dnodesize": "auto", "n
                    "relatime": "on", "compression": "zstd"}
 
 
+# Datasets außerhalb der Boot Environments: Ein Rückfall auf ein älteres BE
+# (Snapshot vor apt, Probe-Boot) setzt das System zurück, nicht Benutzerdaten,
+# Logs und Container. <pool>/<name> → Mountpoint; /var ist nur Elternteil
+SHARED = (("home", "/home"), ("home/root", "/root"), ("var/log", "/var/log"),
+          ("var/lib/containers", "/var/lib/containers"))
+
+
 @dataclass
 class Step:
     text: str
@@ -88,6 +95,24 @@ def _boot_pool(config, pool, disks):
         Step("", ["zpool", "set", f"bootfs={root}/debian", pool["name"]]),
         Step("", ["zfs", "mount", f"{root}/debian"]),
     ]
+    # Ein Datenpool mit demselben Mountpoint übernimmt ihn
+    taken = {p.get("mountpoint") for p in config["pools"] if not p["boot"]}
+    shared = [(name, path) for name, path in SHARED if path not in taken]
+    if shared:
+        steps.append(Step(_("Datasets außerhalb der Boot Environments: {paths}").format(
+            paths=", ".join(path for _name, path in shared))))
+        parents = set()
+        for name, path in shared:
+            parent = name.rsplit("/", 1)[0] if "/" in name else None
+            while parent and parent not in parents and parent not in dict(shared):
+                # Elternteil ohne eigenes Einhängen (var, var/lib), Mountpoint vererbt sich
+                steps.append(Step("", ["zfs", "create", "-o", "canmount=off", "-o", f"mountpoint=/{parent}",
+                                       f"{pool['name']}/{parent}"]))
+                parents.add(parent)
+                parent = parent.rsplit("/", 1)[0] if "/" in parent else None
+            steps.append(Step("", ["zfs", "create", "-o", f"mountpoint={path}", f"{pool['name']}/{name}"]))
+        if ("home/root", "/root") in shared:
+            steps.append(Step("", ["chmod", "700", f"{TARGET}/root"]))
     return steps
 
 
