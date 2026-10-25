@@ -112,7 +112,7 @@ cp /build/lb.log "/out/$iso.log"
 	awk '{print $1, $2}' binary/live/filesystem.packages
 	sed -n 's/^Unpacking \([^ :]*\)[^ ]* (\([^)]*\)).*/\1 \2/p' /build/lb.log
 	for deb in /tmp/shim-helpers-amd64-signed_*.deb config/includes.chroot/usr/share/bashclub-install/packages/*.deb; do
-		dpkg-deb -f "$deb" Package Version | paste -sd ' '
+		dpkg-deb -W --showformat '${Package} ${Version}\n' "$deb"
 	done
 } | sed 's/:[a-z0-9]* / /' | sort -u >"/out/$iso.packages"
 [ "$(wc -l <"/out/$iso.packages")" -gt 100 ] || { echo "Paketliste der ISO unvollständig" >&2; exit 1; }
