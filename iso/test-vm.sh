@@ -13,9 +13,9 @@
 #  6. Update (9257): mit der vorigen testing-ISO (Pulp) installieren, dann die
 #     Pakete dieses Builds per apt (liegen sie als debs/ neben der ISO), wie bei
 #     einem Nutzer: ohne Rückfragen, ZBM auf allen ESPs, Neustart, Rückfall
-#  7. Probe-Boot (9258, Watchdog i6300esb): bashclub-be reboot bestätigt das
-#     neue BE; Kernel-Panic und Hänger (Watchdog) fallen auf den vorigen Stand
-#     zurück
+#  7. Probe-Boot (Watchdog i6300esb, zwei VMs parallel): 9258 Neustart nach
+#     Update bestätigt das neue BE, Kernel-Panic fällt zurück; 9259 Hänger
+#     fällt per Watchdog zurück, Quittieren, Probe aus dem Rückfall-BE
 #   ONLY=start,install,secureboot,network,mokmanager,update,probe: nur diese Teile (Komma-Liste)
 # Statt fester Wartezeiten wird abgefragt (Bildschirmfoto, serielle Konsole).
 set -u
@@ -265,11 +265,12 @@ part_update() {
 }
 
 # Probe-Boot mit Rückfall (bashclub-be reboot, ZBM-Hooks), Watchdog i6300esb
-part_probe() {
-	echo "== 7. Probe-Boot: Bestätigung, Rückfall bei Panic und bei Hänger (Watchdog)"
+# Gemeinsamer Anfang der Probe-Boot-Teile: Installation mit Watchdog
+# i6300esb, kurzes festes Probe-Fenster (90 s) für die Tests
+probe_vm() { # $1: Antwortdatei
 	fresh_vm ovmf
 	qm set "$vmid" --watchdog model=i6300esb,action=reset >/dev/null
-	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install-probe.yaml"
+	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/$1"
 	qm set "$vmid" --args "-kernel $work/vmlinuz -initrd $work/initrd.img -append '$cmdline'" >/dev/null
 	qm start "$vmid"
 	check "Installation endet mit Ausschalten" stopped 240
@@ -278,13 +279,17 @@ part_probe() {
 	qm start "$vmid"
 	check "installiertes System erreichbar" reachable
 	check "Probe-Fenster auto aus gemessener Startdauer (120–900 s)" on "test -s /var/lib/bashclub-be/boot-times && bashclub-be status | grep -E 'Probe-Fenster: [0-9]+ s \\(WATCHDOG_SEC=auto' && w=\$(bashclub-be status | sed -n 's/^Probe-Fenster: \\([0-9]*\\) s.*/\\1/p') && test \$w -ge 120 && test \$w -le 900"
-	# Kurzes, festes Probe-Fenster für den Hänger-Test
-	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=120/' /etc/bashclub/boot-env.conf"
-	check "ZBM mit Probe-Boot, Bestätigung aktiv" on "grep -qx probe-boot /usr/lib/bashclub-zfsbootmenu/features && systemctl is-enabled -q bashclub-be-confirm.service"
+	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=90/' /etc/bashclub/boot-env.conf"
+	check "ZBM mit Probe-Boot, Bestätigung und Vorbereitung aktiv" on "grep -qx probe-boot /usr/lib/bashclub-zfsbootmenu/features && systemctl is-enabled -q bashclub-be-confirm.service && systemctl is-active -q bashclub-be-prepare.service"
+}
+
+# Probe-Boot mit Erfolg und Rückfall bei Kernel-Panic (VM 9258)
+part_probe() {
+	echo "== 7a. Probe-Boot: Bestätigung, Rückfall bei Panic"
+	probe_vm install-probe.yaml
 
 	# 1. Erfolg: Änderung (Snapshot dieses Starts), normaler Neustart ohne
 	# bashclub-be: das Herunterfahren bereitet die Probe vor
-	check "Vorbereitung beim Herunterfahren aktiv" on "systemctl is-active -q bashclub-be-prepare.service"
 	on "apt-get install -y -q hello </dev/null >/dev/null 2>&1"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
@@ -294,10 +299,9 @@ part_probe() {
 	check "Probe-Start: Kernel-Zeile mit bashclub.probe=1, Watchdog-Treiber gesperrt" on "grep -q 'bashclub.probe=1' /proc/cmdline && grep -q 'modprobe.blacklist=i6300esb' /proc/cmdline"
 	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand gelöscht" on "systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-'"
 	check "Watchdog-Treiber nach der Bestätigung geladen" on "lsmod | grep -q ^i6300esb"
-	on "systemctl status --no-pager bashclub-be-confirm.service | tail -5" | sed 's/^/       /'
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
-	sleep 150
-	check "kein Watchdog-Reset nach der Bestätigung (150 s > 120 s)" sh -c "test \"\$(timeout 30 ssh $ssh_opts root@$installed cat /proc/sys/kernel/random/boot_id)\" = '$boot'"
+	sleep 105
+	check "kein Watchdog-Reset nach der Bestätigung (105 s > 90 s)" sh -c "test \"\$(timeout 30 ssh $ssh_opts root@$installed cat /proc/sys/kernel/random/boot_id)\" = '$boot'"
 
 	# 2. Kernel-Panic im neuen Stand (init=/bin/false nur für rpool/ROOT/debian)
 	on "zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) init=/bin/false\" rpool/ROOT/debian && bashclub-be snapshot >/dev/null"
@@ -305,16 +309,21 @@ part_probe() {
 	sleep 20
 	check "Rückfall nach Kernel-Panic: fallback-BE läuft, Fehlschlag gemeldet" sh -c "reachable() { for _ in \$(seq 90); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && return 0; sleep 5; done; return 1; }; reachable && timeout 60 ssh $ssh_opts root@$installed 'findmnt -no SOURCE / | grep -q /fallback- && test \$(zpool get -H -o value bootfs rpool) = \$(findmnt -no SOURCE /) && test -s /var/lib/bashclub-be/probe-failed && systemctl is-failed -q bashclub-be-confirm.service'"
 	check "Rückfall gemeldet: motd, Anmeldebildschirm (issue.d), Checkmk CRIT" on "run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && grep -q 'bashclub-be status' /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^2 '"
-	on "zfs inherit org.zfsbootmenu:commandline rpool/ROOT/debian"
+	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
+}
+
+# Rückfall bei Hänger (Watchdog), Quittieren, Weiterarbeiten im Rückfall-BE
+# (VM 9259, parallel zu 9258)
+part_hang() {
+	echo "== 7b. Probe-Boot: Rückfall bei Hänger (Watchdog), danach Probe aus dem Rückfall-BE"
+	probe_vm install-probe2.yaml
 
 	# 3. Hänger ohne Panic (emergency.target, kein SSH): Watchdog setzt zurück
-	fb=$(on "findmnt -no SOURCE /")
-	on "zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) systemd.unit=emergency.target\" $fb && bashclub-be snapshot >/dev/null"
+	on "zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) systemd.unit=emergency.target\" rpool/ROOT/debian && bashclub-be snapshot >/dev/null"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	on "(sleep 1; bashclub-be reboot >/root/reboot-3.log 2>&1) >/dev/null 2>&1 &"
 	sleep 20
-	check "Rückfall nach Hänger (Watchdog 120 s): anderes fallback-BE läuft" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 60 ssh $ssh_opts root@$installed 'test \$(cat /proc/sys/kernel/random/boot_id) != $boot && r=\$(findmnt -no SOURCE /) && test \$r != $fb && echo \$r | grep -q /fallback- && grep -q \"Probe von $fb nicht bestätigt\" /var/lib/bashclub-be/probe-failed'"
-	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
+	check "Rückfall nach Hänger (Watchdog 90 s): fallback-BE läuft" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 60 ssh $ssh_opts root@$installed 'test \$(cat /proc/sys/kernel/random/boot_id) != $boot && findmnt -no SOURCE / | grep -q /fallback- && grep -q \"Probe von rpool/ROOT/debian nicht bestätigt\" /var/lib/bashclub-be/probe-failed'"
 	check "Rückfall quittiert: Meldungen weg, Checkmk OK" on "bashclub-be ack >/dev/null && ! run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && test ! -e /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^0 '"
 
 	# 4. Nach dem Rückfall weitergearbeitet, dann Probe aus dem Rückfall-BE:
@@ -327,6 +336,7 @@ part_probe() {
 	sleep 20
 	check "Neustart zur Probe aus dem Rückfall-BE" rebooted "$boot"
 	check "Probe aus dem Rückfall-BE bestätigt: läuft weiter, ist bootfs, nicht mehr als Rückfall markiert" on "test \$(findmnt -no SOURCE /) = $cur && test \$(zpool get -H -o value bootfs rpool) = $cur && test \$(zfs get -H -o value org.bashclub:be $cur) = - && test \$(zfs list -H -o name -d 1 rpool/ROOT | grep -c /fallback-) = 2"
+	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
 }
 
 mkdir -p "$work/mnt" "$work/www"
@@ -377,6 +387,8 @@ pools:
 Y
 sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.91.0.159/' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe.yaml"
+sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' \
+	"$work/www/install-update.yaml" >"$work/www/install-probe2.yaml"
 python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
 httpd=$!
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
@@ -405,6 +417,7 @@ want network && run 9255 56 part_network
 want mokmanager && run 9256 57 part_mokmanager
 [ -n "$previous" ] && run 9257 58 part_update
 want probe && run 9258 59 part_probe
+want probe && run 9259 60 part_hang
 # Nur auf die Teile warten: ein nacktes wait wartete auch auf den Webserver
 # shellcheck disable=SC2086
 wait $pids
