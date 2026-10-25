@@ -79,34 +79,43 @@ jobs:
           case "$GITHUB_REF" in refs/tags/*) channel=release ;; *) channel=testing ;; esac
           rm -rf .out
           MOK_CERT=.ci/keys/bashclub-mok-test.der CHANNEL=$channel sh iso/build.sh "$SUITE" .debs .out
-      - name: Quellen der ISO
+      - name: VM-Test auf pvebuild, dabei Quellen nach Pulp
         if: steps.check.outputs.build == 'true'
+        env:
+          PULP_URL: ${{ secrets.PULP_URL }}
+          PULP_USER: ${{ secrets.PULP_USER }}
+          PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
         run: |
-          # Debian-Quellen aller Pakete der ISO in genau diesen Versionen, eigene
-          # Pakete über ihre Manifeste; Manifest unter dem Namen der ISO und des Alias
           . ./versions-current
           . ./product.env
           case "$GITHUB_REF" in refs/tags/*) repo=iso-release ;; *) repo=iso-testing ;; esac
           iso=$(cd .out && ls *.iso)
-          python3 .ci/ci/sources.py debian "$SUITE" ".out/$iso.packages" .sources .sources-iso.entries
-          python3 .ci/ci/sources.py manifest .sources file "$repo" "$iso" .sources-iso.entries
-          python3 .ci/ci/sources.py manifest .sources file "$repo" "$PRODUCT_SLUG-$SUITE-latest-amd64.iso" .sources-iso.entries
-      - name: VM-Test auf pvebuild
-        if: steps.check.outputs.build == 'true'
-        run: |
+          # Quellen im Hintergrund, während die VMs testen: Debian-Quellen aller
+          # Pakete der ISO in genau diesen Versionen (eigene über ihre Manifeste),
+          # Manifest unter dem Namen der ISO und des Alias, Upload nach Pulp.
+          # Veröffentlicht wird erst, wenn beides fertig ist (Quellen vor Binärdateien)
+          (
+            set -e
+            python3 .ci/ci/sources.py debian "$SUITE" ".out/$iso.packages" .sources .sources-iso.entries
+            python3 .ci/ci/sources.py manifest .sources file "$repo" "$iso" .sources-iso.entries
+            python3 .ci/ci/sources.py manifest .sources file "$repo" "$PRODUCT_SLUG-$SUITE-latest-amd64.iso" .sources-iso.entries
+            python3 .ci/ci/sources.py publish .sources
+          ) >.sources.log 2>&1 &
+          sources=$!
           rm -rf .pack && mkdir -p .pack/debs
           cp -r iso test product.env .pack/
           ln .out/*.iso .pack/
           # Update-Teil: vorige testing-ISO installieren, dann diese Pakete per apt
           ln .debs/*.deb .pack/debs/
           tar -C .pack -ch . | ssh -o BatchMode=yes root@10.91.0.1 iso
-      - name: Quellen nach Pulp (vor den Binärdateien)
-        if: steps.check.outputs.build == 'true'
-        env:
-          PULP_URL: ${{ secrets.PULP_URL }}
-          PULP_USER: ${{ secrets.PULP_USER }}
-          PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
-        run: python3 .ci/ci/sources.py publish .sources
+          echo "== Quellen"
+          if wait "$sources"; then
+            grep -v debconf .sources.log | grep -E 'Pakete,|neu,'
+          else
+            grep -v debconf .sources.log | tail -30
+            echo "Quellen unvollständig, nichts wird veröffentlicht"
+            exit 1
+          fi
       - name: Eigene Pakete nach apt
         if: steps.check.outputs.build == 'true'
         env:
