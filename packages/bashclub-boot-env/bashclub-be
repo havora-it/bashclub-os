@@ -1,0 +1,127 @@
+#!/bin/sh
+# shellcheck disable=SC1111 # deutsche Anführungszeichen
+# bashclub-be: Boot Environments (Root-Dataset unter <pool>/ROOT/) sichern
+# und prüfen, ob ein Neustart sicher ist.
+#
+#   bashclub-be snapshot [--apt] [<name>]
+#       Snapshot des laufenden Boot Environments, rekursiv:
+#       <bootfs>@<name>, ohne Namen @manual-<datum>. --apt: vor einem
+#       dpkg-Lauf (APT-Hook, Name apt-<datum>), nur einmal je apt-Aufruf.
+#   bashclub-be list
+#       Boot Environments und ihre Snapshots
+#   bashclub-be prune
+#       Snapshots aus dem APT-Hook über KEEP_APT hinaus löschen (älteste
+#       zuerst); eigene Snapshots bleiben
+#   bashclub-be check-reboot
+#       Reboot-Guard: startet der neueste Kernel mit ZFS? Rückgabe 0 = ja,
+#       1 = nein (Gründe auf stderr), Ergebnis auch in /run/bashclub-be/
+#
+# Zurück zu einem Snapshot: im Bootmenü (ZFSBootMenu) das Boot Environment
+# wählen, Strg+S zeigt seine Snapshots; daraus ein neues BE klonen oder
+# zurückrollen.
+# Einstellungen: /etc/bashclub/boot-env.conf
+set -eu
+
+KEEP_APT=10
+CONF=${BASHCLUB_BE_CONF:-/etc/bashclub/boot-env.conf}
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+STATE=${BASHCLUB_BE_STATE:-/run/bashclub-be}
+PROP=org.bashclub:be
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'bashclub-be: %s\n' "$*" >&2; }
+
+# Laufendes Boot Environment: das ZFS-Dataset hinter /
+current() {
+	[ "$(findmnt -n -o FSTYPE / 2>/dev/null)" = zfs ] || return 1
+	findmnt -n -o SOURCE /
+}
+
+snapshot() {
+	kind=manual
+	if [ "${1:-}" = --apt ]; then kind=apt; shift; fi
+	# Im Installer (chroot) und ohne ZFS-Root gibt es nichts zu sichern
+	[ -z "${BASHCLUB_INSTALL:-}" ] || exit 0
+	be=$(current) || { say "Root liegt nicht auf ZFS, kein Snapshot."; exit 0; }
+	if [ $kind = apt ]; then
+		# apt ruft dpkg je Lauf mehrmals auf (Pre-Invoke vor jedem Aufruf):
+		# nur ein Snapshot je apt-Prozess (Großeltern dieses Aufrufs: sh -c ← apt)
+		apt=$(ps -o ppid= -p "$PPID" 2>/dev/null | tr -d ' ')
+		mkdir -p "$STATE"
+		if [ -n "$apt" ] && [ -d "/proc/$apt" ] && [ "$(cat "$STATE/apt-pid" 2>/dev/null)" = "$apt" ]; then
+			exit 0
+		fi
+		printf '%s\n' "$apt" >"$STATE/apt-pid"
+	fi
+	name=${1:-$kind-$(date +%Y%m%d-%H%M%S)}
+	zfs snapshot -r -o "$PROP=$kind" "$be@$name"
+	say "Snapshot $be@$name"
+	if [ $kind = apt ]; then prune; fi
+}
+
+prune() {
+	be=$(current) || exit 0
+	# Snapshots des Hooks, älteste zuerst; die neuesten KEEP_APT bleiben
+	zfs list -H -t snapshot -o name,"$PROP" -s createtxg -d 1 "$be" | awk -v p="$be@" '$2 == "apt" && index($1, p) == 1 {print $1}' >"${TMPDIR:-/tmp}/bashclub-be.$$"
+	total=$(wc -l <"${TMPDIR:-/tmp}/bashclub-be.$$")
+	head -n "$((total > KEEP_APT ? total - KEEP_APT : 0))" "${TMPDIR:-/tmp}/bashclub-be.$$" | while read -r snap; do
+		# Ein Snapshot, aus dem ein BE geklont wurde, lässt sich nicht löschen
+		if zfs destroy -r "$snap" 2>/dev/null; then say "gelöscht: $snap"; else warn "$snap bleibt (in Gebrauch)"; fi
+	done
+	rm -f "${TMPDIR:-/tmp}/bashclub-be.$$"
+}
+
+list() {
+	pool=$(zpool list -H -o name,bootfs | awk '$2 != "-" {print $1; exit}')
+	[ -n "$pool" ] || { say "Kein Boot-Pool (Pool mit bootfs) gefunden."; exit 0; }
+	bootfs=$(zpool get -H -o value bootfs "$pool")
+	running=$(current || true)
+	zfs list -H -o name -d 1 -t filesystem "$pool/ROOT" | sed 1d | while read -r be; do
+		mark=""
+		[ "$be" = "$bootfs" ] && mark=" (bootfs)"
+		[ "$be" = "$running" ] && mark="$mark (läuft)"
+		say "$be$mark"
+		zfs list -H -t snapshot -o name,creation,"$PROP" -s createtxg -d 1 "$be" | awk -F '\t' '{sub(/^[^@]*/, "", $1); printf "  %-28s %s  %s\n", $1, $2, ($3 == "-" ? "" : $3)}'
+	done
+}
+
+# Reboot-Guard: Gründe sammeln, die gegen einen Neustart sprechen
+check_reboot() {
+	reasons=""
+	block() { reasons="$reasons$1
+"; }
+	kernel=$(linux-version list 2>/dev/null | linux-version sort 2>/dev/null | tail -n 1)
+	if [ -z "$kernel" ]; then
+		block "kein Kernel installiert"
+	else
+		[ -f "/boot/vmlinuz-$kernel" ] || block "Kernel $kernel: /boot/vmlinuz-$kernel fehlt"
+		modinfo -k "$kernel" -F filename zfs >/dev/null 2>&1 || block "Kernel $kernel: kein ZFS-Modul (openzfs-zfs-modules-$kernel)"
+		if [ ! -f "/boot/initrd.img-$kernel" ]; then
+			block "Kernel $kernel: initramfs fehlt"
+		elif ! lsinitramfs "/boot/initrd.img-$kernel" 2>/dev/null | grep -q '/zfs\.ko'; then
+			block "Kernel $kernel: ZFS fehlt im initramfs (update-initramfs -u -k $kernel)"
+		fi
+	fi
+	# Ohne ZFSBootMenu auf einer ESP startet nichts mehr
+	if command -v bashclub-zbm-update >/dev/null 2>&1; then
+		bashclub-zbm-update --list 2>/dev/null | grep -q -e ': aktuell' -e ': veraltet' || block "keine ESP mit ZFSBootMenu gefunden (bashclub-zbm-update --list)"
+	fi
+	mkdir -p "$STATE"
+	if [ -n "$reasons" ]; then
+		printf '%s' "$reasons" >"$STATE/reboot-blocked"
+		printf '%s' "$reasons" | sed 's/^/bashclub-be: Neustart nicht sicher: /' >&2
+		return 1
+	fi
+	rm -f "$STATE/reboot-blocked"
+	say "Neustart sicher: Kernel $kernel mit ZFS-Modul im initramfs, ZFSBootMenu vorhanden."
+}
+
+case "${1:-}" in
+snapshot) shift; snapshot "$@" ;;
+prune) prune ;;
+list) list ;;
+check-reboot) check_reboot ;;
+-h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
+*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot" >&2; exit 2 ;;
+esac

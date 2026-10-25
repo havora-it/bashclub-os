@@ -97,7 +97,7 @@ jobs:
           PULP_SIGNING_SERVICE: ${{ secrets.PULP_SIGNING_SERVICE }}
         run: |
           . ./product.env
-          python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring "$PRODUCT_SLUG"
+          python3 .ci/ci/pulp-prune.py deb-testing 3 bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-boot-env "$PRODUCT_SLUG"
       - name: ISO nach Pulp
         if: steps.check.outputs.build == 'true'
         env:

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Pakete bashclub-base, bashclub-branding-default, bashclub-archive-keyring und
-# das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns ins System kommt) bauen (Inhalt aus bashclub_install/system.py), in einem Container
+# Pakete bashclub-base, bashclub-branding-default, bashclub-archive-keyring,
+# bashclub-boot-env und das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns
+# ins System kommt) bauen (Inhalt aus bashclub_install/system.py), in einem Container
 # debian:<suite>.
 #   packages/build.sh <suite> <ausgabe>
 #   MOK_CERT: Zertifikat (DER) des Modulschlüssels, kommt nach bashclub-base
@@ -33,6 +34,7 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 		for s in preinst postinst postrm; do
 			if [ -f "packages/$1/$s" ]; then install -m 0755 "packages/$1/$s" "$root/DEBIAN/$s"; fi
 		done
+		if [ -f "packages/$1/conffiles" ]; then install -m 0644 "packages/$1/conffiles" "$root/DEBIAN/conffiles"; fi
 		{
 			echo "Package: $1"
 			echo "Version: $version"
@@ -64,11 +66,21 @@ Recommends: mokutil, openssh-server, kmod
  und SSH; Befehle bashclub-ssh-keyonly, bashclub-mok-enroll und
  bashclub-wifi-setup; Prompt und Farben der Shell; Zertifikat des
  bashclub-Schlüssels (MOK). Texte in allen Sprachen des Installers."
+	r=/tmp/roots/bashclub-boot-env
+	install -D -m 0755 packages/bashclub-boot-env/bashclub-be "$r/usr/sbin/bashclub-be"
+	install -D -m 0644 packages/bashclub-boot-env/apt.conf "$r/etc/apt/apt.conf.d/80bashclub-boot-env"
+	install -D -m 0644 packages/bashclub-boot-env/boot-env.conf "$r/etc/bashclub/boot-env.conf"
+	control bashclub-boot-env all "Depends: openzfs-zfsutils | zfsutils-linux, util-linux, procps, kmod, initramfs-tools-core, linux-base
+" "Description: Boot Environments für $PRODUCT_NAME
+ Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook,
+ Aufbewahrung einstellbar), bashclub-be list/snapshot/prune und
+ Reboot-Guard (bashclub-be check-reboot: startet der neueste Kernel mit ZFS?)."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
-	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-zfsbootmenu, bashclub-zfs-kernel
+	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-zfsbootmenu, bashclub-zfs-kernel
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
- OpenZFS, ZFSBootMenu, Grundsystem, Branding und Schlüssel der Paketquelle.
+ OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und
+ Schlüssel der Paketquelle.
  Neue Bausteine kommen als weitere Abhängigkeit mit apt upgrade."
 	ls -l /out
 '
