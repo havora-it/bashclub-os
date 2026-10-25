@@ -15,15 +15,19 @@
 #   bashclub-be check-reboot
 #       Reboot-Guard: startet der neueste Kernel mit ZFS? Rückgabe 0 = ja,
 #       1 = nein (Gründe auf stderr), Ergebnis auch in /run/bashclub-be/
+#   bashclub-be prepare [--shutdown]
+#       Probe-Boot vorbereiten, automatisch bei jedem Herunterfahren
+#       (bashclub-be-prepare.service), egal ob reboot, poweroff oder
+#       unattended-upgrades: Der Stand, mit dem das System gestartet ist
+#       (erster Snapshot dieses Starts), wird als BE
+#       <pool>/ROOT/fallback-<datum> geklont und bootfs; das laufende BE
+#       startet einmal zur Probe (ZBM-Hooks aus bashclub-zfsbootmenu).
+#       Bestätigt es nicht (Panic, Hänger mit Watchdog, Reset), startet beim
+#       nächsten Mal das Rückfall-BE. Ohne Änderung seit dem Start oder ohne
+#       Probe-fähiges ZFSBootMenu auf allen ESPs: normaler Neustart.
 #   bashclub-be reboot [--no-probe]
-#       Neustart über den Reboot-Guard, mit Probe-Boot: Der Stand, mit dem
-#       das System zuletzt gestartet ist (erster Snapshot dieses Starts),
-#       wird als BE <pool>/ROOT/fallback-<datum> geklont und bootfs; das
-#       laufende BE startet einmal zur Probe (ZBM-Hooks aus
-#       bashclub-zfsbootmenu). Bestätigt es nicht (Panic, Hänger mit
-#       Watchdog, Reset), startet beim nächsten Mal das Rückfall-BE.
-#       Ohne Änderung seit dem Start oder ohne Probe-fähiges ZFSBootMenu auf
-#       allen ESPs: normaler Neustart.
+#       Neustart nur, wenn der Reboot-Guard zustimmt; --no-probe: diesmal
+#       ohne Probe-Boot
 #   bashclub-be confirm
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
 #       auf das neue BE, ältere Rückfall-BEs löschen) oder den Rückfall
@@ -205,30 +209,64 @@ probe_ready() {
 	fi
 }
 
-reboot_() {
-	probe=$PROBE
-	if [ "${1:-}" = --no-probe ]; then probe=no; fi
-	check_reboot || exit 1
-	be=$(current) || { warn "Root liegt nicht auf ZFS"; exit 1; }
+# Probe-Boot vorbereiten: Stand dieses Starts (erster Snapshot mit der
+# aktuellen boot_id) als Rückfall-BE klonen, bootfs darauf, Zustand auf die
+# ESPs. Läuft beim Herunterfahren (bashclub-be-prepare.service), also bei
+# jedem Neustart und Ausschalten, egal wie ausgelöst
+prepare() {
+	# Nur beim Herunterfahren, nicht wenn die Unit bei einem Paket-Update
+	# oder von Hand gestoppt wird
+	if [ "${1:-}" = --shutdown ] && [ "$(systemctl is-system-running 2>/dev/null)" != stopping ]; then
+		return 0
+	fi
+	be=$(current) || return 0
 	pool=$(boot_pool)
-	if [ "$probe" = yes ] && probe_ready; then
-		# Stand dieses Starts: erster Snapshot mit der aktuellen boot_id
-		good=$(zfs list -H -t snapshot -o name,"$BOOT_PROP" -s createtxg -d 1 "$be" |
-			awk -v b="$(cat /proc/sys/kernel/random/boot_id)" '$2 == b {print $1; exit}')
-		if [ -z "$good" ]; then
-			say "Keine Änderung seit dem Start (kein Snapshot dieses Starts): Neustart ohne Probe."
-		else
-			fallback=${be%/*}/fallback-$(date +%Y%m%d-%H%M%S)
-			zfs clone -o canmount=noauto -o mountpoint=/ -o "$PROP=fallback" "$good" "$fallback"
-			wdsec=$(watchdog_sec)
-			if on_esps write "$be|$fallback|0|$wdsec"; then
-				zpool set bootfs="$fallback" "$pool"
-				say "Probe-Boot: $be startet einmal zur Probe, Rückfall auf $fallback (Stand $good), Watchdog $wdsec s."
-			else
-				warn "Zustand auf keiner ESP geschrieben: Neustart ohne Probe"
-				zfs destroy "$fallback"
-			fi
-		fi
+	mkdir -p "$LIB"
+	if [ -e "$STATE/no-probe" ]; then
+		note "Neustart ohne Probe (bashclub-be reboot --no-probe)"
+		return 0
+	fi
+	if [ "$PROBE" != yes ]; then
+		note "Neustart ohne Probe (PROBE=$PROBE)"
+		return 0
+	fi
+	if on_esps read >/dev/null 2>&1; then
+		return 0 # Probe läuft schon (Neustart vor der Bestätigung)
+	fi
+	good=$(zfs list -H -t snapshot -o name,"$BOOT_PROP" -s createtxg -d 1 "$be" |
+		awk -v b="$(cat /proc/sys/kernel/random/boot_id)" '$2 == b {print $1; exit}')
+	if [ -z "$good" ]; then
+		note "Keine Änderung seit dem Start: Neustart ohne Probe."
+		return 0
+	fi
+	probe_ready || { note "Neustart ohne Probe (ZFSBootMenu ohne Probe-Boot)"; return 0; }
+	check_reboot >/dev/null 2>&1 || warn "Reboot-Guard meldet Probleme (bashclub-be check-reboot); die Probe fängt sie ab"
+	fallback=${be%/*}/fallback-$(date +%Y%m%d-%H%M%S)
+	zfs clone -o canmount=noauto -o mountpoint=/ -o "$PROP=fallback" "$good" "$fallback"
+	wdsec=$(watchdog_sec)
+	if on_esps write "$be|$fallback|0|$wdsec"; then
+		zpool set bootfs="$fallback" "$pool"
+		note "Probe-Boot: $be startet einmal zur Probe, Rückfall auf $fallback (Stand $good), Watchdog $wdsec s."
+	else
+		warn "Zustand auf keiner ESP geschrieben: Neustart ohne Probe"
+		zfs destroy "$fallback"
+	fi
+}
+
+# Meldung auf stdout, ins Journal und als letzte Vorbereitung (lib/last-prepare,
+# landet im laufenden BE und ist nach der Probe dort lesbar)
+note() {
+	say "$*"
+	printf '%s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >"$LIB/last-prepare" 2>/dev/null || true
+	logger -t bashclub-be -p notice "$*" 2>/dev/null || true
+}
+
+# Neustart über den Reboot-Guard; den Probe-Boot bereitet das Herunterfahren vor
+reboot_() {
+	check_reboot || exit 1
+	if [ "${1:-}" = --no-probe ]; then
+		mkdir -p "$STATE"
+		: >"$STATE/no-probe"
 	fi
 	systemctl reboot
 }
@@ -332,6 +370,7 @@ status() {
 	say "Probe: $(on_esps read 2>/dev/null || echo 'keine')"
 	times=$(tr '\n' ' ' <"$LIB/boot-times" 2>/dev/null || true)
 	say "Probe-Fenster: $(watchdog_sec) s (WATCHDOG_SEC=$WATCHDOG_SEC, Startdauern: ${times:-keine})"
+	if [ -s "$LIB/last-prepare" ]; then say "Letzter Neustart: $(cat "$LIB/last-prepare")"; fi
 	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed") (quittieren: bashclub-be ack)"; fi
 }
 
@@ -341,9 +380,10 @@ prune) prune ;;
 list) list ;;
 check-reboot) check_reboot ;;
 reboot) shift; reboot_ "$@" ;;
+prepare) shift; prepare "$@" ;;
 confirm) confirm ;;
 status) status ;;
 ack) ack ;;
 -h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
-*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | confirm | status | ack" >&2; exit 2 ;;
+*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | prepare | confirm | status | ack" >&2; exit 2 ;;
 esac

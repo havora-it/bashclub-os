@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 if [ "$1" = configure ]; then
-	# Probe-Boot bei jedem Start bestätigen (im Installer-chroot nur aktivieren)
+	# Probe-Boot bei jedem Start bestätigen, beim Herunterfahren vorbereiten
+	# (im Installer-chroot nur aktivieren)
 	deb-systemd-helper enable bashclub-be-confirm.service >/dev/null || true
+	deb-systemd-helper enable bashclub-be-prepare.service >/dev/null || true
+	# Gleich starten, sonst greift ExecStop erst nach dem nächsten Start; nur
+	# start, kein restart (das Stoppen würde nichts vorbereiten, prüft es aber)
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload >/dev/null || true
+		deb-systemd-invoke start bashclub-be-prepare.service >/dev/null || true
+	fi
 fi

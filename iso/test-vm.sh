@@ -282,13 +282,15 @@ part_probe() {
 	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=120/' /etc/bashclub/boot-env.conf"
 	check "ZBM mit Probe-Boot, Bestätigung aktiv" on "grep -qx probe-boot /usr/lib/bashclub-zfsbootmenu/features && systemctl is-enabled -q bashclub-be-confirm.service"
 
-	# 1. Erfolg: Änderung (Snapshot dieses Starts), Neustart mit Probe
+	# 1. Erfolg: Änderung (Snapshot dieses Starts), normaler Neustart ohne
+	# bashclub-be: das Herunterfahren bereitet die Probe vor
+	check "Vorbereitung beim Herunterfahren aktiv" on "systemctl is-active -q bashclub-be-prepare.service"
 	on "apt-get install -y -q hello </dev/null >/dev/null 2>&1"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
-	on "(sleep 1; bashclub-be reboot >/root/reboot-1.log 2>&1) >/dev/null 2>&1 &"
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
-	check "Neustart zur Probe (/root liegt außerhalb der BEs, das Protokoll bleibt)" rebooted "$boot"
-	check "Probe vorbereitet: Rückfall-BE geklont" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /root/reboot-1.log"
+	check "Neustart zur Probe (systemctl reboot)" rebooted "$boot"
+	check "Probe beim Herunterfahren vorbereitet: Rückfall-BE geklont" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare"
 	check "Probe-Start: Kernel-Zeile mit bashclub.probe=1, Watchdog-Treiber gesperrt" on "grep -q 'bashclub.probe=1' /proc/cmdline && grep -q 'modprobe.blacklist=i6300esb' /proc/cmdline"
 	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand gelöscht" on "systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-'"
 	check "Watchdog-Treiber nach der Bestätigung geladen" on "lsmod | grep -q ^i6300esb"

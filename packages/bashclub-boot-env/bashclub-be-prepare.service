@@ -1,0 +1,16 @@
+[Unit]
+Description=Probe-Boot beim Herunterfahren vorbereiten (bashclub-be)
+# Beim Herunterfahren vor dem Aushängen der ZFS-Datasets gestoppt (umgekehrte
+# Reihenfolge): ExecStop sieht noch Pool, Datasets und ESPs
+After=zfs-mount.service zfs.target local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+# Prüft selbst, ob das System wirklich herunterfährt (nicht bei Paket-Update)
+ExecStop=/usr/sbin/bashclub-be prepare --shutdown
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
