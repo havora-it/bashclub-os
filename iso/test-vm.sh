@@ -10,7 +10,10 @@
 #  4. Netz im Live-System (9255): DHCP, feste Adresse, WLAN gegen hostapd
 #   iso/test-vm.sh <iso> [--keep]
 #  5. MokManager aus dem Bootmenü der ISO (9256): Darstellung bei Secure Boot
-#   ONLY=start,install,secureboot,network,mokmanager: nur diese Teile (Komma-Liste)
+#  6. Update (9257): mit der vorigen testing-ISO (Pulp) installieren, dann die
+#     Pakete dieses Builds per apt (liegen sie als debs/ neben der ISO), wie bei
+#     einem Nutzer: ohne Rückfragen, ZBM auf allen ESPs, Neustart, Rückfall
+#   ONLY=start,install,secureboot,network,mokmanager,update: nur diese Teile (Komma-Liste)
 # Statt fester Wartezeiten wird abgefragt (Bildschirmfoto, serielle Konsole).
 set -u
 iso=$1
@@ -41,6 +44,11 @@ reachable() {
 	for _ in $(seq 90); do on true 2>/dev/null && return 0; sleep 5; done
 	return 1
 }
+# Neu gestartet: erreichbar und andere boot_id als $1
+rebooted() {
+	reachable && [ "$(on cat /proc/sys/kernel/random/boot_id)" != "$1" ]
+}
+booted_from() { reachable && on efibootmgr | grep -q "BootCurrent: $1"; }
 stopped() {
 	for _ in $(seq "$1"); do
 		[ "$(qm status "$vmid" | cut -d' ' -f2)" = stopped ] && return 0
@@ -77,14 +85,15 @@ sys.exit(0 if blue > len(px) // 3 // 4 else 1)" 2>/dev/null && return 0
 	done
 	return 1
 }
-fresh_vm() { # $1: ovmf|seabios
+fresh_vm() { # $1: ovmf|seabios, $2: ISO (Standard: die zu prüfende)
+	image=${2:-$iso}
 	if qm status "$vmid" >/dev/null 2>&1; then
 		qm stop "$vmid" >/dev/null 2>&1
 		qm destroy "$vmid" --purge >/dev/null || exit 1
 	fi
 	qm create "$vmid" --name "bashclub-iso-test-$vmid" --memory 4096 --cores 2 --machine q35 \
 		--bios "$1" --scsihw virtio-scsi-single --net0 "virtio=$mac,bridge=vmbr1" --serial0 socket \
-		--scsi1 local-lvm:10 --scsi2 local-lvm:10 --ide2 "local:iso/$(basename "$iso"),media=cdrom" \
+		--scsi1 local-lvm:10 --scsi2 local-lvm:10 --ide2 "local:iso/$(basename "$image"),media=cdrom" \
 		--boot "order=ide2;scsi1;scsi2" >/dev/null || exit 1
 	if [ "$1" = ovmf ]; then
 		# Secure Boot aus: das ZFS-Modul der Live-ISO braucht sonst den MOK-Schlüssel
@@ -208,12 +217,59 @@ part_network() {
 		| tee /dev/stderr | grep -q NETZ-OK"
 }
 
+part_update() {
+	echo "== 6. Update: vorige testing-ISO installieren, dann die Pakete dieses Builds"
+	fresh_vm ovmf "$previous"
+	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install-update.yaml"
+	qm set "$vmid" --args "-kernel $work/previous/vmlinuz -initrd $work/previous/initrd.img -append '$cmdline'" >/dev/null
+	qm start "$vmid"
+	check "Installation mit der vorigen ISO endet mit Ausschalten" stopped 240
+	qm set "$vmid" --delete args >/dev/null
+	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
+	qm start "$vmid"
+	check "vorige Installation erreichbar" reachable
+	on "dpkg-query -W 'bashclub-*' 2>/dev/null; bashclub-zbm-update --list 2>/dev/null" | sed 's/^/       vorher: /'
+	on "mkdir -p /root/update"
+	# shellcheck disable=SC2086
+	scp $ssh_opts -q "$debs"/*.deb "root@$installed:/root/update/"
+	# Ohne Terminal: Rückfragen von dpkg (Konfigurationsdateien) ließen das Update scheitern
+	check "Pakete dieses Builds per apt, ohne Rückfragen" on "apt-get update -q >/dev/null 2>&1; apt-get install -y -q /root/update/*.deb </dev/null >/root/update.log 2>&1; r=\$?; tail -3 /root/update.log; ! grep -q -e 'Configuration file' -e Konfigurationsdatei /root/update.log && exit \$r"
+	check "alle Pakete in der Version dieses Builds" on "for d in /root/update/*.deb; do p=\$(dpkg-deb -f \$d Package); test \"\$(dpkg-query -W -f '\${Version}' \$p)\" = \"\$(dpkg-deb -f \$d Version)\" || { echo \$p; exit 1; }; done"
+	check "ZBM auf beiden ESPs aktuell, Dateien gehören den Paketen" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! ls /usr/local/sbin/bashclub-* 2>/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && dpkg -S /etc/update-motd.d/20-bashclub >/dev/null"
+	boot=$(on cat /proc/sys/kernel/random/boot_id)
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 20
+	check "Neustart nach dem Update" rebooted "$boot"
+	backup=$(on "efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1 (vorige Version).*/\\1/p'")
+	if [ -n "$backup" ]; then
+		on "efibootmgr -q -n $backup && (sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+		sleep 20
+		check "Start über „bashclub 1 (vorige Version)“" booted_from "$backup"
+	else
+		echo "       (kein Rückfall-Eintrag: ZBM der vorigen ISO und dieses Builds gleich)"
+	fi
+}
+
 mkdir -p "$work/mnt" "$work/www"
 cp "$tests/live-network.py" "$work/www/"
 cp "$iso" /var/lib/vz/template/iso/
 mount -o loop,ro "$iso" "$work/mnt" || exit 1
 cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/"
 umount "$work/mnt"
+# Update-Teil: Pakete dieses Builds (debs/ neben der ISO) und die vorige testing-ISO
+debs=$(dirname "$iso")/debs
+previous=""
+if want update && ls "$debs"/*.deb >/dev/null 2>&1; then
+	previous=/var/lib/vz/template/iso/bashclub-previous-testing.iso
+	if curl -fsS -o "$previous" https://repo.bashclub.org/iso/testing/bashclub-debian-trixie-latest-amd64.iso; then
+		mkdir -p "$work/previous"
+		mount -o loop,ro "$previous" "$work/mnt" && cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/previous/"
+		umount "$work/mnt"
+	else
+		echo "== vorige testing-ISO nicht ladbar, Update-Teil entfällt"
+		previous=""
+	fi
+fi
 key=$(cat /root/.ssh/id_ed25519.pub)
 hash=$(printf 'bashclub-test\n' | openssl passwd -6 -stdin)
 for spec in ovmf:50 seabios:51; do
@@ -228,10 +284,20 @@ pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
 done
+cat >"$work/www/install-update.yaml" <<Y
+version: 1
+hostname: bashclub-update
+ssh_authorized_keys: ["$key"]
+users: [{name: admin, password_hash: '$hash'}]
+mirror: http://10.91.0.20:3142/deb.debian.org/debian
+network: {dhcp: false, mac: '52:54:00:91:00:58', address: 10.91.0.158/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
+pools:
+  - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
+Y
 python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
 httpd=$!
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
-trap 'kill $httpd 2>/dev/null' EXIT
+trap 'kill $httpd 2>/dev/null; [ -n "$previous" ] && rm -f "$previous"' EXIT
 
 # Teile gleichzeitig starten; je Teil VM, MAC-Endung und Adresse 10.91.0.1<nn>
 vms="" pids=""
@@ -254,6 +320,7 @@ fi
 want secureboot && run 9254 55 part_secureboot
 want network && run 9255 56 part_network
 want mokmanager && run 9256 57 part_mokmanager
+[ -n "$previous" ] && run 9257 58 part_update
 # Nur auf die Teile warten: ein nacktes wait wartete auch auf den Webserver
 # shellcheck disable=SC2086
 wait $pids
