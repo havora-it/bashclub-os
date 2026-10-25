@@ -28,6 +28,7 @@ jobs:
         id: check
         run: |
           . ./versions-current
+          . ./product.env
           # Kernel-ABI des veröffentlichten bashclub-zfs-kernel (folgt Debian, siehe dort)
           KERNEL_ABI=$(python3 .ci/ci/kernel-abi.py bashclub-zfs-kernel \
             "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages")
@@ -35,7 +36,7 @@ jobs:
           python3 .ci/ci/apt-versions.py "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages" \
             bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" openzfs-zfsutils bashclub-zfsbootmenu >.inputs
           cat .inputs
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && curl -fsS -A bashclub-ci "https://repo.bashclub.org/iso/testing/bashclub-debian-$SUITE-latest-amd64.inputs" | cmp -s - .inputs; then
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && curl -fsS -A bashclub-ci "https://repo.bashclub.org/iso/testing/$PRODUCT_SLUG-$SUITE-latest-amd64.inputs" | cmp -s - .inputs; then
             echo "Eingangspakete unverändert, kein Neubau"
             echo "build=false" >>"$GITHUB_OUTPUT"
           else
@@ -70,7 +71,7 @@ jobs:
         if: steps.check.outputs.build == 'true'
         run: |
           rm -rf .pack && mkdir -p .pack/debs
-          cp -r iso test .pack/
+          cp -r iso test product.env .pack/
           ln .out/*.iso .pack/
           # Update-Teil: vorige testing-ISO installieren, dann diese Pakete per apt
           ln .debs/*.deb .pack/debs/
@@ -109,12 +110,13 @@ jobs:
           esac
           cd .out
           iso=$(ls *.iso)
-          latest=bashclub-debian-$SUITE-latest-amd64.iso
+          . ../product.env
+          latest=$PRODUCT_SLUG-$SUITE-latest-amd64.iso
           sha256sum "$iso" | sed "s| .*|  $latest|" >"$latest.sha256"
           sh ../.ci/ci/pulp.sh file "$repo" --latest "$latest" --keep "$keep" "$iso"
           sh ../.ci/ci/pulp.sh file "$repo" --keep "$keep" "$iso.sha256"
           sh ../.ci/ci/pulp.sh file "$repo" "$latest.sha256"
           if [ "$repo" = iso-testing ]; then
-            cp ../.inputs "bashclub-debian-$SUITE-latest-amd64.inputs"
-            sh ../.ci/ci/pulp.sh file "$repo" "bashclub-debian-$SUITE-latest-amd64.inputs"
+            cp ../.inputs "$PRODUCT_SLUG-$SUITE-latest-amd64.inputs"
+            sh ../.ci/ci/pulp.sh file "$repo" "$PRODUCT_SLUG-$SUITE-latest-amd64.inputs"
           fi

@@ -1,0 +1,43 @@
+# Umbenennung des Produkts
+
+**Stand 2026-10-25:** Der Name „Debian bashclub Edition“ ist ein Arbeitsname. Debians Markenrichtlinie erlaubt „Debian“ nicht als Teil eines Produktnamens ohne Zustimmung, beschreibend („based on Debian“) schon; auch Namen, die mit „Debian“ verwechselt werden können, sind ausgeschlossen. Der endgültige Name steht noch nicht fest (Kandidaten: Pool OS, Poolcraft OS, Poolguard OS, Zettabyte OS, bashclub OS, Poolwart). Bis dahin bleibt alles beim Arbeitsnamen; dieses Dokument beschreibt, wie die Umbenennung danach sauber abläuft.
+
+Vor der Festlegung: Name im DPMA- und EUIPO-Register (Klasse 9 und 42) und als Domain prüfen.
+
+## Was umbenannt wird und was bleibt
+
+**bashclub bleibt Lieferant**, das Produkt bekommt den neuen Namen:
+
+| Bleibt „bashclub“ | Wird umbenannt |
+|---|---|
+| Orga `bashclub`, `apt.bashclub.org`, `repo.bashclub.org` | Anzeigename (motd, `/etc/issue`, Installer, Bootmenü und Splash der ISO, Website, Doku) |
+| `bashclub-archive-keyring` (Schlüssel von apt.bashclub.org) | Repo `bashclub-debian` → `<slug>` |
+| Signierschlüssel „bashclub-Schlüssel“ (MOK) | ISO-Dateien `bashclub-debian-<suite>-…` → `<slug>-<suite>-…` |
+| `/etc/bashclub/` (teilt sich das Produkt mit bashclub-zsync) | Pakete `bashclub-base`, `bashclub-branding-default`, `bashclub-zfsbootmenu`, `bashclub-zfs-kernel` → `<slug>-…` (Entscheidung Thorsten: auch die Pakete) |
+| Verzeichnis `EFI/bashclub/` auf den ESPs (UEFI-Herstellerverzeichnis) | Booteinträge „bashclub <n>“ → „<Name> <n>“ |
+| | Website `/debian/` → `/<slug>/` (alte Adresse leitet weiter) |
+
+`<Name>` ist der Anzeigename (z. B. „Pool OS“), `<slug>` die technische Form in Kleinbuchstaben (z. B. `poolos`).
+
+## Eine Quelle für den Anzeigenamen
+
+`product.env` im Repo enthält Anzeigenamen, Zusatz („based on Debian“) und technischen Namen. Daraus lesen der Installer (Titel, Logo), `bashclub-base` (Begrüßung) und `bashclub-branding-default` (`branding.sh`, `/etc/issue`), der ISO-Build (Bootmenü, Splash, Volume, Dateiname) und die Paketbeschreibungen. Die sichtbaren Texte wechseln damit mit einer Änderung an einer Datei; die Übersetzungen enthalten keinen Produktnamen.
+
+## Ablauf der technischen Umbenennung
+
+1. **`product.env`** auf den neuen Namen setzen. Ein Build zeigt danach überall den neuen Namen, Pakete und Repos heißen noch wie bisher.
+2. **Pakete mit Übergang**, damit installierte Systeme per `apt upgrade` umziehen:
+   - Die neuen Pakete (`<slug>-base` usw.) tragen `Provides`, `Replaces` und `Breaks` auf den alten Namen (`Breaks: bashclub-base (<< <neue Version>)`).
+   - Die alten Namen bleiben eine Zeit lang als leere Übergangspakete (`Depends: <slug>-base`, `Section: oldlibs`), danach entfallen sie. Beim Kernel: `bashclub-zfs-kernel` hängt dann von `<slug>-zfs-kernel` ab; die OpenZFS-Pakete (`openzfs-*`) behalten ihre Namen.
+   - Virtuelles Paket `bashclub-branding` → `<slug>-branding`; `freehold-branding` stellt beide bereit, bis das alte entfällt.
+   - Diversion von `/etc/issue`: Das `preinst` des neuen Branding-Pakets übernimmt sie auch vom alten Paketnamen (wie heute von der lokalen Diversion der Prototyp-Installationen: alte Diversion ohne Umbenennen entfernen, eigene anlegen).
+   - Befehle: `bashclub-zbm-update` → `<slug>-zbm-update`, der alte Name bleibt als Verweis. `bashclub-ssh-keyonly`, `-mok-enroll`, `-wifi-setup` bleiben (Werkzeuge des Lieferanten) oder bekommen ebenso einen Verweis.
+3. **Booteinträge:** `bashclub-zbm-update` legt Einträge mit neuem Namen an (Abgleich über Pfad und Partition, nicht über den Namen) und entfernt die alten mit demselben Pfad; die Bootreihenfolge bleibt.
+4. **Repo umbenennen** (`bashclub/bashclub-debian` → `bashclub/<slug>`): Forgejo leitet die alte Adresse weiter. Danach in den Pipelines (`git clone`), in `bashclub-ci`, auf der Website und in der Doku die neue Adresse eintragen.
+5. **ISO:** Dateiname aus `product.env`. Die feste Adresse `…-latest-amd64.iso` gibt es für eine Übergangszeit unter altem und neuem Namen (zweiter Upload in Pulp, belegt keinen zusätzlichen Platz).
+6. **Website:** Projektseite `/<slug>/`, Caddy leitet `/debian/` dauerhaft weiter (`redir /debian/* /<slug>/ permanent`); Menü und Startseite anpassen.
+7. **Pipelines:** Paketlisten (`PACKAGES` im Installer, `fetch-debs` in der ISO-Pipeline, Präfixe für `pulp-prune.py`, Eingangsliste der nächtlichen Prüfung).
+8. **Test:** Der Update-Teil des VM-Tests (vorige testing-ISO, dann die neuen Pakete) prüft den Umzug von alten auf neue Paketnamen; dafür prüft er zusätzlich, dass die alten Namen nur noch als Übergangspakete installiert sind.
+9. **Doku und ADR 0010** nachziehen; `grep -rI -e 'Debian bashclub Edition' -e 'bashclub-debian' -e 'bashclub-base' -e 'bashclub-branding'` über alle Repos muss danach nur noch Übergangsstellen finden.
+
+Freehold Office (`freehold-iso`, `freehold-branding`) folgt denselben Schritten; dort ändert sich nur der Name der Basis.

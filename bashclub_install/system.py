@@ -18,11 +18,12 @@ import shlex
 import sys
 from pathlib import Path
 
-from bashclub_install import i18n, secureboot
+from bashclub_install import i18n, product, secureboot
 from bashclub_install.i18n import _
 
 SHARE = Path(__file__).resolve().parent.parent
-BRAND_NAME = "Debian bashclub Edition"
+# Name aus product.env; im Branding-Paket als branding.sh, damit es tauschbar ist
+BRAND_NAME = product.NAME
 BRANDING = "/usr/share/bashclub/branding.sh"
 L10N = "/usr/lib/bashclub/l10n"
 KEYONLY = "/usr/sbin/bashclub-ssh-keyonly"
@@ -110,7 +111,7 @@ def wifi_setup():
     q = {k: shlex.quote(v) for k, v in msgs.items()}
     cases = "".join(f"\t{pattern}) echo {package} ;;\n" for pattern, package in WIFI_FIRMWARE)
     return f"""#!/bin/sh
-# Debian bashclub Edition: WLAN-Unterstützung nachinstallieren (bashclub-base)
+# {BRAND_NAME}: WLAN-Unterstützung nachinstallieren (bashclub-base)
 set -eu
 root=${{BASHCLUB_ROOT:-}}
 firmware() {{ # Kernelmodul → Firmware-Paket
@@ -161,7 +162,7 @@ def mok_enroll():
             "done": _("Vorgemerkt. Beim nächsten Neustart im blauen MokManager:") + "\n" + secureboot.steps()}
     q = {k: shlex.quote(v) for k, v in msgs.items()}
     return f"""#!/bin/sh
-# Debian bashclub Edition: bashclub-Schlüssel (MOK) einschreiben (bashclub-base)
+# {BRAND_NAME}: bashclub-Schlüssel (MOK) einschreiben (bashclub-base)
 set -eu
 cert={MOK_TARGET}
 if [ "$(id -u)" != 0 ]; then
@@ -194,7 +195,7 @@ def keyonly():
             "already": _("Passwort-Anmeldung per SSH ist bereits abgeschaltet.")}
     q = {k: shlex.quote(v) for k, v in msgs.items()}
     return f"""#!/bin/sh
-# Debian bashclub Edition: Passwort-Anmeldung per SSH abschalten (bashclub-base)
+# {BRAND_NAME}: Passwort-Anmeldung per SSH abschalten (bashclub-base)
 set -eu
 root=${{BASHCLUB_ROOT:-}}
 conf=$root/etc/ssh/sshd_config.d/00-bashclub.conf

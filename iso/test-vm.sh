@@ -22,6 +22,9 @@ web=10.91.0.1
 port=8099
 work=/root/iso-test
 tests=$(cd "$(dirname "$0")/../test" && pwd)
+# Name des Produkts (product.env liegt neben iso/ und test/)
+# shellcheck disable=SC1091
+. "$(dirname "$0")/../product.env"
 ssh_opts="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
 # Je Teil gesetzt (run): vmid, mac, installed
 vmid='' mac='' installed=''
@@ -160,7 +163,7 @@ part_install() { # $1: ovmf|seabios
 	check "Benutzer admin mit sudo, Passwort gesetzt ($fw)" on "id -nG admin | grep -qw sudo && test \$(passwd -S admin | cut -d' ' -f2) = P"
 	check "NetworkManager: Verbindung an der MAC, feste Adresse, keine Standardverbindungen ($fw)" on "systemctl is-active -q NetworkManager && grep -q 'mac-address=$mac' /etc/NetworkManager/system-connections/bashclub.nmconnection && grep -q 'no-auto-default=\\*' /etc/NetworkManager/conf.d/10-bashclub.conf && test \$(nmcli -g GENERAL.CONNECTION device show \$(ip -o -4 addr show | awk '/$installed/ {print \$2}')) = bashclub && ! dpkg -l ifupdown 2>/dev/null | grep -q ^ii && ! dpkg -l wpasupplicant 2>/dev/null | grep -q ^ii"
 	# Die Antwortdatei hat einen SSH-Schlüssel: Passwort-Anmeldung aus, also kein SSH-Hinweis
-	check "Plymouth-Theme bashclub, quiet splash, motd und issue, kein SSH-Hinweis mit Schlüssel ($fw)" on "test \$(plymouth-set-default-theme) = bashclub && zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT | grep -q splash && grep -q 'Debian bashclub Edition' /etc/update-motd.d/20-bashclub && test ! -s /etc/motd && grep -q 'Debian bashclub Edition' /etc/issue && ! grep -q 'Debian GNU' /etc/issue && dpkg-divert --list /etc/issue | grep -q issue.debian && test -z \"\$(sh /etc/update-motd.d/50-bashclub-ssh)\""
+	check "Plymouth-Theme bashclub, quiet splash, motd und issue, kein SSH-Hinweis mit Schlüssel ($fw)" on "test \$(plymouth-set-default-theme) = bashclub && zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT | grep -q splash && grep -q '$PRODUCT_NAME' /etc/update-motd.d/20-bashclub && test ! -s /etc/motd && grep -q '$PRODUCT_NAME' /etc/issue && ! grep -q 'Debian GNU' /etc/issue && dpkg-divert --list /etc/issue | grep -q issue.debian && test -z \"\$(sh /etc/update-motd.d/50-bashclub-ssh)\""
 	check "Shell: bash-completion, Farben für root und admin ($fw)" on "dpkg -l bash-completion | grep -q ^ii && test -f /etc/bashclub/bashrc && grep -q /etc/bashclub/bashrc /root/.bashrc /home/admin/.bashrc"
 	# sanoid verlangt zfsutils-linux: Provides von openzfs-zfsutils muss reichen
 	check "fremdes Paket mit Depends zfsutils-linux installierbar ($fw)" on "apt-get install -s -q sanoid 2>&1 | grep -q '^Inst sanoid' && ! apt-get install -s -q sanoid 2>&1 | grep -q '^Inst zfsutils-linux'"
@@ -261,7 +264,7 @@ debs=$(dirname "$iso")/debs
 previous=""
 if want update && ls "$debs"/*.deb >/dev/null 2>&1; then
 	previous=/var/lib/vz/template/iso/bashclub-previous-testing.iso
-	if curl -fsS -o "$previous" https://repo.bashclub.org/iso/testing/bashclub-debian-trixie-latest-amd64.iso; then
+	if curl -fsS -o "$previous" "https://repo.bashclub.org/iso/testing/$PRODUCT_SLUG-trixie-latest-amd64.iso"; then
 		mkdir -p "$work/previous"
 		mount -o loop,ro "$previous" "$work/mnt" && cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/previous/"
 		umount "$work/mnt"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# ISO „Debian bashclub Edition“ bauen: Live-System mit unserem Kernel und
+# ISO bauen (Name aus product.env): Live-System mit unserem Kernel und
 # OpenZFS, startet auf tty1 den Installer (TUI). live-build läuft in einem
 # privilegierten Container debian:<suite> (chroot und Mounts).
 #   iso/build.sh <suite> <debs> <out>

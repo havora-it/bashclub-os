@@ -17,17 +17,17 @@ from pathlib import Path
 
 import yaml
 
-from bashclub_install import config as config_mod, network, plan, regions
+from bashclub_install import config as config_mod, network, plan, product, regions
 from bashclub_install.disks import human
 from bashclub_install.i18n import _, set_language
 
-TITLE = "Debian bashclub Edition"
+TITLE = product.NAME
 # Bildmarke als Textgrafik (whiptail zeigt keine Bilder)
-LOGO = """\
+LOGO = f"""\
    ╭───────╮
    │  >_   │   bashclub
-   ╰───────╯   Debian bashclub Edition"""
-BACKTITLE = ">_ bashclub  ·  Debian bashclub Edition"
+   ╰───────╯   {product.NAME}"""
+BACKTITLE = f">_ bashclub  ·  {product.NAME}"
 # Farben für whiptail; die Konsolenpalette legt die Markenfarben auf diese
 # Namen (bashclub-installer-tui): black #2a2c30, blue #3b3e44 (Grafit),
 # brown #f07d1a (Orange), lightgray #b8bbc0

@@ -1,3 +1,3 @@
-"""bashclub-install: Debian bashclub Edition auf ZFS installieren."""
+"""bashclub-install: das System auf ZFS installieren (Name in product.env)."""
 
 __version__ = "0.1.0"

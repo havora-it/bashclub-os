@@ -1,5 +1,5 @@
 [Unit]
-Description=Installer Debian bashclub Edition auf tty1
+Description=Installer @PRODUCT_NAME@ auf tty1
 # Nach console-setup: sonst setzt es die Schrift zurück, während der Assistent
 # schon gezeichnet hat (Größe des Terminals ändert sich, Dialog zerrissen)
 After=systemd-user-sessions.service network-online.target live-config.service console-setup.service keyboard-setup.service

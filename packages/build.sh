@@ -17,6 +17,7 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 	apt-get update -qq
 	DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends python3 gettext librsvg2-bin netpbm >/dev/null
 	cp -a /src /build && cd /build
+	. ./product.env
 	sh po/build.sh
 	version=$(sed -n "s/^__version__ = \"\(.*\)\"/\1/p" bashclub_install/__init__.py)+b$BUILD_NUMBER
 	python3 -m bashclub_install.system /tmp/roots /mok.der
@@ -53,12 +54,12 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 Conflicts: bashclub-branding
 Replaces: bashclub-branding
 Depends: plymouth
-" "Description: Branding von Debian bashclub Edition
+" "Description: Branding von $PRODUCT_NAME
  Name der Marke für Begrüßung und Anmeldung, /etc/issue, Plymouth-Theme.
  Andere Brandings (z. B. freehold-branding) ersetzen dieses Paket."
 	control bashclub-base all "Depends: bashclub-archive-keyring, bashclub-branding-default | bashclub-branding
 Recommends: mokutil, openssh-server, kmod
-" "Description: Grundsystem von Debian bashclub Edition
+" "Description: Grundsystem von $PRODUCT_NAME
  Begrüßung (motd) mit Hinweisen passend zu UEFI oder BIOS, Secure Boot, WLAN
  und SSH; Befehle bashclub-ssh-keyonly, bashclub-mok-enroll und
  bashclub-wifi-setup; Prompt und Farben der Shell; Zertifikat des

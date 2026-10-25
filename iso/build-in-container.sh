@@ -6,6 +6,9 @@ case ${CHANNEL:-} in
 testing | release) ;;
 *) echo "CHANNEL muss testing oder release sein" >&2; exit 1 ;;
 esac
+# Name des Produkts (product.env, docs/umbenennung.md)
+# shellcheck disable=SC1091
+. /src/product.env
 version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' /src/bashclub_install/__init__.py)
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext mtools dosfstools librsvg2-bin netpbm >/dev/null
@@ -29,7 +32,7 @@ proxy=""
 lb config --distribution "$suite" --archive-areas "main contrib non-free-firmware" \
 	--debian-installer none --linux-packages "linux-image-${abi%-amd64}" --linux-flavours amd64 --binary-images iso-hybrid \
 	--bootloaders "syslinux,grub-efi" --uefi-secure-boot enable --memtest memtest86+ \
-	--iso-volume "BASHCLUB_DEBIAN" --iso-application "Debian bashclub Edition" \
+	--iso-volume "$PRODUCT_VOLUME" --iso-application "$PRODUCT_NAME" \
 	--iso-publisher "bashclub" --apt-recommends false $proxy \
 	--bootappend-live "boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin" \
 	>/dev/null
@@ -46,13 +49,14 @@ sed -i -e 's/^set default=0$/set default=0\nset timeout=5/' -e '/^insmod play$/d
 	-e '/gfxpayload=keep/d' config/bootloaders/grub-pc/config.cfg
 sed -i 's/^timeout 0$/timeout 50/' config/bootloaders/isolinux/isolinux.cfg
 # bashclub-Branding: Splash mit Logo, Auswahl und Fortschritt in Orange
-cp /src/iso/branding/splash.svg config/bootloaders/splash.svg
+sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/branding/splash.svg >config/bootloaders/splash.svg
 sed -i -e 's/^title-text: .*/title-text: ""/' -e 's/selected_item_color= "#ffffff"/selected_item_color= "#f07d1a"/' \
 	-e 's/fg_color = "#ffffff"/fg_color = "#f07d1a"/' config/bootloaders/grub-pc/live-theme/theme.txt
 sed -i 's/#76a1d0ff/#fff07d1a/g' config/bootloaders/syslinux_common/stdmenu.cfg
 # Eigene Menüs: Deutsch (Standard), Englisch, Grafik-Kompatibilität, Memtest
-cp /src/iso/bootloaders/grub.cfg config/bootloaders/grub-pc/grub.cfg
-cp /src/iso/bootloaders/live.cfg.in config/bootloaders/syslinux_common/live.cfg.in
+sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/bootloaders/grub.cfg >config/bootloaders/grub-pc/grub.cfg
+sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/bootloaders/live.cfg.in >config/bootloaders/syslinux_common/live.cfg.in
+sed -i "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" config/includes.chroot/etc/systemd/system/bashclub-installer.service
 sed -i 's/Memory Diagnostic Tool (@MEMTEST_VERSION@)/Speichertest \/ Memory test (@MEMTEST_VERSION@)/; s/\^Memory Diagnostic Tool/^Speichertest \/ Memory test/' \
 	config/bootloaders/grub-pc/memtest.cfg config/bootloaders/syslinux_common/memtest.cfg
 sed -i '/memtest/Id' config/bootloaders/syslinux_common/utilities.cfg
@@ -75,6 +79,7 @@ done
 # Signierter Speichertest für das Bootmenü der ISO (Hook 9150), aus bashclub-zfsbootmenu
 dpkg-deb --fsys-tarfile /debs/bashclub-zfsbootmenu_*.deb |
 	tar -xO ./usr/lib/bashclub-zfsbootmenu/memtest86+x64.efi >config/includes.chroot/usr/share/bashclub-install/memtest86+x64.efi
+cp /src/product.env config/includes.chroot/usr/share/bashclub-install/
 cp -r /src/bashclub_install /src/schema /src/keys config/includes.chroot/usr/share/bashclub-install/
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
 # MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter
@@ -91,7 +96,7 @@ for po in /src/po/*.po; do
 	msgfmt --check -o "$mo/bashclub-install.mo" "$po"
 done
 lb build >/build/lb.log 2>&1 || { tail -40 /build/lb.log; exit 1; }
-iso="bashclub-debian-$suite-$CHANNEL-$version-$(date -u +%Y%m%d-%H%M)-amd64.iso"
+iso="$PRODUCT_SLUG-$suite-$CHANNEL-$version-$(date -u +%Y%m%d-%H%M)-amd64.iso"
 mv live-image-amd64.hybrid.iso "/out/$iso"
 cp /build/lb.log "/out/$iso.log"
 (cd /out && sha256sum "$iso" > "$iso.sha256")

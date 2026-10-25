@@ -251,20 +251,21 @@ def test_firmware_for_loaded_drivers(tmp_path):
 
 def test_motd_and_ssh_hint(tmp_path):
     import subprocess
+    from bashclub_install import product
     from bashclub_install.system import motd
     files = motd()
     welcome = files["20-bashclub"]
-    assert "Debian bashclub Edition" in welcome and "nmtui" in welcome
+    assert product.NAME in welcome and "nmtui" in welcome
     assert "Strg+X" in welcome and "Strg+P" not in welcome          # Power-Menü von ZBM
     import re
     plain = lambda text: re.sub(r"\x1b\[[0-9;]*m", "", text)
     out = plain(subprocess.run(["sh", "-c", welcome], capture_output=True, text=True).stdout)
-    assert "Root auf ZFS" in out and "Debian bashclub Edition (" in out
+    assert "Root auf ZFS" in out and f"{product.NAME} (" in out
     # Name der Marke aus dem Branding-Paket, Debian-Version aus os-release
     branded = welcome.replace("/usr/share/bashclub/branding.sh", str(tmp_path / "branding.sh"))
     (tmp_path / "branding.sh").write_text("BRAND_NAME='Freehold Office'\n")
     out = plain(subprocess.run(["sh", "-c", branded], capture_output=True, text=True).stdout)
-    assert "Freehold Office (" in out and "Debian bashclub Edition" not in out
+    assert "Freehold Office (" in out and product.NAME not in out
     # SSH-Kasten nur, solange sshd Passwörter annimmt
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -323,10 +324,11 @@ def test_plymouth_brings_what_its_initramfs_hook_needs():
 
 
 def test_issue_branding():
+    from bashclub_install import product
     from bashclub_install.system import issue
     text = issue()
     # agetty setzt die Debian-Version aus /etc/os-release ein
-    assert "Debian bashclub Edition (\\S{VERSION_CODENAME})" in text and "\\4" in text and "\\n" in text
+    assert f"{product.NAME} (\\S{{VERSION_CODENAME}})" in text and "\\4" in text and "\\n" in text
     assert "Freehold Office (" in issue("Freehold Office")
 
 
@@ -457,3 +459,17 @@ def test_package_roots_with_language_dispatch(tmp_path):
     assert lang({"LANG": "xx_XX.UTF-8"}) == "en"
     en = (base / "usr/lib/bashclub/l10n/en/bashclub-ssh-keyonly").read_text()
     assert "Please" in en or "sudo" in en
+
+
+def test_product_name_from_one_file():
+    """Der Name steht nur in product.env (docs/umbenennung.md): Code und
+    Übersetzungen enthalten ihn nicht fest."""
+    import subprocess
+    from pathlib import Path
+    from bashclub_install import product
+    root = Path(__file__).resolve().parent.parent
+    assert product.NAME and product.SLUG and " " not in product.SLUG
+    hits = subprocess.run(["grep", "-rIl", "--include=*.py", "--include=*.po", "--include=*.cfg", "--include=*.in",
+                           "--include=*.svg", "--include=*.service", product.NAME, "bashclub_install", "po", "iso"],
+                          cwd=root, capture_output=True, text=True).stdout.split()
+    assert [h for h in hits if not h.startswith("bashclub_install/locale/")] == []

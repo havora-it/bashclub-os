@@ -5,7 +5,8 @@ import shlex
 import sys
 from pathlib import Path
 
-from bashclub_install import __version__, config, console, disks as disks_mod, install, plan, regions, secureboot, wizard
+from bashclub_install import __version__, config, console, disks as disks_mod, install, plan, product, regions, secureboot, \
+    wizard
 from bashclub_install import i18n
 from bashclub_install.i18n import _
 
@@ -16,7 +17,7 @@ REBOOT = 11     # tui: neu starten (MOK-Schlüssel vorgemerkt)
 
 def parser():
     p = argparse.ArgumentParser(prog="bashclub-install",
-                                description="Debian bashclub Edition auf ZFS installieren.")
+                                description=f"{product.NAME} auf ZFS installieren.")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="command", required=True, metavar="BEFEHL")
     sub.add_parser("disks", help="Platten auflisten (by-id, Größe, Modell, Belegung)")

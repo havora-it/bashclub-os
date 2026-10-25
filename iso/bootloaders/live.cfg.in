@@ -1,12 +1,12 @@
 label live-de
-	menu label ^Debian bashclub Edition installieren (Deutsch)
+	menu label ^@PRODUCT_NAME@ installieren (Deutsch)
 	menu default
 	linux @LINUX@
 	initrd @INITRD@
 	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0
 
 label live-en
-	menu label ^Install Debian bashclub Edition (English, US keyboard)
+	menu label ^Install @PRODUCT_NAME@ (English, US keyboard)
 	linux @LINUX@
 	initrd @INITRD@
 	append boot=live components noprompt timezone=Europe/Berlin locales=en_US.UTF-8 keyboard-layouts=us console=ttyS0,115200 console=tty0
