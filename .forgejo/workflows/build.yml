@@ -60,6 +60,18 @@ jobs:
           rm -rf .own
           BUILD_NUMBER=${{ github.run_number }} MOK_CERT=.ci/keys/bashclub-mok-test.der sh packages/build.sh "$SUITE" .own
           cp .own/*.deb .debs/
+      - name: Quellen der eigenen Pakete
+        if: steps.check.outputs.build == 'true'
+        run: |
+          # Quellcode am selben Ort wie die Binärdateien (bashclub-ci ci/sources.py):
+          # Repo-Stand als Archiv, ein Manifest je Paket
+          rm -rf .sources .sources-*.entries && mkdir .sources
+          commit=$(git rev-parse --short=12 HEAD)
+          git archive --prefix="bashclub-os-$commit/" HEAD | xz >.sources-own.tar.xz
+          python3 .ci/ci/sources.py own .sources "bashclub/bashclub-os/bashclub-os-$commit.tar.xz" .sources-own.tar.xz .sources-own.entries
+          for deb in .own/*.deb; do
+            python3 .ci/ci/sources.py manifest .sources deb "$(dpkg-deb -f "$deb" Package)" "$(dpkg-deb -f "$deb" Version)" .sources-own.entries
+          done
       - name: ISO bauen
         if: steps.check.outputs.build == 'true'
         run: |
@@ -67,6 +79,18 @@ jobs:
           case "$GITHUB_REF" in refs/tags/*) channel=release ;; *) channel=testing ;; esac
           rm -rf .out
           MOK_CERT=.ci/keys/bashclub-mok-test.der CHANNEL=$channel sh iso/build.sh "$SUITE" .debs .out
+      - name: Quellen der ISO
+        if: steps.check.outputs.build == 'true'
+        run: |
+          # Debian-Quellen aller Pakete der ISO in genau diesen Versionen, eigene
+          # Pakete über ihre Manifeste; Manifest unter dem Namen der ISO und des Alias
+          . ./versions-current
+          . ./product.env
+          case "$GITHUB_REF" in refs/tags/*) repo=iso-release ;; *) repo=iso-testing ;; esac
+          iso=$(cd .out && ls *.iso)
+          python3 .ci/ci/sources.py debian "$SUITE" ".out/$iso.packages" .sources .sources-iso.entries
+          python3 .ci/ci/sources.py manifest .sources file "$repo" "$iso" .sources-iso.entries
+          python3 .ci/ci/sources.py manifest .sources file "$repo" "$PRODUCT_SLUG-$SUITE-latest-amd64.iso" .sources-iso.entries
       - name: VM-Test auf pvebuild
         if: steps.check.outputs.build == 'true'
         run: |
@@ -76,6 +100,13 @@ jobs:
           # Update-Teil: vorige testing-ISO installieren, dann diese Pakete per apt
           ln .debs/*.deb .pack/debs/
           tar -C .pack -ch . | ssh -o BatchMode=yes root@10.91.0.1 iso
+      - name: Quellen nach Pulp (vor den Binärdateien)
+        if: steps.check.outputs.build == 'true'
+        env:
+          PULP_URL: ${{ secrets.PULP_URL }}
+          PULP_USER: ${{ secrets.PULP_USER }}
+          PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
+        run: python3 .ci/ci/sources.py publish .sources
       - name: Eigene Pakete nach apt
         if: steps.check.outputs.build == 'true'
         env:
@@ -122,3 +153,10 @@ jobs:
             cp ../.inputs "$PRODUCT_SLUG-$SUITE-latest-amd64.inputs"
             sh ../.ci/ci/pulp.sh file "$repo" "$PRODUCT_SLUG-$SUITE-latest-amd64.inputs"
           fi
+      - name: Quellen nicht mehr veröffentlichter Binärdateien entfernen
+        if: steps.check.outputs.build == 'true'
+        env:
+          PULP_URL: ${{ secrets.PULP_URL }}
+          PULP_USER: ${{ secrets.PULP_USER }}
+          PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
+        run: python3 .ci/ci/sources.py prune

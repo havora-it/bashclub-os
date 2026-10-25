@@ -30,7 +30,22 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 	control() { # <paket> <architektur> <felder> <beschreibung>
 		root=/tmp/roots/$1
 		mkdir -p "$root/DEBIAN" "$root/usr/share/doc/$1"
-		cp LICENSE "$root/usr/share/doc/$1/copyright"
+		# Maschinenlesbar (DEP-5), mit Verweis auf die Quellen genau dieser Version
+		cat >"$root/usr/share/doc/$1/copyright" <<C
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: bashclub-os
+Upstream-Contact: Thorsten Spille <thorsten@bashclub.org>
+Source: https://code.bashclub.org/bashclub/bashclub-os
+Comment: Quellcode zu genau dieser Version:
+ https://repo.bashclub.org/sources/manifests/deb/$1_$version.sources
+
+Files: *
+Copyright: 2026 Thorsten Spille <thorsten@bashclub.org> und bashclub-Mitwirkende
+License: GPL-3.0-or-later
+
+License: GPL-3.0-or-later
+$(sed -e "s/^$/./" -e "s/^/ /" LICENSE)
+C
 		for s in preinst postinst postrm; do
 			if [ -f "packages/$1/$s" ]; then install -m 0755 "packages/$1/$s" "$root/DEBIAN/$s"; fi
 		done

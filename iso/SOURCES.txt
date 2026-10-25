@@ -1,0 +1,29 @@
+@PRODUCT_NAME@ – Quellcode / Source code
+=========================================
+
+Deutsch
+-------
+Dieses Abbild besteht aus freier Software unter u. a. GPL, LGPL und CDDL.
+Den vollständigen Quellcode aller enthaltenen Pakete in genau diesen
+Versionen gibt es am selben Ort wie das Abbild. Die Liste aller Pakete mit
+ihren Quellen und Prüfsummen (SHA-256):
+
+  @MANIFEST@
+
+Die Dateien selbst liegen unter https://repo.bashclub.org/sources/ (Pfade wie
+in der Liste). Die Lizenz jedes Pakets steht im Live-System unter
+/usr/share/doc/<paket>/copyright. Eigener Code von bashclub (GPL-3.0):
+https://code.bashclub.org/bashclub
+
+English
+-------
+This image consists of free software under licenses such as GPL, LGPL and
+CDDL. The complete source code of all included packages in exactly these
+versions is available from the same place as the image. List of all packages
+with their sources and SHA-256 checksums:
+
+  @MANIFEST@
+
+The files are located below https://repo.bashclub.org/sources/ (paths as in
+the list). Each package's license is in /usr/share/doc/<package>/copyright in
+the live system. bashclub's own code (GPL-3.0): https://code.bashclub.org/bashclub

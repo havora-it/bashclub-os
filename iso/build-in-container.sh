@@ -95,9 +95,25 @@ for po in /src/po/*.po; do
 	mkdir -p "$mo"
 	msgfmt --check -o "$mo/bashclub-install.mo" "$po"
 done
-lb build >/build/lb.log 2>&1 || { tail -40 /build/lb.log; exit 1; }
 iso="$PRODUCT_SLUG-$suite-$CHANNEL-$version-$(date -u +%Y%m%d-%H%M)-amd64.iso"
+# Hinweis auf den Quellcode im Wurzelverzeichnis der ISO; die Quellen
+# veröffentlicht die CI vor der ISO (bashclub-ci ci/sources.py)
+manifest="https://repo.bashclub.org/sources/manifests/file/iso-$CHANNEL/$iso.sources"
+mkdir -p config/includes.binary
+sed -e "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" -e "s|@MANIFEST@|$manifest|g" /src/iso/SOURCES.txt >config/includes.binary/SOURCES.txt
+lb build >/build/lb.log 2>&1 || { tail -40 /build/lb.log; exit 1; }
 mv live-image-amd64.hybrid.iso "/out/$iso"
 cp /build/lb.log "/out/$iso.log"
+# Alle Pakete, aus denen etwas auf der ISO landet: Live-System, was
+# live-build für die Bootloader im chroot installiert hat, MokManager (shim-
+# helpers) und die Pakete für die Zielinstallation; Quellen dazu: ci/sources.py
+{
+	awk '{print $1, $2}' binary/live/filesystem.packages
+	sed -n 's/^Unpacking \([^ :]*\)[^ ]* (\([^)]*\)).*/\1 \2/p' /build/lb.log
+	for deb in /tmp/shim-helpers-amd64-signed_*.deb config/includes.chroot/usr/share/bashclub-install/packages/*.deb; do
+		dpkg-deb -f "$deb" Package Version | paste -sd ' '
+	done
+} | sed 's/:[a-z0-9]* / /' | sort -u >"/out/$iso.packages"
+[ "$(wc -l <"/out/$iso.packages")" -gt 100 ] || { echo "Paketliste der ISO unvollständig" >&2; exit 1; }
 (cd /out && sha256sum "$iso" > "$iso.sha256")
 ls -la "/out/$iso"
