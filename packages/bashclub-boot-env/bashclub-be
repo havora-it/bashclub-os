@@ -182,8 +182,9 @@ on_esps() {
 # Rückfall-BE
 probe_ready() {
 	grep -qx probe-boot "$ZBM_FEATURES" 2>/dev/null || { warn "ZFSBootMenu ohne Probe-Boot (bashclub-zfsbootmenu zu alt)"; return 1; }
-	states=$(bashclub-zbm-update --list 2>/dev/null | grep -E ': (aktuell|veraltet|fehlt)$' || true)
-	if [ -z "$states" ] || printf '%s\n' "$states" | grep -qv ': aktuell$'; then
+	# Zeilen „<esp>: aktuell“, mit BIOS-Einrichtung „<esp>: aktuell, BIOS“
+	states=$(bashclub-zbm-update --list 2>/dev/null | grep -E ': (aktuell|veraltet|fehlt)(,|$)' || true)
+	if [ -z "$states" ] || printf '%s\n' "$states" | grep -qvE ': aktuell(,|$)'; then
 		warn "nicht jede ESP hat das aktuelle ZFSBootMenu (bashclub-zbm-update)"
 		return 1
 	fi

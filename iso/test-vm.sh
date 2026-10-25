@@ -244,8 +244,10 @@ part_update() {
 	on "mkdir -p /root/update"
 	# shellcheck disable=SC2086
 	scp $ssh_opts -q "$debs"/*.deb "root@$installed:/root/update/"
-	# Ohne Terminal: Rückfragen von dpkg (Konfigurationsdateien) ließen das Update scheitern
-	check "Pakete dieses Builds per apt, ohne Rückfragen" on "apt-get update -q >/dev/null 2>&1; apt-get install -y -q /root/update/*.deb </dev/null >/root/update.log 2>&1; r=\$?; tail -3 /root/update.log; ! grep -q -e 'Configuration file' -e Konfigurationsdatei /root/update.log && exit \$r"
+	# Ohne Terminal: Rückfragen von dpkg (Konfigurationsdateien) ließen das Update
+	# scheitern; erkannt an der Auswahl „[default=N]“ bzw. „[Vorgabe=N]“, nicht am
+	# Wort „Konfigurationsdatei“ (steht auch in „Neue Version … wird installiert“)
+	check "Pakete dieses Builds per apt, ohne Rückfragen" on "apt-get update -q >/dev/null 2>&1; apt-get install -y -q /root/update/*.deb </dev/null >/root/update.log 2>&1; r=\$?; tail -3 /root/update.log; ! grep -q -e 'default=N' -e 'Vorgabe=N' /root/update.log && exit \$r"
 	check "alle Pakete in der Version dieses Builds" on "for d in /root/update/*.deb; do p=\$(dpkg-deb -f \$d Package); test \"\$(dpkg-query -W -f '\${Version}' \$p)\" = \"\$(dpkg-deb -f \$d Version)\" || { echo \$p; exit 1; }; done"
 	check "ZBM auf beiden ESPs aktuell, Dateien gehören den Paketen" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! ls /usr/local/sbin/bashclub-* 2>/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && dpkg -S /etc/update-motd.d/20-bashclub >/dev/null"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
