@@ -52,7 +52,7 @@ def sources(config):
     suite, mirror = config["suite"], config["mirror"]
     components = " ".join(config["components"])
     security = mirror.replace("/debian", "/debian-security") if mirror.endswith("/debian") else \
-        "http://security.debian.org/debian-security"
+        "https://security.debian.org/debian-security"
     result = {"debian.sources":
               f"Types: deb\nURIs: {mirror}\nSuites: {suite} {suite}-updates\nComponents: {components}\n"
               "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\n"

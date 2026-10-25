@@ -56,7 +56,7 @@
     "mirror": {
       "type": "string",
       "pattern": "^https?://",
-      "default": "http://deb.debian.org/debian",
+      "default": "https://deb.debian.org/debian",
       "description": "Debian-Spiegel für debootstrap und apt"
     },
     "components": {

@@ -504,3 +504,12 @@ def test_motd_and_issue_after_probe_fallback(tmp_path):
     assert "bashclub-be ack" in run() and "vorige Stand" in run()
     issue = run("--issue")
     assert issue.startswith("\\e{red}") and "vorige Stand" in issue and "\033" not in issue
+
+
+def test_debian_sources_https_by_default(config, disks):
+    from bashclub_install.install import sources
+    cfg, _ = check(config, disks)                                         # Vorgabe aus dem Schema
+    text = sources(cfg)["debian.sources"]
+    assert "URIs: https://deb.debian.org/debian\n" in text and "URIs: https://deb.debian.org/debian-security\n" in text
+    cfg["mirror"] = "https://mirror.example.org/pub/linux/debian-archive"  # Mirror ohne /debian am Ende
+    assert "URIs: https://security.debian.org/debian-security\n" in sources(cfg)["debian.sources"]

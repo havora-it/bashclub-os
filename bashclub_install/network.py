@@ -19,7 +19,7 @@ from pathlib import Path
 from bashclub_install import clock
 from bashclub_install.i18n import _
 
-PROBE_URL = "http://deb.debian.org/debian/"
+PROBE_URL = "https://deb.debian.org/debian/"
 DEFAULT_DNS = ["9.9.9.9", "149.112.112.112"]
 ETHERNET, WIFI = "ethernet", "wifi"
 CONNECTION = "bashclub"

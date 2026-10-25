@@ -34,6 +34,7 @@ lb config --distribution "$suite" --archive-areas "main contrib non-free-firmwar
 	--bootloaders "syslinux,grub-efi" --uefi-secure-boot enable --memtest memtest86+ \
 	--iso-volume "$PRODUCT_VOLUME" --iso-application "$PRODUCT_NAME" \
 	--iso-publisher "bashclub" --apt-recommends false $proxy \
+	--mirror-binary https://deb.debian.org/debian/ --mirror-binary-security https://security.debian.org/debian-security/ \
 	--bootappend-live "boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin" \
 	>/dev/null
 cp -r /src/iso/config/. config/
