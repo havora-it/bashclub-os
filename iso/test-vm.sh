@@ -288,7 +288,10 @@ part_probe() {
 	sleep 20
 	check "Neustart zur Probe (/root liegt außerhalb der BEs, das Protokoll bleibt)" rebooted "$boot"
 	check "Probe vorbereitet: Rückfall-BE geklont" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /root/reboot-1.log"
-	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Watchdog-Treiber geladen" on "test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && systemctl is-active -q bashclub-be-confirm.service && bashclub-be status | grep -q 'Probe: keine' && grep -q 'bashclub.probe=1' /proc/cmdline && lsmod | grep -q ^i6300esb && zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-'"
+	check "Probe-Start: Kernel-Zeile mit bashclub.probe=1, Watchdog-Treiber gesperrt" on "grep -q 'bashclub.probe=1' /proc/cmdline && grep -q 'modprobe.blacklist=i6300esb' /proc/cmdline"
+	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand gelöscht" on "systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-'"
+	check "Watchdog-Treiber nach der Bestätigung geladen" on "lsmod | grep -q ^i6300esb"
+	on "systemctl status --no-pager bashclub-be-confirm.service | tail -5" | sed 's/^/       /'
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	sleep 150
 	check "kein Watchdog-Reset nach der Bestätigung (150 s > 120 s)" sh -c "test \"\$(timeout 30 ssh $ssh_opts root@$installed cat /proc/sys/kernel/random/boot_id)\" = '$boot'"

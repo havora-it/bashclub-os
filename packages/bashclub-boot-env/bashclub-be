@@ -238,7 +238,7 @@ LINE
 		say "Probe-Boot bestätigt: $new ist bootfs."
 		logger -t bashclub-be -p notice "Probe-Boot bestätigt: $new ist bootfs" || true
 	else
-		msg="$(date '+%Y-%m-%d %H:%M'): Probe von $new nicht bestätigt (Versuch $tries), läuft auf ${running:-?}; bootfs bleibt $old"
+		msg="$(date '+%Y-%m-%d %H:%M'): Probe von $new nicht bestätigt (Zustand $tries), läuft auf ${running:-?}; bootfs bleibt $old"
 		printf '%s\n' "$msg" >"$LIB/probe-failed"
 		warn "$msg"
 		logger -t bashclub-be -p err "$msg" || true

@@ -5,6 +5,8 @@ Wants=boot-complete.target
 
 [Service]
 Type=oneshot
+# Ergebnis bleibt sichtbar: active = bestätigt bzw. nichts zu tun, failed = Rückfall
+RemainAfterExit=yes
 ExecStart=/usr/sbin/bashclub-be confirm
 
 [Install]
