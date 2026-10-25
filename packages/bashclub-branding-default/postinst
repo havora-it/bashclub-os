@@ -1,6 +1,8 @@
 #!/bin/sh
 # Plymouth-Theme bashclub als Standard; das initramfs braucht es für den
 # frühen Splash. Im Installer baut bashclub-install das initramfs selbst.
+# plymouth ist Depends: dpkg richtet es vorher ein, sonst sähe es seine von
+# plymouth-set-default-theme geänderte plymouthd.conf und fragte nach.
 set -e
 if [ "$1" = configure ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
 	plymouth-set-default-theme bashclub

@@ -182,7 +182,9 @@ class Runner:
         self.log.write(f"$ {shlex.join(argv)}\n")
         self.log.flush()
         try:
+            # Ohne Eingabe: Eine Rückfrage (z. B. von dpkg) endet sofort statt ewig zu warten
             result = subprocess.run(argv, input=input, text=True, stdout=self.log, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL if input is None else None,
                                     env={**os.environ, "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C.UTF-8",
                                          # postinst unserer Pakete: ESPs, initramfs macht der Installer
                                          "BASHCLUB_INSTALL": "1"})
@@ -236,7 +238,11 @@ def install(config, disks, packages_dir, runner, out=print):
         for f in packages:
             shutil.copy(f, cache)
         runner.chroot(["apt-get", "update", "-qq"])
+        # Plymouth vor dem Branding (Depends); geänderte Konfigurationsdateien ohne
+        # Rückfrage: Standard, sonst die vorhandene Fassung (gesehen 2026-10-25:
+        # plymouthd.conf, die Installation wartete auf eine Antwort)
         runner.chroot(["apt-get", "install", "-y", "-q", "--no-install-recommends",
+                       "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
                        *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
                        *microcode(Path("/proc/cpuinfo").read_text(), config["components"]), *firmware_packages,
                        *wifi_packages(config),
