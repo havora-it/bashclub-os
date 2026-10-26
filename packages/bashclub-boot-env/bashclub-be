@@ -30,7 +30,7 @@
 #       ohne Probe-Boot
 #   bashclub-be confirm
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
-#       auf das neue BE, ältere Rückfall-BEs löschen) oder den Rückfall
+#       auf das neue BE, Rückfall-BEs löschen) oder den Rückfall
 #       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1); misst
 #       außerdem bei jedem Start die Startdauer (WATCHDOG_SEC=auto). Ein
 #       Rückfall steht bis zum Quittieren in motd und /etc/issue.d
@@ -359,10 +359,11 @@ LINE
 		if [ "$(zfs get -H -o value origin "$new")" != - ]; then
 			zfs promote "$new" || warn "zfs promote $new gescheitert"
 		fi
-		# Ältere Rückfall-BEs löschen; das eben angelegte bleibt bis zur
-		# nächsten Probe, das laufende (new) bleibt immer
+		# Rückfall-BEs löschen, auch das eben angelegte: Der neue Stand ist
+		# durchgestartet, zurück geht es weiter über die Snapshots (der Stand
+		# vor dem Update bleibt als Snapshot im BE). Das laufende bleibt immer
 		zfs list -H -o name,"$PROP" -d 1 -t filesystem "${new%/*}" |
-			awk -v keep="$old" -v running="$new" '$2 == "fallback" && $1 != keep && $1 != running {print $1}' |
+			awk -v running="$new" '$2 == "fallback" && $1 != running {print $1}' |
 			while read -r fs; do zfs destroy -r "$fs" && say "gelöscht: $fs"; done
 		say "Probe-Boot bestätigt: $new ist bootfs."
 		logger -t bashclub-be -p notice "Probe-Boot bestätigt: $new ist bootfs" || true

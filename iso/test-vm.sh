@@ -297,7 +297,7 @@ part_probe() {
 	check "Neustart zur Probe (systemctl reboot)" rebooted "$boot"
 	check "Probe beim Herunterfahren vorbereitet: Rückfall-BE geklont" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare"
 	check "Probe-Start: Kernel-Zeile mit bashclub.probe=1, Watchdog-Treiber gesperrt" on "grep -q 'bashclub.probe=1' /proc/cmdline && grep -q 'modprobe.blacklist=i6300esb' /proc/cmdline"
-	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand gelöscht" on "systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-'"
+	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand und Rückfall-BE gelöscht, Snapshot vor dem Update bleibt" on "systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-' && zfs list -H -t snapshot -o name rpool/ROOT/debian | grep -q '@apt-'"
 	check "Watchdog-Treiber nach der Bestätigung geladen" on "lsmod | grep -q ^i6300esb"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	sleep 105
@@ -335,7 +335,7 @@ part_hang() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart zur Probe aus dem Rückfall-BE" rebooted "$boot"
-	check "Probe aus dem Rückfall-BE bestätigt: läuft weiter, ist bootfs, nicht mehr als Rückfall markiert" on "test \$(findmnt -no SOURCE /) = $cur && test \$(zpool get -H -o value bootfs rpool) = $cur && test \$(zfs get -H -o value org.bashclub:be $cur) = - && test \$(zfs list -H -o name -d 1 rpool/ROOT | grep -c /fallback-) = 2"
+	check "Probe aus dem Rückfall-BE bestätigt: läuft weiter, ist bootfs, nicht mehr als Rückfall markiert" on "test \$(findmnt -no SOURCE /) = $cur && test \$(zpool get -H -o value bootfs rpool) = $cur && test \$(zfs get -H -o value org.bashclub:be $cur) = - && test \$(zfs list -H -o name,org.bashclub:be -d 1 rpool/ROOT | grep -c fallback\$) = 0"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
 }
 
