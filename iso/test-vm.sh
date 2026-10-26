@@ -309,8 +309,8 @@ grub_config() { # $1: URL der Antwortdatei
 	# home hält den Countdown an und bleibt auf dem ersten Eintrag (up sprang
 	# vom ersten auf den letzten, Memtest). Erst dann e: zu früh gedrückt landen die
 	# folgenden Zeichen im Menü, c öffnet dort die Kommandozeile
-	# Messwerte in grub-spot.log: Menü 2a2c30 (steht nur 5 s), Editor 000000
-	: >"$work/grub-spot.log"
+	# Messwerte in grub-spot.log (je Versuch angehängt): Menü 2a2c30 (steht nur 5 s), Editor 000000
+	echo "== $(date +%T) grub_config $1" >>"$work/grub-spot.log"
 	for _ in $(seq 150); do
 		qm sendkey "$vmid" home >/dev/null 2>&1
 		spot=$(grub_spot)
@@ -343,7 +343,10 @@ grub_config() { # $1: URL der Antwortdatei
 		qm sendkey "$vmid" "$k"
 	done
 	sleep 1
-	screen "$work/grub-edit.ppm"
+	# Je Versuch ein Bild: zeigt, ob der Text im Editor oder im Menü landete
+	# (Hotkeys d, e, g, m, k, f starten dort Einträge)
+	n=$(grep -c '^== ' "$work/grub-spot.log")
+	screen "$work/grub-edit-$n.ppm"
 	qm sendkey "$vmid" f10
 }
 
@@ -367,10 +370,11 @@ part_sbprobe() {
 	sleep 2
 	qm sendkey "$vmid" ret
 	check "MokManager bedient" wait "$enroll"
-	# Unter Last (alle Teile gleichzeitig) verpasst grub_config das Menü
-	# manchmal, dann startet die ISO ohne Antwortdatei. Erkennbar daran, dass
+	# Manchmal landet der Text von grub_config nicht im Editor (Ursache noch
+	# offen, Lauf 28: Memtest gestartet), dann startet die ISO ohne Antwortdatei. Erkennbar daran, dass
 	# niemand install-sb.yaml abholt: VM zurücksetzen, nach MokManager kommt
 	# shim direkt wieder ins GRUB-Menü
+	: >"$work/grub-spot.log"
 	for try in 1 2 3; do
 		grub_config "http://$web:$port/install-sb.yaml"
 		fetched
