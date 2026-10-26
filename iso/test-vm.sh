@@ -306,16 +306,18 @@ fetched() {
 }
 grub_config() { # $1: URL der Antwortdatei
 	# Auf das Menü warten (die Zeit bis dahin schwankt nach MokManager);
-	# up hält den Countdown an. Erst dann e: zu früh gedrückt landen die
+	# home hält den Countdown an und bleibt auf dem ersten Eintrag (up sprang
+	# vom ersten auf den letzten, Memtest). Erst dann e: zu früh gedrückt landen die
 	# folgenden Zeichen im Menü, c öffnet dort die Kommandozeile
 	# Messwerte in grub-spot.log: Menü 2a2c30 (steht nur 5 s), Editor 000000
 	: >"$work/grub-spot.log"
 	for _ in $(seq 150); do
-		qm sendkey "$vmid" up >/dev/null 2>&1
+		qm sendkey "$vmid" home >/dev/null 2>&1
 		spot=$(grub_spot)
 		echo "$(date +%T) $spot" >>"$work/grub-spot.log"
 		[ "$spot" = 2a2c30 ] && break
 	done
+	qm sendkey "$vmid" home
 	qm sendkey "$vmid" e
 	for _ in $(seq 10); do
 		spot=$(grub_spot)
@@ -523,6 +525,10 @@ sed -e 's/bashclub-update/bashclub-sb/' -e 's/:58/:61/' -e 's/10.91.0.158/10.91.
 : >"$work/httpd.log"
 python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>"$work/httpd.log" &
 httpd=$!
+# Ein übrig gebliebener Server auf dem Port (abgebrochener Lauf) lieferte
+# zwar aus, aber ohne Protokoll: Teil 8 sähe keinen Abruf
+sleep 1
+kill -0 "$httpd" 2>/dev/null || { echo "Webserver auf $web:$port startet nicht:" >&2; tail -1 "$work/httpd.log" >&2; exit 1; }
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
 trap 'kill $httpd 2>/dev/null; [ -n "$previous" ] && rm -f "$previous"' EXIT
 
