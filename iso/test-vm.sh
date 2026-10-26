@@ -16,7 +16,9 @@
 #  7. Probe-Boot (Watchdog i6300esb, zwei VMs parallel): 9258 Neustart nach
 #     Update bestätigt das neue BE, Kernel-Panic fällt zurück; 9259 Hänger
 #     fällt per Watchdog zurück, Quittieren, Probe aus dem Rückfall-BE
-#   ONLY=start,install,secureboot,network,mokmanager,update,probe: nur diese Teile (Komma-Liste)
+#  8. Secure Boot (9260): Schlüssel aus dem ISO-Menü, Installation über GRUB
+#     mit Antwortdatei, Start über shim → ZBM, Probe-Boot (kexec unter Lockdown)
+#   ONLY=start,install,secureboot,network,mokmanager,update,probe,sbprobe: nur diese Teile (Komma-Liste)
 # Statt fester Wartezeiten wird abgefragt (Bildschirmfoto, serielle Konsole).
 set -u
 iso=$1
@@ -278,6 +280,69 @@ part_update() {
 }
 
 # Probe-Boot mit Rückfall (bashclub-be reboot, ZBM-Hooks), Watchdog i6300esb
+# Im GRUB-Menü der ISO (Zeitlimit 5 s) den ersten Eintrag bearbeiten und die
+# Antwortdatei anhängen: unter Secure Boot gibt es keinen Direktstart des
+# Kernels (-kernel), nur shim → signiertes GRUB
+grub_config() { # $1: URL der Antwortdatei
+	for _ in $(seq 25); do
+		sleep 1
+		qm sendkey "$vmid" up >/dev/null 2>&1
+	done
+	qm sendkey "$vmid" e
+	sleep 1
+	qm sendkey "$vmid" ctrl-e
+	printf ' bashclub.config=%s\n' "$1" | fold -w1 | while IFS= read -r c; do
+		case $c in
+		[a-z0-9]) k=$c ;;
+		' ') k=spc ;;
+		.) k=dot ;;
+		/) k=slash ;;
+		:) k=shift-semicolon ;;
+		=) k=equal ;;
+		-) k=minus ;;
+		_) k=shift-minus ;;
+		*) echo "grub_config: Zeichen $c nicht abgebildet" >&2; exit 1 ;;
+		esac
+		qm sendkey "$vmid" "$k"
+	done
+	qm sendkey "$vmid" f10
+}
+
+# Secure Boot (Microsoft-Schlüssel, bashclub-Schlüssel aus dem ISO-Menü):
+# Installation, Start über shim → ZBM → Debian-Kernel, Probe-Boot mit kexec
+# unter Lockdown (VM 9260)
+part_sbprobe() {
+	echo "== 8. Secure Boot: Installation und Probe-Boot (shim → ZBM → kexec unter Lockdown)"
+	fresh_vm ovmf
+	qm set "$vmid" --delete efidisk0 >/dev/null
+	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
+	qm set "$vmid" --watchdog model=i6300esb,action=reset >/dev/null
+	qm start "$vmid"
+	for _ in $(seq 15); do
+		sleep 1
+		qm sendkey "$vmid" k >/dev/null 2>&1
+	done
+	check "Schlüssel aus dem ISO-Menü vorgemerkt ($work/sb-mok.ppm)" wizard "$work/sb-mok.ppm"
+	python3 "$tests/mokenroll.py" "$vmid" bashclub "$work/sb-mok-serial.log" >"$work/sb-mok.out" 2>&1 &
+	enroll=$!
+	sleep 2
+	qm sendkey "$vmid" ret
+	check "MokManager bedient" wait "$enroll"
+	grub_config "http://$web:$port/install-sb.yaml"
+	check "Installation unter Secure Boot endet mit Ausschalten" stopped 300
+	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
+	qm start "$vmid"
+	check "installiertes System erreichbar (shim → ZBM → Kernel)" reachable
+	check "Secure Boot an, Lockdown, ZFS-Modul geladen" on "mokutil --sb-state | grep -q 'SecureBoot enabled' && grep -q '\[integrity\]\|\[confidentiality\]' /sys/kernel/security/lockdown && lsmod | grep -q ^zfs"
+	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=90/' /etc/bashclub/boot-env.conf"
+	on "apt-get install -y -q hello </dev/null >/dev/null 2>&1"
+	boot=$(on cat /proc/sys/kernel/random/boot_id)
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 20
+	check "Neustart zur Probe unter Secure Boot" rebooted "$boot"
+	check "Probe unter Secure Boot bestätigt (kexec unter Lockdown)" on "grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && mokutil --sb-state | grep -q 'SecureBoot enabled'"
+}
+
 # Gemeinsamer Anfang der Probe-Boot-Teile: Installation mit Watchdog
 # i6300esb, kurzes festes Probe-Fenster (90 s) für die Tests
 probe_vm() { # $1: Antwortdatei
@@ -405,6 +470,8 @@ sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.
 	"$work/www/install-update.yaml" >"$work/www/install-probe.yaml"
 sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' -e '1a updates: {auto: true, reboot: window}' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe2.yaml"
+sed -e 's/bashclub-update/bashclub-sb/' -e 's/:58/:61/' -e 's/10.91.0.158/10.91.0.161/' -e '1a updates: {auto: true, reboot: window}' \
+	"$work/www/install-update.yaml" >"$work/www/install-sb.yaml"
 python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
 httpd=$!
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
@@ -434,6 +501,7 @@ want mokmanager && run 9256 57 part_mokmanager
 [ -n "$previous" ] && run 9257 58 part_update
 want probe && run 9258 59 part_probe
 want probe && run 9259 60 part_hang
+want sbprobe && run 9260 61 part_sbprobe
 # Nur auf die Teile warten: ein nacktes wait wartete auch auf den Webserver
 # shellcheck disable=SC2086
 wait $pids
