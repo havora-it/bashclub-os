@@ -272,7 +272,7 @@ part_update() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart nach dem Update" rebooted "$boot"
-	check "Ältere Installation: bashclub-updates per Update mit Vorgaben (04:00, Neustart bei Bedarf 04:30)" on "dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | grep -q 'OnCalendar=\*-\*-\* 04:00:00'"
+	check "Nach dem Update: bashclub-updates mit Vorgaben (04:00, Neustart bei Bedarf 04:30)" on "dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | grep -q 'OnCalendar=\*-\*-\* 04:00:00'"
 	backup=$(on "efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1 (vorige Version).*/\\1/p'")
 	if [ -n "$backup" ]; then
 		on "efibootmgr -q -n $backup && (sleep 1; systemctl reboot) >/dev/null 2>&1 &"
@@ -284,16 +284,39 @@ part_update() {
 }
 
 # Probe-Boot mit Rückfall (bashclub-be reboot, ZBM-Hooks), Watchdog i6300esb
+# Farbe links unten im GRUB-Bild (15 % / 75 %): Hintergrund #2a2c30 im Menü,
+# schwarz im Editor-Kasten und vor dem Menü
+grub_spot() {
+	screen "$work/grub.ppm"
+	sleep 1
+	python3 -c "
+d = open('$work/grub.ppm', 'rb').read().split(b'\\n', 3); w, h = map(int, d[1].split())
+i = (int(h * 0.75) * w + int(w * 0.15)) * 3; print('%02x%02x%02x' % tuple(d[3][i:i + 3]))" 2>/dev/null
+}
 # Im GRUB-Menü der ISO (Zeitlimit 5 s) den ersten Eintrag bearbeiten und die
 # Antwortdatei anhängen: unter Secure Boot gibt es keinen Direktstart des
 # Kernels (-kernel), nur shim → signiertes GRUB
 grub_config() { # $1: URL der Antwortdatei
-	for _ in $(seq 25); do
-		sleep 1
+	# Auf das Menü warten (die Zeit bis dahin schwankt nach MokManager);
+	# up hält den Countdown an. Erst dann e: zu früh gedrückt landen die
+	# folgenden Zeichen im Menü, c öffnet dort die Kommandozeile
+	# Messwerte in grub-spot.log: Menü 2a2c30 (steht nur 5 s), Editor 000000
+	: >"$work/grub-spot.log"
+	for _ in $(seq 150); do
 		qm sendkey "$vmid" up >/dev/null 2>&1
+		spot=$(grub_spot)
+		echo "$(date +%T) $spot" >>"$work/grub-spot.log"
+		[ "$spot" = 2a2c30 ] && break
 	done
 	qm sendkey "$vmid" e
-	sleep 1
+	for _ in $(seq 10); do
+		spot=$(grub_spot)
+		echo "$(date +%T) $spot (e)" >>"$work/grub-spot.log"
+		[ "$spot" = 000000 ] && break
+	done
+	# Erste Zeile ist setparams, dann eine leere, dann linux
+	qm sendkey "$vmid" down
+	qm sendkey "$vmid" down
 	qm sendkey "$vmid" ctrl-e
 	printf ' bashclub.config=%s\n' "$1" | fold -w1 | while IFS= read -r c; do
 		case $c in
@@ -309,6 +332,8 @@ grub_config() { # $1: URL der Antwortdatei
 		esac
 		qm sendkey "$vmid" "$k"
 	done
+	sleep 1
+	screen "$work/grub-edit.ppm"
 	qm sendkey "$vmid" f10
 }
 
@@ -458,11 +483,11 @@ pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
 done
-# Ohne updates: Diese Datei installiert die vorige ISO, deren Installer das
-# Feld noch nicht kennt (Pflicht seit #15); die Probe-Dateien setzen es
+# updates ist Pflicht seit #15; die vorige ISO (Teil 6) kennt es seit Lauf 24
 cat >"$work/www/install-update.yaml" <<Y
 version: 1
 hostname: bashclub-update
+updates: {auto: true, reboot: window}
 ssh_authorized_keys: ["$key"]
 users: [{name: admin, password_hash: '$hash'}]
 mirror: http://10.91.0.20:3142/deb.debian.org/debian
@@ -470,11 +495,11 @@ network: {dhcp: false, mac: '52:54:00:91:00:58', address: 10.91.0.158/24, gatewa
 pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
-sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.91.0.159/' -e '1a updates: {auto: true, reboot: window}' \
+sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.91.0.159/' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe.yaml"
-sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' -e '1a updates: {auto: true, reboot: window}' \
+sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe2.yaml"
-sed -e 's/bashclub-update/bashclub-sb/' -e 's/:58/:61/' -e 's/10.91.0.158/10.91.0.161/' -e '1a updates: {auto: true, reboot: window}' \
+sed -e 's/bashclub-update/bashclub-sb/' -e 's/:58/:61/' -e 's/10.91.0.158/10.91.0.161/' \
 	"$work/www/install-update.yaml" >"$work/www/install-sb.yaml"
 python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
 httpd=$!
