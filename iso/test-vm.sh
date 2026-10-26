@@ -266,6 +266,7 @@ part_update() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart nach dem Update" rebooted "$boot"
+	check "Ältere Installation: bashclub-updates per Update mit Vorgaben (04:00, Neustart bei Bedarf 04:30)" on "dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | grep -q 'OnCalendar=\*-\*-\* 04:00:00'"
 	backup=$(on "efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1 (vorige Version).*/\\1/p'")
 	if [ -n "$backup" ]; then
 		on "efibootmgr -q -n $backup && (sleep 1; systemctl reboot) >/dev/null 2>&1 &"
@@ -388,9 +389,10 @@ pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
 done
+# Ohne updates: Diese Datei installiert die vorige ISO, deren Installer das
+# Feld noch nicht kennt (Pflicht seit #15); die Probe-Dateien setzen es
 cat >"$work/www/install-update.yaml" <<Y
 version: 1
-updates: {auto: true, reboot: window}
 hostname: bashclub-update
 ssh_authorized_keys: ["$key"]
 users: [{name: admin, password_hash: '$hash'}]
@@ -399,9 +401,9 @@ network: {dhcp: false, mac: '52:54:00:91:00:58', address: 10.91.0.158/24, gatewa
 pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
-sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.91.0.159/' \
+sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.91.0.159/' -e '1a updates: {auto: true, reboot: window}' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe.yaml"
-sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' \
+sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' -e '1a updates: {auto: true, reboot: window}' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe2.yaml"
 python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
 httpd=$!
