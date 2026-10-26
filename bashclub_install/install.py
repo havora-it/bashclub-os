@@ -28,8 +28,9 @@ PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "
             "bashclub-branding-default", "bashclub-archive-keyring", "bashclub-boot-env", "bashclub-updates",
             product.SLUG)  # Metapaket: hält die Liste nach Updates vollständig
 # plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
-# fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs
-EXTRA = ["openssh-server", "network-manager", "plymouth", "systemd-timesyncd", "util-linux-extra", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed",
+# fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs;
+# apparmor wie bei Debian (kommt dort über die Empfehlung des Kernels)
+EXTRA = ["openssh-server", "apparmor", "network-manager", "plymouth", "systemd-timesyncd", "util-linux-extra", "fontconfig", "fonts-dejavu-core", "zstd", "shim-signed",
          # signiertes GRUB nur als Lader für den Speichertest (kein Bootloader)
          "grub-efi-amd64-signed", "mokutil", "efibootmgr", "syslinux",
          "syslinux-common", "dosfstools", "gdisk", "locales", "console-setup", "keyboard-configuration"]

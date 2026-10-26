@@ -113,7 +113,7 @@ Recommends: bashclub-zfsbootmenu
  über den Reboot-Guard und mit Probe-Boot (bashclub-boot-env).
  Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
-	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel
+	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel, apparmor
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
  OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und
