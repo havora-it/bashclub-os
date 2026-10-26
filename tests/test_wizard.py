@@ -68,8 +68,8 @@ REAL_HASH = wizard.hash_password
 # Sprache, Land, Zeitzone, Tastatur jeweils mit der Vorauswahl; Rechnername
 REGION = [None, None, None, None, "h"]
 # Netz: DHCP behalten (Vorauswahl), Benutzer admin mit Passwort
-# Updates: Vorschlag (automatisch, Neustart bei Bedarf), beide Uhrzeiten übernommen
-UPDATES = [None, None, None]
+# Updates: Vorschlag (automatisch, Neustart bei Bedarf), Uhrzeit des Neustarts übernommen (Updates stündlich)
+UPDATES = [None, None]
 ACCESS = [None, None, PW, PW, *UPDATES]
 MAC = "52:54:00:12:34:56"
 
@@ -133,7 +133,7 @@ def test_full_run_defaults_german(disks, tmp_path):
     assert ui.choices[4] == ["dhcp", "static"]                        # DHCP-Werte gezeigt, Vorauswahl behalten
     assert "10.0.0.7/24" in ui.texts[5] and "10.0.0.1" in ui.texts[5]
     assert ui.choices[5] == ["window", "asap", "never", "off"] and ui.defaults[5] == "window"   # Updates
-    assert cfg["updates"] == {"auto": True, "reboot": "window", "time": "04:00", "reboot_time": "04:30"}
+    assert cfg["updates"] == {"auto": True, "reboot": "window", "time": "hourly", "reboot_time": "04:30"}
     assert "/dev/disk/by-id/usb-Stick" not in ui.choices[6]          # Installationsmedium nie angeboten
     assert "/dev/disk/by-id/nvme-A" not in ui.choices[7]             # Boot-Platten nicht mehr für tank
     assert "raidz2" in ui.choices[8] and "raidz1" in ui.choices[8]
@@ -141,7 +141,7 @@ def test_full_run_defaults_german(disks, tmp_path):
     ok, text = wizard.summary(cfg, disks)
     assert ok and "Pool tank: raidz2" in text and "Zeitzone: Europe/Berlin" in text
     assert f"Netz: DHCP ({MAC})" in text
-    assert "Updates: täglich um 04:00, Neustart bei Bedarf um 04:30" in text
+    assert "Updates: stündlich, Neustart bei Bedarf um 04:30" in text
     path = tmp_path / "install.yaml"
     wizard.save(cfg, path)
     assert yaml.safe_load(path.read_text())["pools"][1]["disks"] == cfg["pools"][1]["disks"]
@@ -517,13 +517,18 @@ def test_mok_import_from_boot_menu(uefi):
 
 
 def test_updates_choices(disks):
-    # Keine automatischen Updates: keine Uhrzeiten; asap: nur Uhrzeit der Updates,
-    # ungültige Uhrzeit wird erneut gefragt
+    # Keine automatischen Updates: keine Uhrzeiten; asap: keine Uhrzeit (Updates
+    # stündlich); window: ungültige Uhrzeit für den Neustart wird erneut gefragt
     ui = ScriptedUI([*REGION, None, None, PW, PW, "off", ids("nvme-A"), False])
     assert wizard.run(ui, disks)["updates"] == {"auto": False, "reboot": "never"}
-    ui = ScriptedUI([*REGION, None, None, PW, PW, "asap", "25:00", "03:15", ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, None, None, PW, PW, "asap", ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
-    assert cfg["updates"] == {"auto": True, "reboot": "asap", "time": "03:15"}
-    assert any("Ungültige Uhrzeit" in m for m in ui.messages)
+    assert cfg["updates"] == {"auto": True, "reboot": "asap", "time": "hourly"}
     ok, text = wizard.summary(cfg, disks)
-    assert ok and "Updates: täglich um 03:15, Neustart bei Bedarf sofort" in text
+    assert ok and "Updates: stündlich, Neustart bei Bedarf sofort" in text
+    ui = ScriptedUI([*REGION, None, None, PW, PW, "window", "25:00", "03:15", ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks)
+    assert cfg["updates"] == {"auto": True, "reboot": "window", "time": "hourly", "reboot_time": "03:15"}
+    assert any("Ungültige Uhrzeit" in m for m in ui.messages)
+    cfg["updates"]["time"] = "02:00"                                  # aus der Antwortdatei
+    assert "Updates: täglich um 02:00, Neustart bei Bedarf um 03:15" in wizard.summary(cfg, disks)[1]

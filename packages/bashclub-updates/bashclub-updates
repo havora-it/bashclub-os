@@ -21,7 +21,7 @@
 set -eu
 
 AUTO=yes
-UPDATE_CALENDAR="*-*-* 04:00:00"
+UPDATE_CALENDAR=hourly
 REBOOT=window
 REBOOT_CALENDAR="*-*-* 04:30:00"
 CONF=${BASHCLUB_UPDATES_CONF:-/etc/bashclub/updates.conf}

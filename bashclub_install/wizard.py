@@ -496,8 +496,10 @@ class _Wizard:
                                 "sudo": True}]
 
     def updates(self):
-        """Pflicht: automatische Updates und Neustart (Vorschlag: täglich, Neustart
-        nur wenn nötig zu einer festen Zeit)."""
+        """Pflicht: automatische Updates und Neustart (Vorschlag: Updates stündlich,
+        Neustart nur wenn nötig zu einer festen Zeit). Die Update-Zeit fragt der
+        Assistent nicht: stündlich, needrestart startet Dienste neu; täglich zu
+        einer Uhrzeit geht über die Antwortdatei (updates.time)."""
         before = self.state.get("updates", {"auto": True, "reboot": "window"})
         options = [("window", _("Automatisch, Neustart nur wenn nötig zu einer festen Uhrzeit (empfohlen)")),
                    ("asap", _("Automatisch, Neustart sofort, wenn nötig")),
@@ -508,7 +510,7 @@ class _Wizard:
                               default=before["reboot"] if before["auto"] else "off")
         updates = {"auto": mode != "off", "reboot": "never" if mode == "off" else mode}
         if updates["auto"]:
-            updates["time"] = self._time(_("Uhrzeit für Updates (täglich, HH:MM):"), before.get("time", "04:00"))
+            updates["time"] = before.get("time", "hourly")
         if mode == "window":
             updates["reboot_time"] = self._time(_("Uhrzeit für den Neustart, falls nötig (täglich, HH:MM):"),
                                                 before.get("reboot_time", "04:30"))
@@ -649,6 +651,8 @@ def updates_text(updates):
     reboot = {"window": _("Neustart bei Bedarf um {time}").format(time=updates["reboot_time"]),
               "asap": _("Neustart bei Bedarf sofort"),
               "never": _("kein automatischer Neustart")}[updates["reboot"]]
+    if updates["time"] == "hourly":
+        return _("stündlich") + f", {reboot}"
     return _("täglich um {time}").format(time=updates["time"]) + f", {reboot}"
 
 

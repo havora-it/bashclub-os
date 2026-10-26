@@ -521,10 +521,11 @@ def test_updates_conf_from_answer_file(config, disks):
     from bashclub_install.install import PACKAGES, updates_conf
     cfg, _ = check(config, disks)                                         # Uhrzeiten aus dem Schema
     text = updates_conf(cfg)
-    assert "AUTO=yes\n" in text and 'UPDATE_CALENDAR="*-*-* 04:00:00"\n' in text
+    assert "AUTO=yes\n" in text and 'UPDATE_CALENDAR="hourly"\n' in text
     assert "REBOOT=window\n" in text and 'REBOOT_CALENDAR="*-*-* 04:30:00"\n' in text
     cfg["updates"] = {"auto": False, "reboot": "never", "time": "02:00", "reboot_time": "04:30"}
     assert "AUTO=no\n" in updates_conf(cfg) and "REBOOT=never\n" in updates_conf(cfg)
+    assert 'UPDATE_CALENDAR="*-*-* 02:00:00"\n' in updates_conf(cfg)
     assert "bashclub-updates" in PACKAGES
 
 

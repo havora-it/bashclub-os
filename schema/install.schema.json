@@ -248,13 +248,13 @@
       "properties": {
         "auto": {
           "type": "boolean",
-          "description": "Updates täglich automatisch installieren"
+          "description": "Updates automatisch installieren"
         },
         "time": {
           "type": "string",
-          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
-          "default": "04:00",
-          "description": "Uhrzeit (HH:MM) für Paketlisten und Installation, täglich"
+          "pattern": "^(hourly|([01][0-9]|2[0-3]):[0-5][0-9])$",
+          "default": "hourly",
+          "description": "hourly: stündlich Paketlisten holen und Updates installieren (Dienste startet needrestart neu), oder eine Uhrzeit (HH:MM) für täglich"
         },
         "reboot": {
           "type": "string",

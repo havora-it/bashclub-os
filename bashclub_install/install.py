@@ -101,15 +101,20 @@ def bashclub_keyring(fetch=None):
         return KEYRING_SOURCE.read_bytes(), str(KEYRING_SOURCE)
 
 
+def calendar(time):
+    """hourly oder HH:MM (täglich) als systemd OnCalendar."""
+    return "hourly" if time == "hourly" else f"*-*-* {time}:00"
+
+
 def updates_conf(config):
     """/etc/bashclub/updates.conf aus der Antwortdatei (bashclub-updates)."""
     updates = config["updates"]
     return ("# bashclub-updates: automatische Updates und Neustart (vom Installer aus der\n"
             "# Antwortdatei). Nach Änderungen: bashclub-updates apply\n"
-            "# AUTO: yes/no – Updates täglich automatisch installieren (unattended-upgrades)\n"
+            "# AUTO: yes/no – Updates automatisch installieren (unattended-upgrades)\n"
             f"AUTO={'yes' if updates['auto'] else 'no'}\n"
             "# UPDATE_CALENDAR: wann Paketlisten geholt und Updates installiert werden (systemd OnCalendar)\n"
-            f'UPDATE_CALENDAR="*-*-* {updates["time"]}:00"\n'
+            f'UPDATE_CALENDAR="{calendar(updates["time"])}"\n'
             "# REBOOT: window (zu REBOOT_CALENDAR), asap (sobald nötig), never (nur melden);\n"
             "# neu gestartet wird nur, wenn es nötig ist, immer über bashclub-be (Probe-Boot)\n"
             f"REBOOT={updates['reboot']}\n"
