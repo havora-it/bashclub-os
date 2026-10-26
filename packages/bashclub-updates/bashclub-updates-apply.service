@@ -1,0 +1,13 @@
+[Unit]
+Description=Einstellungen für automatische Updates übernehmen (bashclub-updates)
+Documentation=file:/etc/bashclub/updates.conf
+
+[Service]
+Type=oneshot
+# Bleibt aktiv: systemctl restart bzw. try-restart übernimmt geänderte
+# Einstellungen (z. B. freehold apply)
+RemainAfterExit=yes
+ExecStart=/usr/sbin/bashclub-updates apply
+
+[Install]
+WantedBy=multi-user.target

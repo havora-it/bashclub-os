@@ -8,8 +8,9 @@ if [ "$1" = configure ]; then
 		BASHCLUB_UPDATES_ROOT=/ bashclub-updates apply >/dev/null || true
 	fi
 	deb-systemd-helper enable bashclub-reboot.timer >/dev/null || true
+	deb-systemd-helper enable bashclub-updates-apply.service >/dev/null || true
 	if [ -d /run/systemd/system ]; then
 		systemctl daemon-reload >/dev/null || true
-		deb-systemd-invoke start bashclub-reboot.timer >/dev/null || true
+		deb-systemd-invoke start bashclub-reboot.timer bashclub-updates-apply.service >/dev/null || true
 	fi
 fi

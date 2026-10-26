@@ -103,6 +103,7 @@ Recommends: bashclub-zfsbootmenu
 	install -D -m 0644 packages/bashclub-updates/needrestart.conf "$r/etc/needrestart/conf.d/50-bashclub.conf"
 	install -D -m 0644 packages/bashclub-updates/bashclub-reboot.service "$r/usr/lib/systemd/system/bashclub-reboot.service"
 	install -D -m 0644 packages/bashclub-updates/bashclub-reboot.timer "$r/usr/lib/systemd/system/bashclub-reboot.timer"
+	install -D -m 0644 packages/bashclub-updates/bashclub-updates-apply.service "$r/usr/lib/systemd/system/bashclub-updates-apply.service"
 	install -D -m 0755 packages/bashclub-updates/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-updates"
 	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, needrestart, util-linux, systemd, init-system-helpers
 " "Description: Automatische Updates für $PRODUCT_NAME

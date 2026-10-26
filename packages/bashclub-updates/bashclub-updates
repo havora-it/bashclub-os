@@ -3,7 +3,8 @@
 # bashclub-updates: automatische Updates und Neustart nach Bedarf.
 #
 #   bashclub-updates apply
-#       Einstellungen aus /etc/bashclub/updates.conf übernehmen: apt
+#       Einstellungen aus /etc/bashclub/updates.conf übernehmen (auch beim
+#       Start und mit systemctl restart bashclub-updates-apply): apt
 #       (unattended-upgrades für Debian und apt.bashclub.org), Zeitpunkt der
 #       Updates (apt-daily, apt-daily-upgrade) und des Neustarts
 #       (bashclub-reboot.timer)
@@ -59,7 +60,9 @@ schedule() { # <timer> <OnCalendar>
 
 apply() {
 	check_conf
-	if [ "$AUTO" = yes ]; then on=1; else on=0; fi
+	# always: so oft, wie die Timer laufen (UPDATE_CALENDAR, auch stündlich);
+	# "1" hieße höchstens einmal am Tag
+	if [ "$AUTO" = yes ]; then on=always; else on=0; fi
 	mkdir -p "${APT_CONF%/*}"
 	cat >"$APT_CONF" <<C
 // Von bashclub-updates aus $CONF – nicht von Hand ändern, sondern dort
