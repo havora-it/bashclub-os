@@ -296,6 +296,14 @@ i = (int(h * 0.75) * w + int(w * 0.15)) * 3; print('%02x%02x%02x' % tuple(d[3][i
 # Im GRUB-Menü der ISO (Zeitlimit 5 s) den ersten Eintrag bearbeiten und die
 # Antwortdatei anhängen: unter Secure Boot gibt es keinen Direktstart des
 # Kernels (-kernel), nur shim → signiertes GRUB
+# Hat jemand install-sb.yaml geholt (Protokoll des Webservers)? Setzt fetched
+fetched() {
+	fetched=no
+	for _ in $(seq 60); do
+		grep -q 'GET /install-sb.yaml' "$work/httpd.log" && { fetched=yes; return; }
+		sleep 5
+	done
+}
 grub_config() { # $1: URL der Antwortdatei
 	# Auf das Menü warten (die Zeit bis dahin schwankt nach MokManager);
 	# up hält den Countdown an. Erst dann e: zu früh gedrückt landen die
@@ -357,8 +365,19 @@ part_sbprobe() {
 	sleep 2
 	qm sendkey "$vmid" ret
 	check "MokManager bedient" wait "$enroll"
-	grub_config "http://$web:$port/install-sb.yaml"
-	check "Installation unter Secure Boot endet mit Ausschalten" stopped 300
+	# Unter Last (alle Teile gleichzeitig) verpasst grub_config das Menü
+	# manchmal, dann startet die ISO ohne Antwortdatei. Erkennbar daran, dass
+	# niemand install-sb.yaml abholt: VM zurücksetzen, nach MokManager kommt
+	# shim direkt wieder ins GRUB-Menü
+	for try in 1 2 3; do
+		grub_config "http://$web:$port/install-sb.yaml"
+		fetched
+		[ "$fetched" = yes ] && break
+		screen "$work/sb-try-$try.ppm"
+		echo "       Antwortdatei nicht abgeholt (Versuch $try), VM zurückgesetzt"
+		qm reset "$vmid"
+	done
+	check "Installation unter Secure Boot endet mit Ausschalten" stopped 600
 	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"
 	check "installiertes System erreichbar (shim → ZBM → Kernel)" reachable
@@ -501,7 +520,8 @@ sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10
 	"$work/www/install-update.yaml" >"$work/www/install-probe2.yaml"
 sed -e 's/bashclub-update/bashclub-sb/' -e 's/:58/:61/' -e 's/10.91.0.158/10.91.0.161/' \
 	"$work/www/install-update.yaml" >"$work/www/install-sb.yaml"
-python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>&1 &
+: >"$work/httpd.log"
+python3 -m http.server -b "$web" -d "$work/www" "$port" >/dev/null 2>"$work/httpd.log" &
 httpd=$!
 # DHCP im NAT-Netz liefert der Dienst sandbox-dhcp des Proxmox (.220–.249)
 trap 'kill $httpd 2>/dev/null; [ -n "$previous" ] && rm -f "$previous"' EXIT
