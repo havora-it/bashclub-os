@@ -136,18 +136,23 @@ check_reboot() {
 	reasons=""
 	block() { reasons="$reasons$1
 "; }
-	kernel=$(linux-version list 2>/dev/null | linux-version sort 2>/dev/null | tail -n 1)
-	if [ -z "$kernel" ]; then
+	# Jeder Kernel in /boot, nicht nur der neueste: ZFSBootMenu startet den
+	# höchsten nach eigener Sortierung (sort -V, -rt-amd64 vor -amd64), von
+	# Hand ist jeder wählbar
+	kernels=$(linux-version list 2>/dev/null || true)
+	if [ -z "$kernels" ]; then
 		block "kein Kernel installiert"
-	else
+	fi
+	for kernel in $kernels; do
 		[ -f "/boot/vmlinuz-$kernel" ] || block "Kernel $kernel: /boot/vmlinuz-$kernel fehlt"
-		modinfo -k "$kernel" -F filename zfs >/dev/null 2>&1 || block "Kernel $kernel: kein ZFS-Modul (openzfs-zfs-modules-$kernel)"
+		modinfo -k "$kernel" -F filename zfs >/dev/null 2>&1 || block "Kernel $kernel: kein ZFS-Modul (openzfs-zfs-modules-$kernel; fremder Kernel? entfernen)"
 		if [ ! -f "/boot/initrd.img-$kernel" ]; then
 			block "Kernel $kernel: initramfs fehlt"
 		elif ! lsinitramfs "/boot/initrd.img-$kernel" 2>/dev/null | grep -q '/zfs\.ko'; then
 			block "Kernel $kernel: ZFS fehlt im initramfs (update-initramfs -u -k $kernel)"
 		fi
-	fi
+	done
+	kernel=$(printf '%s\n' $kernels | sort -V | tail -n 1)
 	# Ohne ZFSBootMenu auf einer ESP startet nichts mehr
 	if command -v bashclub-zbm-update >/dev/null 2>&1; then
 		bashclub-zbm-update --list 2>/dev/null | grep -q -e ': aktuell' -e ': veraltet' || block "keine ESP mit ZFSBootMenu gefunden (bashclub-zbm-update --list)"
