@@ -1,0 +1,10 @@
+# bashclub-boot-env: Kernel-Varianten, für die es kein ZFS-Modul gibt, nie
+# installieren. Sperrt nur diese Paketnamen, keine Versionen: Updates von
+# bashclub-zfs-kernel und den Debian-Kerneln (linux-image-<abi>-amd64)
+# laufen normal. Ohne diese Sperre wählte apt etwa für die Empfehlung
+# wireguard-modules den -rt-Kernel, ZFSBootMenu startete ihn als neuesten.
+# Einen solchen Kernel trotzdem nutzen (ohne ZFS-Root): diese Datei leeren.
+Explanation: bashclub OS: nur Kernel mit ZFS-Modul (bashclub-zfs-kernel)
+Package: linux-image-rt-amd64 linux-image-cloud-amd64 /^linux-image-.*-(rt|cloud)-amd64(-unsigned)?$/ /^linux-image-.*-amd64-unsigned$/
+Pin: release *
+Pin-Priority: -1

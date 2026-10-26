@@ -1,1 +1,2 @@
 /etc/bashclub/boot-env.conf
+/etc/apt/preferences.d/bashclub-kernel

@@ -8,6 +8,8 @@ Type=oneshot
 # Ergebnis bleibt sichtbar: active = bestätigt bzw. nichts zu tun, failed = Rückfall
 RemainAfterExit=yes
 ExecStart=/usr/sbin/bashclub-be confirm
+# Prüfungen vor der Bestätigung warten bis PROBE_CHECK_WAIT (Standard 300 s)
+TimeoutStartSec=30min
 
 [Install]
 WantedBy=multi-user.target

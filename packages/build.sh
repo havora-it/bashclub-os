@@ -88,14 +88,17 @@ Recommends: mokutil, openssh-server, kmod
 	install -D -m 0644 packages/bashclub-boot-env/bashclub-be-confirm.service "$r/usr/lib/systemd/system/bashclub-be-confirm.service"
 	install -D -m 0644 packages/bashclub-boot-env/bashclub-be-prepare.service "$r/usr/lib/systemd/system/bashclub-be-prepare.service"
 	install -D -m 0755 packages/bashclub-boot-env/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-be"
-	control bashclub-boot-env all "Depends: openzfs-zfsutils | zfsutils-linux, util-linux, procps, kmod, initramfs-tools-core, linux-base, init-system-helpers
+	install -D -m 0644 packages/bashclub-boot-env/kernel.pref "$r/etc/apt/preferences.d/bashclub-kernel"
+	install -D -m 0755 packages/bashclub-boot-env/probe-check-network "$r/usr/lib/bashclub-be/probe-check.d/10-network"
+	control bashclub-boot-env all "Depends: openzfs-zfsutils | zfsutils-linux, util-linux, procps, kmod, initramfs-tools-core, linux-base, init-system-helpers, iproute2, iputils-ping
 Recommends: bashclub-zfsbootmenu
 " "Description: Boot Environments für $PRODUCT_NAME
  Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook,
  Aufbewahrung einstellbar), bashclub-be list/snapshot/prune, Reboot-Guard
- (startet der neueste Kernel mit ZFS?) und Neustart mit Probe-Boot und
- automatischem Rückfall auf den vorigen Stand, vorbereitet bei jedem
- Herunterfahren;
+ (startet jeder Kernel mit ZFS?), Sperre für Kernel ohne ZFS-Modul
+ (apt-Pin und APT-Hook) und Neustart mit Probe-Boot und automatischem
+ Rückfall auf den vorigen Stand, vorbereitet bei jedem Herunterfahren;
+ bestätigt erst, wenn das Netz da ist (Prüfungen in probe-check.d);
  Rückfall-Meldung in motd, Anmeldebildschirm und als Checkmk-Local-Check."
 	r=/tmp/roots/bashclub-updates
 	install -D -m 0755 packages/bashclub-updates/bashclub-updates "$r/usr/sbin/bashclub-updates"

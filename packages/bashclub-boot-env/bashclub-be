@@ -30,7 +30,9 @@
 #       ohne Probe-Boot
 #   bashclub-be confirm
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
-#       auf das neue BE, Rückfall-BEs löschen) oder den Rückfall
+#       auf das neue BE, Rückfall-BEs löschen), sobald die Prüfungen aus
+#       probe-check.d bestehen (Netz: Default-Gateway erreichbar), höchstens
+#       PROBE_CHECK_WAIT Sekunden lang; sonst Neustart ins Rückfall-BE. Oder den Rückfall
 #       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1); misst
 #       außerdem bei jedem Start die Startdauer (WATCHDOG_SEC=auto). Ein
 #       Rückfall steht bis zum Quittieren in motd und /etc/issue.d
@@ -38,6 +40,17 @@
 #       Rückfall quittieren: Meldung in motd und Anmeldebildschirm entfernen
 #   bashclub-be status
 #       laufendes BE, bootfs, Probe-Zustand, Probe-Fenster, letzter Rückfall
+#   bashclub-be check-probe
+#       Prüfungen aus probe-check.d einmal ausführen (wie bei der Bestätigung)
+#   bashclub-be apt-check
+#       APT-Hook (DPkg::Pre-Install-Pkgs): bricht ab, wenn ein Kernel ohne
+#       passendes ZFS-Modul (openzfs-zfs-modules-<abi>) installiert würde
+#
+# Prüfungen für die Bestätigung: ausführbare Dateien in
+# /usr/lib/bashclub-be/probe-check.d/ und /etc/bashclub/probe-check.d/
+# (gleicher Name in /etc ersetzt den aus /usr/lib, nicht ausführbar oder
+# Link auf /dev/null schaltet ab). Rückgabe 0 = bestanden, sonst letzte
+# Ausgabezeile als Grund.
 #
 # Zurück zu einem Snapshot: im Bootmenü (ZFSBootMenu) das Boot Environment
 # wählen, Strg+S zeigt seine Snapshots; daraus ein neues BE klonen oder
@@ -48,6 +61,9 @@ set -eu
 KEEP_APT=10
 PROBE=yes
 WATCHDOG_SEC=auto
+PROBE_CHECKS=yes
+PROBE_CHECK_WAIT=300
+KERNEL_GUARD=yes
 CONF=${BASHCLUB_BE_CONF:-/etc/bashclub/boot-env.conf}
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
@@ -71,6 +87,11 @@ BOOT_TIMES=5
 WATCHDOG_MIN=120
 WATCHDOG_MAX=900
 WATCHDOG_DEFAULT=600
+
+CHECK_DIRS="/usr/lib/bashclub-be/probe-check.d /etc/bashclub/probe-check.d"
+# Grund einer gescheiterten Prüfung für das Rückfall-BE: /var/log liegt
+# außerhalb der Boot Environments, beide sehen dieselbe Datei
+CHECK_FAILED=${BASHCLUB_BE_CHECK_FAILED:-/var/log/bashclub-be/probe-check-failed}
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'bashclub-be: %s\n' "$*" >&2; }
@@ -343,14 +364,27 @@ confirm() {
 $line
 LINE
 	running=$(current || true)
-	on_esps clear
 	mkdir -p "$LIB"
 	if [ "$running" = "$new" ] && [ "$tries" = 1 ]; then
-		zpool set bootfs="$new" "$(boot_pool)"
-		# Probe-Fenster schließen: Watchdog-Treiber laden, er hält den Timer an
+		# Gestartet: Probe-Fenster schließen (Watchdog-Treiber laden, er hält
+		# den Timer an), die Prüfungen haben ihre eigene Frist
 		wd=$(sed -n 's/.*bashclub\.probe_wd=\([^ ]*\).*/\1/p' /proc/cmdline)
 		for m in $(printf '%s' "$wd" | tr ',' ' '); do modprobe "$m" || true; done
-		rm -f "$LIB/probe-failed"
+		if ! wait_checks; then
+			# Zustand bleibt auf den ESPs (Versuch 1): ZFSBootMenu startet beim
+			# nächsten Mal das alte BE, das Herunterfahren bereitet keine neue
+			# Probe vor (prepare sieht den Zustand)
+			msg="Prüfung nach $PROBE_CHECK_WAIT s nicht bestanden: $(printf '%s' "$failed_checks" | tr '\n' ';' | sed 's/;$//')"
+			mkdir -p "${CHECK_FAILED%/*}"
+			printf '%s\n' "$msg" >"$CHECK_FAILED"
+			warn "$msg; Neustart ins Rückfall-BE $old"
+			logger -t bashclub-be -p err "$msg; Neustart ins Rückfall-BE $old" || true
+			systemctl --no-block reboot
+			exit 1
+		fi
+		on_esps clear
+		zpool set bootfs="$new" "$(boot_pool)"
+		rm -f "$LIB/probe-failed" "$CHECK_FAILED"
 		issue_sync
 		# Läuft ein früheres Rückfall-BE (nach einem Rückfall weitergearbeitet),
 		# ist es jetzt der Hauptstand: Markierung weg, damit es nie als altes
@@ -373,13 +407,87 @@ LINE
 		say "Probe-Boot bestätigt: $new ist bootfs."
 		logger -t bashclub-be -p notice "Probe-Boot bestätigt: $new ist bootfs" || true
 	else
+		on_esps clear
 		msg="$(date '+%Y-%m-%d %H:%M'): Probe von $new nicht bestätigt (Zustand $tries), läuft auf ${running:-?}; bootfs bleibt $old"
+		# Grund aus der Probe, falls eine Prüfung scheiterte
+		if [ -s "$CHECK_FAILED" ]; then
+			msg="$msg; $(cat "$CHECK_FAILED")"
+			rm -f "$CHECK_FAILED"
+		fi
 		printf '%s\n' "$msg" >"$LIB/probe-failed"
 		issue_sync
 		warn "$msg"
 		logger -t bashclub-be -p err "$msg" || true
 		exit 1
 	fi
+}
+
+# Prüfungen einmal ausführen; Gründe der gescheiterten in failed_checks
+run_checks() {
+	failed_checks=""
+	names=$(for d in $CHECK_DIRS; do ls "$d" 2>/dev/null; done | sort -u)
+	for n in $names; do
+		f=""
+		for d in $CHECK_DIRS; do
+			if [ -e "$d/$n" ] || [ -L "$d/$n" ]; then f=$d/$n; fi
+		done
+		[ -f "$f" ] && [ -x "$f" ] || continue
+		if ! out=$(timeout 60 "$f" 2>&1); then
+			failed_checks="$failed_checks$n: $(printf '%s\n' "$out" | tail -n 1)
+"
+		fi
+	done
+	[ -z "$failed_checks" ]
+}
+
+# Bis PROBE_CHECK_WAIT Sekunden alle 10 s prüfen: kurz fehlendes Netz
+# (DHCP, Gateway startet mit) führt nicht zum Rückfall
+wait_checks() {
+	failed_checks=""
+	[ "$PROBE_CHECKS" = yes ] || return 0
+	end=$(($(cut -d. -f1 /proc/uptime) + PROBE_CHECK_WAIT))
+	while ! run_checks; do
+		[ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ] || return 1
+		sleep 10
+	done
+}
+
+check_probe() {
+	if run_checks; then
+		say "Prüfungen bestanden."
+	else
+		printf '%s' "$failed_checks" | sed 's/^/bashclub-be: nicht bestanden: /' >&2
+		return 1
+	fi
+}
+
+# APT-Hook vor dpkg (DPkg::Pre-Install-Pkgs, Paketdateien auf stdin): ein
+# Kernel-Image (linux-image-<abi> mit /boot/vmlinuz-<abi>) nur, wenn
+# openzfs-zfs-modules-<abi> schon installiert ist oder mitkommt. Fremde
+# Kernel (rt, cloud, Backports ohne unser ZFS-Modul) startet ZFSBootMenu
+# sonst womöglich als neuesten, ohne ZFS bootet nichts
+apt_check() {
+	[ "$KERNEL_GUARD" = yes ] || { cat >/dev/null; return 0; }
+	debs=$(grep '\.deb$' || true)
+	names=$(printf '%s\n' "$debs" | while read -r deb; do
+		if [ -n "$deb" ]; then dpkg-deb -f "$deb" Package 2>/dev/null || true; fi
+	done)
+	bad=""
+	for deb in $debs; do
+		pkg=$(dpkg-deb -f "$deb" Package 2>/dev/null) || continue
+		case $pkg in linux-image-*) ;; *) continue ;; esac
+		abi=${pkg#linux-image-}
+		dpkg-deb -c "$deb" 2>/dev/null | grep -q "/boot/vmlinuz-$abi\$" || continue
+		printf '%s\n' "$names" | grep -qx "openzfs-zfs-modules-$abi" && continue
+		[ "$(dpkg-query -W -f '${db:Status-Status}' "openzfs-zfs-modules-$abi" 2>/dev/null)" = installed ] && continue
+		bad="$bad $pkg"
+	done
+	[ -z "$bad" ] && return 0
+	for pkg in $bad; do
+		warn "$pkg: kein ZFS-Modul (openzfs-zfs-modules-${pkg#linux-image-}), mit diesem Kernel startet das System nicht"
+	done
+	warn "Installation abgebrochen. Kernel kommen mit bashclub-zfs-kernel; abschalten (auf eigene Gefahr): KERNEL_GUARD=no in $CONF"
+	return 1
 }
 
 status() {
@@ -390,6 +498,11 @@ status() {
 	times=$(tr '\n' ' ' <"$LIB/boot-times" 2>/dev/null || true)
 	say "Probe-Fenster: $(watchdog_sec) s (WATCHDOG_SEC=$WATCHDOG_SEC, Startdauern: ${times:-keine})"
 	if [ -s "$LIB/last-prepare" ]; then say "Letzter Neustart: $(cat "$LIB/last-prepare")"; fi
+	if [ "$PROBE_CHECKS" = yes ]; then
+		say "Prüfungen vor der Bestätigung: $(for d in $CHECK_DIRS; do ls "$d" 2>/dev/null; done | sort -u | tr '\n' ' ')(Frist $PROBE_CHECK_WAIT s)"
+	else
+		say "Prüfungen vor der Bestätigung: aus (PROBE_CHECKS=$PROBE_CHECKS)"
+	fi
 	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed") (quittieren: bashclub-be ack)"; fi
 }
 
@@ -403,6 +516,8 @@ prepare) shift; prepare "$@" ;;
 confirm) confirm ;;
 status) status ;;
 ack) ack ;;
+check-probe) check_probe ;;
+apt-check) apt_check ;;
 -h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
-*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | prepare | confirm | status | ack" >&2; exit 2 ;;
+*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | prepare | confirm | status | ack | check-probe | apt-check" >&2; exit 2 ;;
 esac
