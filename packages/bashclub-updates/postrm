@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+# Von bashclub-updates apply erzeugt, kein Paketinhalt
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+	rm -f /etc/apt/apt.conf.d/52bashclub-updates
+	for t in apt-daily.timer apt-daily-upgrade.timer bashclub-reboot.timer; do
+		rm -f "/etc/systemd/system/$t.d/50-bashclub-updates.conf"
+		rmdir "/etc/systemd/system/$t.d" 2>/dev/null || true
+	done
+fi
+if [ "$1" = purge ]; then
+	deb-systemd-helper purge bashclub-reboot.timer >/dev/null || true
+fi

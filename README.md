@@ -52,8 +52,9 @@ Alles, was von uns ins System kommt, ist ein Paket aus `apt.bashclub.org` und wi
 | `bashclub-base` | hier (`packages/`) | motd mit Hinweisen, `bashclub-ssh-keyonly`, `bashclub-mok-enroll`, `bashclub-wifi-setup`, `/etc/bashclub/bashrc`, MOK-Zertifikat; Texte in allen Sprachen des Installers, gewählt zur Laufzeit (`LANG` der Sitzung, sonst `/etc/default/locale`) |
 | `bashclub-branding-default` | hier | Name der Marke (`/usr/share/bashclub/branding.sh`), `/etc/issue` (Diversion von Debians Fassung), Plymouth-Theme; Provides `bashclub-branding`, `freehold-branding` ersetzt es |
 | `bashclub-archive-keyring` | hier | Schlüssel von `apt.bashclub.org`, damit ein Schlüsselwechsel per apt kommt |
-| `bashclub-boot-env` | hier (`packages/bashclub-boot-env/`) | `bashclub-be`: Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook, `@apt-<datum>`, Aufbewahrung `KEEP_APT` in `/etc/bashclub/boot-env.conf`), `list`, `prune`, Reboot-Guard `check-reboot` (neuester Kernel mit ZFS-Modul im initramfs, ZFSBootMenu auf einer ESP). Probe-Boot mit Rückfall folgt (#11) |
-| `bashclub-os` (Metapaket, Name = `PRODUCT_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-boot-env`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; `bashclub-debian` (Name bis 2026-10-25) ist ein Übergangspaket darauf; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
+| `bashclub-boot-env` | hier (`packages/bashclub-boot-env/`) | `bashclub-be`: Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook, `@apt-<datum>`, Aufbewahrung `KEEP_APT` in `/etc/bashclub/boot-env.conf`), `list`, `prune`, Reboot-Guard `check-reboot` (neuester Kernel mit ZFS-Modul im initramfs, ZFSBootMenu auf einer ESP), Probe-Boot mit Rückfall bei jedem Neustart (siehe unten) |
+| `bashclub-updates` | hier (`packages/bashclub-updates/`) | automatische Updates (unattended-upgrades für Debian und apt.bashclub.org, needrestart startet Dienste neu) zu einer festen Zeit; Neustart nur wenn nötig (neuer Kernel, `/run/reboot-required`): `window` (feste Uhrzeit), `asap` oder `never`, immer über Reboot-Guard und Probe-Boot. Einstellungen `/etc/bashclub/updates.conf`, `bashclub-updates apply|status`, Checkmk-Local-Check „OS-Updates“ |
+| `bashclub-os` (Metapaket, Name = `PRODUCT_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-boot-env`, `bashclub-updates`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; `bashclub-debian` (Name bis 2026-10-25) ist ein Übergangspaket darauf; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
 
 Bauen: `MOK_CERT=<zertifikat.der> packages/build.sh trixie <ausgabe>` (Inhalt aus `bashclub_install/system.py`). Die CI baut sie vor der ISO, testet sie mit der ISO auf den VMs und veröffentlicht sie danach.
 
@@ -72,6 +73,11 @@ Beispiel: Boot-Pool als Mirror auf zwei NVMe, Datenpool RAIDZ2 auf sechs Festpla
 ```yaml
 version: 1
 hostname: server
+updates:
+  auto: true          # täglich automatisch installieren (Pflichtangabe)
+  time: "04:00"
+  reboot: window      # window | asap | never – nur wenn nötig, mit Probe-Boot
+  reboot_time: "04:30"
 pools:
   - name: rpool
     boot: true
@@ -83,7 +89,7 @@ pools:
             /dev/disk/by-id/ata-4, /dev/disk/by-id/ata-5, /dev/disk/by-id/ata-6]
 ```
 
-Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language: de`, `country: DE` (daraus `timezone`, `keyboard`, `locale`), `esp_size: 2G`, `firmware: uefi+bios`, `ashift: 12`, Kompression zstd. Zugang über `users` (Name, `password_hash` aus `openssl passwd -6`, optional Schlüssel) oder `ssh_authorized_keys` für root; eins von beiden ist Pflicht. WLAN in der Antwortdatei: `network: {wifi: {ssid: Heim, psk: <64 Hex-Zeichen aus wpa_passphrase Heim passwort>}}`.
+Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language: de`, `country: DE` (daraus `timezone`, `keyboard`, `locale`), `esp_size: 2G`, `firmware: uefi+bios`, `ashift: 12`, Kompression zstd. `updates` ist Pflicht (auch der Assistent fragt es immer ab); später ändern in `/etc/bashclub/updates.conf`, dann `bashclub-updates apply`. Zugang über `users` (Name, `password_hash` aus `openssl passwd -6`, optional Schlüssel) oder `ssh_authorized_keys` für root; eins von beiden ist Pflicht. WLAN in der Antwortdatei: `network: {wifi: {ssid: Heim, psk: <64 Hex-Zeichen aus wpa_passphrase Heim passwort>}}`.
 
 - **Layouts:**
 

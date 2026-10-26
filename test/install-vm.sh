@@ -58,6 +58,7 @@ scp $ssh_opts -q "$zbm"/zfsbootmenu.EFI "$zbm"/vmlinuz-bootmenu "$zbm"/initramfs
 key=$(cat /root/.ssh/id_ed25519.pub)
 on "$live" "cat > /root/install.yaml" <<Y
 version: 1
+updates: {auto: true, reboot: window}
 hostname: bashclub-test
 ssh_authorized_keys: ["$key"]
 mirror: ${MIRROR:-http://10.91.0.20:3142/deb.debian.org/debian}

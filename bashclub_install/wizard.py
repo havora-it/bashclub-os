@@ -39,6 +39,7 @@ NEWT_COLORS = ("root=lightgray,black roottext=brown,black window=white,blue bord
                "fullscale=,brown helpline=lightgray,black")
 USER_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 OTHER, HIDDEN, RESCAN, RETRY = "__other__", "__hidden__", "__rescan__", "__retry__"
 
 
@@ -400,7 +401,7 @@ class _Wizard:
 
     def steps(self):
         return [self.language_step, self.country, self.timezone, self.keyboard_step, self.hostname,
-                self.network_step, self.user_name, self.user_password, self.boot_pool, self.data_pools,
+                self.network_step, self.user_name, self.user_password, self.updates, self.boot_pool, self.data_pools,
                 self.wipe, *([self.summary_step] if self.confirm else [])]
 
     def language_step(self):
@@ -494,6 +495,32 @@ class _Wizard:
         self.state["users"] = [{"name": user["name"], "password_hash": (self.hasher or hash_password)(password),
                                 "sudo": True}]
 
+    def updates(self):
+        """Pflicht: automatische Updates und Neustart (Vorschlag: täglich, Neustart
+        nur wenn nötig zu einer festen Zeit)."""
+        before = self.state.get("updates", {"auto": True, "reboot": "window"})
+        options = [("window", _("Automatisch, Neustart nur wenn nötig zu einer festen Uhrzeit (empfohlen)")),
+                   ("asap", _("Automatisch, Neustart sofort, wenn nötig")),
+                   ("never", _("Automatisch, nie automatisch neu starten (nur Hinweis)")),
+                   ("off", _("Keine automatischen Updates (nicht empfohlen)"))]
+        mode = self.ui.choose(_("Updates: Neu gestartet wird nur, wenn ein Update es verlangt (z. B. neuer "
+                                "Kernel), immer mit Probe-Boot und Rückfall."), options,
+                              default=before["reboot"] if before["auto"] else "off")
+        updates = {"auto": mode != "off", "reboot": "never" if mode == "off" else mode}
+        if updates["auto"]:
+            updates["time"] = self._time(_("Uhrzeit für Updates (täglich, HH:MM):"), before.get("time", "04:00"))
+        if mode == "window":
+            updates["reboot_time"] = self._time(_("Uhrzeit für den Neustart, falls nötig (täglich, HH:MM):"),
+                                                before.get("reboot_time", "04:30"))
+        self.state["updates"] = updates
+
+    def _time(self, text, default):
+        while True:
+            value = self.ui.ask(text, default).strip()
+            if TIME.fullmatch(value):
+                return value
+            self.ui.message(_("Ungültige Uhrzeit: bitte HH:MM, z. B. 04:30."))
+
     def boot_pool(self):
         before = next((p for p in self.state.get("pools", []) if p.get("boot")), None)
         text = (_("Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition.") + "\n"
@@ -586,8 +613,8 @@ class _Restart(Exception):
 
 def config(state):
     """Konfiguration aus dem Zustand des Assistenten (Reihenfolge wie in der YAML)."""
-    keys = ("language", "country", "timezone", "keyboard", "locale", "hostname", "network", "users", "pools",
-            "wipe")
+    keys = ("language", "country", "timezone", "keyboard", "locale", "hostname", "network", "users", "updates",
+            "pools", "wipe")
     return {"version": 1, **{k: state[k] for k in keys if k in state}}
 
 
@@ -616,6 +643,15 @@ def network_text(net):
     return f"{net['address']}{gateway}, DNS {' '.join(net['dns'])} ({where})"
 
 
+def updates_text(updates):
+    if not updates["auto"]:
+        return _("nicht automatisch")
+    reboot = {"window": _("Neustart bei Bedarf um {time}").format(time=updates["reboot_time"]),
+              "asap": _("Neustart bei Bedarf sofort"),
+              "never": _("kein automatischer Neustart")}[updates["reboot"]]
+    return _("täglich um {time}").format(time=updates["time"]) + f", {reboot}"
+
+
 def summary(cfg, disks):
     """Prüfung und Plan als Text für die Abschlussanzeige; (ok, Text)."""
     checked, findings = config_mod.check(cfg, disks)
@@ -626,7 +662,8 @@ def summary(cfg, disks):
                   f"{checked['timezone']} · {_('Tastatur')}: {checked['keyboard']}",
                   f"{_('Rechnername')}: {checked['hostname']} · {_('Benutzer')}: "
                   + ", ".join(u["name"] for u in checked["users"]),
-                  f"{_('Netz')}: {network_text(checked['network'])}", ""]
+                  f"{_('Netz')}: {network_text(checked['network'])}",
+                  f"{_('Updates')}: {updates_text(checked['updates'])}", ""]
         lines += [f"* {s.text}" for s in plan.build(checked, disks) if s.text]
     return ok, "\n".join(lines)
 

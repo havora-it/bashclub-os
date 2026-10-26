@@ -1,0 +1,17 @@
+#!/bin/sh
+# Checkmk-Local-Check (bashclub-updates): WARN ohne automatische Updates oder
+# wenn ein nötiger Neustart nicht automatisch kommt (REBOOT=never)
+service='"OS-Updates"'
+AUTO=yes REBOOT=window
+# shellcheck source=/dev/null
+[ -r /etc/bashclub/updates.conf ] && . /etc/bashclub/updates.conf
+needed=$(cat /run/bashclub-updates/reboot-needed 2>/dev/null || true)
+if [ "$AUTO" != yes ]; then
+	echo "1 $service - Updates nicht automatisch (AUTO=$AUTO)"
+elif [ -n "$needed" ] && [ "$REBOOT" = never ]; then
+	echo "1 $service - Neustart nötig: $needed (REBOOT=never)"
+elif [ -n "$needed" ]; then
+	echo "0 $service - automatisch, Neustart steht an: $needed"
+else
+	echo "0 $service - automatisch, REBOOT=$REBOOT"
+fi

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pakete bashclub-base, bashclub-branding-default, bashclub-archive-keyring,
-# bashclub-boot-env, das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns
+# bashclub-boot-env, bashclub-updates, das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns
 # ins System kommt) und das Übergangspaket bashclub-debian bauen (Inhalt aus bashclub_install/system.py), in einem Container
 # debian:<suite>.
 #   packages/build.sh <suite> <ausgabe>
@@ -97,8 +97,22 @@ Recommends: bashclub-zfsbootmenu
  automatischem Rückfall auf den vorigen Stand, vorbereitet bei jedem
  Herunterfahren;
  Rückfall-Meldung in motd, Anmeldebildschirm und als Checkmk-Local-Check."
+	r=/tmp/roots/bashclub-updates
+	install -D -m 0755 packages/bashclub-updates/bashclub-updates "$r/usr/sbin/bashclub-updates"
+	install -D -m 0644 packages/bashclub-updates/updates.conf "$r/etc/bashclub/updates.conf"
+	install -D -m 0644 packages/bashclub-updates/needrestart.conf "$r/etc/needrestart/conf.d/50-bashclub.conf"
+	install -D -m 0644 packages/bashclub-updates/bashclub-reboot.service "$r/usr/lib/systemd/system/bashclub-reboot.service"
+	install -D -m 0644 packages/bashclub-updates/bashclub-reboot.timer "$r/usr/lib/systemd/system/bashclub-reboot.timer"
+	install -D -m 0755 packages/bashclub-updates/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-updates"
+	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, needrestart, util-linux, systemd, init-system-helpers
+" "Description: Automatische Updates für $PRODUCT_NAME
+ unattended-upgrades für Debian und apt.bashclub.org zu einer festen Zeit,
+ Dienste startet needrestart neu. Neustart nur, wenn er nötig ist (neuer
+ Kernel, /run/reboot-required): zu einer festen Zeit, sofort oder nie, immer
+ über den Reboot-Guard und mit Probe-Boot (bashclub-boot-env).
+ Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
-	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-zfsbootmenu, bashclub-zfs-kernel
+	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
  OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und

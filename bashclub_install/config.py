@@ -107,6 +107,9 @@ def _defaults(schema, config):
     for key, prop in network.items():
         if "default" in prop:
             config["network"].setdefault(key, copy.deepcopy(prop["default"]))
+    for key, prop in schema["properties"]["updates"]["properties"].items():
+        if "default" in prop:
+            config["updates"].setdefault(key, copy.deepcopy(prop["default"]))
     country = regions.COUNTRIES.get(config["country"])
     if country:
         config.setdefault("timezone", country[1][0])

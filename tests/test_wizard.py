@@ -68,7 +68,9 @@ REAL_HASH = wizard.hash_password
 # Sprache, Land, Zeitzone, Tastatur jeweils mit der Vorauswahl; Rechnername
 REGION = [None, None, None, None, "h"]
 # Netz: DHCP behalten (Vorauswahl), Benutzer admin mit Passwort
-ACCESS = [None, None, PW, PW]
+# Updates: Vorschlag (automatisch, Neustart bei Bedarf), beide Uhrzeiten übernommen
+UPDATES = [None, None, None]
+ACCESS = [None, None, PW, PW, *UPDATES]
 MAC = "52:54:00:12:34:56"
 
 
@@ -130,13 +132,16 @@ def test_full_run_defaults_german(disks, tmp_path):
     assert ui.defaults[:4] == ["de", "DE", "Europe/Berlin", "de"]
     assert ui.choices[4] == ["dhcp", "static"]                        # DHCP-Werte gezeigt, Vorauswahl behalten
     assert "10.0.0.7/24" in ui.texts[5] and "10.0.0.1" in ui.texts[5]
-    assert "/dev/disk/by-id/usb-Stick" not in ui.choices[5]          # Installationsmedium nie angeboten
-    assert "/dev/disk/by-id/nvme-A" not in ui.choices[6]             # Boot-Platten nicht mehr für tank
-    assert "raidz2" in ui.choices[7] and "raidz1" in ui.choices[7]
+    assert ui.choices[5] == ["window", "asap", "never", "off"] and ui.defaults[5] == "window"   # Updates
+    assert cfg["updates"] == {"auto": True, "reboot": "window", "time": "04:00", "reboot_time": "04:30"}
+    assert "/dev/disk/by-id/usb-Stick" not in ui.choices[6]          # Installationsmedium nie angeboten
+    assert "/dev/disk/by-id/nvme-A" not in ui.choices[7]             # Boot-Platten nicht mehr für tank
+    assert "raidz2" in ui.choices[8] and "raidz1" in ui.choices[8]
     assert "2 oder 3 → Mirror (automatisch)" in next(t for t in ui.texts if t.startswith("Boot-Pool"))
     ok, text = wizard.summary(cfg, disks)
     assert ok and "Pool tank: raidz2" in text and "Zeitzone: Europe/Berlin" in text
     assert f"Netz: DHCP ({MAC})" in text
+    assert "Updates: täglich um 04:00, Neustart bei Bedarf um 04:30" in text
     path = tmp_path / "install.yaml"
     wizard.save(cfg, path)
     assert yaml.safe_load(path.read_text())["pools"][1]["disks"] == cfg["pools"][1]["disks"]
@@ -203,7 +208,7 @@ def test_back_keeps_values(disks):
     # Land FR, bei der Zeitzone zurück zum Land (Vorauswahl bleibt); beim
     # Benutzer zurück zum Netz; beim Layout zurück zur Plattenauswahl (vorausgewählt)
     hdds = ids(*(f"ata-HDD{i}" for i in range(1, 5)))
-    ui = ScriptedUI([None, "FR", BACK, None, None, None, "h", None, BACK, None, "bob", PW, PW,
+    ui = ScriptedUI([None, "FR", BACK, None, None, None, "h", None, BACK, None, "bob", PW, PW, *UPDATES,
                      hdds, BACK, None, "raid10", False])
     cfg = wizard.run(ui, disks)
     assert ui.defaults[2] == "Europe/Paris" and ui.defaults[3] == "FR"
@@ -220,10 +225,10 @@ def test_back_on_first_step_cancels(disks):
 def test_state_survives_restart(disks):
     state = {}
     with pytest.raises(wizard.Cancelled):
-        wizard.run(ScriptedUI(["fr", "BE", None, None, "srv", None, "bob", PW, PW, ids("nvme-A"), *[BACK] * 10]),
+        wizard.run(ScriptedUI(["fr", "BE", None, None, "srv", None, "bob", PW, PW, *UPDATES, ids("nvme-A"), *[BACK] * 11]),
                    disks, state=state)
     # Neuer Durchlauf: alles vorbelegt, leeres Passwort behält das bisherige
-    ui = ScriptedUI([None] * 6 + [None, "", None, False])
+    ui = ScriptedUI([None] * 6 + [None, "", *UPDATES, None, False])
     cfg = wizard.run(ui, disks, state=state)
     assert (cfg["language"], cfg["country"], cfg["hostname"]) == ("fr", "BE", "srv")
     assert cfg["users"] == [{"name": "bob", "password_hash": f"$6$test${PW}", "sudo": True}]
@@ -251,7 +256,7 @@ def test_static_network(disks):
     net = FakeNet()
     # Ungültige Adresse (ohne Präfix) wird abgewiesen, dann gültige Werte
     ui = ScriptedUI([*REGION, "static", "192.168.10.5", None, None, "192.168.10.5/24", "192.168.10.1",
-                     "9.9.9.9 1.1.1.1", None, PW, PW, ids("nvme-A"), False])
+                     "9.9.9.9 1.1.1.1", None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
     static = {"dhcp": False, "mac": MAC, "address": "192.168.10.5/24", "gateway": "192.168.10.1",
               "dns": ["9.9.9.9", "1.1.1.1"]}
@@ -263,7 +268,7 @@ def test_static_network(disks):
 
 
 def test_static_network_prefilled_from_dhcp(disks):
-    ui = ScriptedUI([*REGION, "static", None, None, None, None, PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, "static", None, None, None, None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["network"] == {"dhcp": False, "mac": MAC, "address": "10.0.0.7/24", "gateway": "10.0.0.1",
                               "dns": ["10.0.0.1"]}
@@ -274,7 +279,7 @@ def test_network_problem_asks_again(disks):
     # festen Adresse (Werte vorbelegt) → mit anderem Gateway
     net = FakeNet(problems=[["Gateway 10.0.0.9 antwortet nicht auf ping."]])
     ui = ScriptedUI([*REGION, "static", None, "10.0.0.9", None, True, None, "10.0.0.1", None,
-                     None, PW, PW, ids("nvme-A"), False])
+                     None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
     assert cfg["network"]["gateway"] == "10.0.0.1"
     assert any("10.0.0.9 antwortet nicht" in t for t in ui.texts)
@@ -282,7 +287,7 @@ def test_network_problem_asks_again(disks):
 
 def test_network_problem_continue_anyway(disks):
     net = FakeNet(problems=[["nicht erreichbar"]])
-    ui = ScriptedUI([*REGION, None, False, None, PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, None, False, None, PW, PW, *UPDATES, ids("nvme-A"), False])
     assert wizard.run(ui, disks, net=net)["network"] == {"dhcp": True, "mac": MAC}
 
 
@@ -292,7 +297,7 @@ def test_network_choose_card_and_no_lease(disks):
     net = FakeNet(nics, errors=["Zeitüberschreitung (DHCP)", "Zeitüberschreitung (DHCP)"])
     # Ohne Lease: Vorauswahl feste Adresse; erst „erneut prüfen“, dann fest einstellen
     ui = ScriptedUI([*REGION, None, wizard.RETRY, None, "192.168.1.9/24", "", "1.1.1.1",
-                     None, PW, PW, ids("nvme-A"), False])
+                     None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
     assert ui.choices[4] == ["eno1", "eno2"] and ui.defaults[4] == "eno2"     # Karte mit Link vorgewählt
     assert ui.choices[5] == ["static", wizard.RETRY] and "Zeitüberschreitung" in ui.texts[6]
@@ -302,7 +307,7 @@ def test_network_choose_card_and_no_lease(disks):
 
 
 def test_no_network_card(disks):
-    ui = ScriptedUI([*REGION, None, PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, None, PW, PW, *UPDATES, ids("nvme-A"), False])
     assert wizard.run(ui, disks, net=FakeNet([]))["network"] == {"dhcp": True}
     assert "Keine Netzwerkkarte" in ui.messages[0]
 
@@ -313,7 +318,7 @@ def test_wifi(disks):
     networks = [network.Network("Heim", 80, "WPA2"), network.Network("Gast", 40, "--")]
     net = FakeNet([wlan], networks=networks)
     # Zu kurzes Passwort → erneut; dann richtig; DHCP behalten
-    ui = ScriptedUI([*REGION, "Heim", "kurz", "geheimwlan", None, None, PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, "Heim", "kurz", "geheimwlan", None, None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
     psk = network.wpa_psk("Heim", "geheimwlan")
     assert cfg["network"] == {"dhcp": True, "mac": "aa:bb:cc:dd:ee:ff", "wifi": {"ssid": "Heim", "psk": psk}}
@@ -327,7 +332,7 @@ def test_wifi_open_network(disks):
     wlan = network.Interface("wlp2s0", "aa:bb:cc:dd:ee:ff", "iwlwifi", False, ["192.168.178.20/24"],
                              "192.168.178.1", network.WIFI)
     net = FakeNet([wlan], networks=[network.Network("Gast", 40, "--")], errors=["Secrets were required"])
-    ui = ScriptedUI([*REGION, "Gast", None, None, PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, "Gast", None, None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
     assert cfg["network"]["wifi"] == {"ssid": "Gast"}
     assert ui.choices[5] == ["dhcp", "static"] and not any("Passwort" in t for t in ui.texts[:6])
@@ -353,11 +358,11 @@ def test_cli_wizard(disks, tmp_path):
 def test_boot_pool_never_offers_raidz(disks):
     ui = ScriptedUI([*REGION, *ACCESS, ids(*(f"ata-HDD{i}" for i in range(1, 5))), "raid10", False])
     cfg = wizard.run(ui, disks)
-    assert ui.choices[6] == ["mirror", "raid10"] and cfg["pools"][0]["layout"] == "raid10"
+    assert ui.choices[7] == ["mirror", "raid10"] and cfg["pools"][0]["layout"] == "raid10"
 
 
 def test_password_too_short_or_mismatch_asks_again(disks):
-    ui = ScriptedUI([*REGION, None, "root", "admin", "kurz", PW, "anders123", PW, PW, ids("nvme-A"), False])
+    ui = ScriptedUI([*REGION, None, "root", "admin", "kurz", PW, "anders123", PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["users"][0]["name"] == "admin"
     assert [m for m in ui.messages if "Ungültiger Name" in m]
@@ -509,3 +514,16 @@ def test_mok_import_from_boot_menu(uefi):
     # Auch bei ausgeschaltetem Secure Boot vormerken (für später)
     assert secureboot.import_key(ui, run=FakeRun(sb="SecureBoot disabled\n"), **uefi) == secureboot.REBOOT
     assert secureboot.import_key(ui, run=FakeRun(imported=1), **uefi) == secureboot.SHELL
+
+
+def test_updates_choices(disks):
+    # Keine automatischen Updates: keine Uhrzeiten; asap: nur Uhrzeit der Updates,
+    # ungültige Uhrzeit wird erneut gefragt
+    ui = ScriptedUI([*REGION, None, None, PW, PW, "off", ids("nvme-A"), False])
+    assert wizard.run(ui, disks)["updates"] == {"auto": False, "reboot": "never"}
+    ui = ScriptedUI([*REGION, None, None, PW, PW, "asap", "25:00", "03:15", ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks)
+    assert cfg["updates"] == {"auto": True, "reboot": "asap", "time": "03:15"}
+    assert any("Ungültige Uhrzeit" in m for m in ui.messages)
+    ok, text = wizard.summary(cfg, disks)
+    assert ok and "Updates: täglich um 03:15, Neustart bei Bedarf sofort" in text

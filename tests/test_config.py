@@ -75,7 +75,9 @@ def test_size_warning(config, disks):
 def test_schema_errors(disks):
     cfg, findings = check({"version": 1, "ssh_authorized_keys": ["ssh-ed25519 x"],
                            "pools": [{"name": "rpool", "layout": "raid5", "disks": ["/dev/sda"]}]}, disks)
-    assert cfg is None and len(findings) == 2
+    # boot fehlt, raid5 unbekannt, updates fehlt (Pflicht, auch in Antwortdateien)
+    assert cfg is None and len(findings) == 3
+    assert any("'updates' is a required property" in f.message for f in findings)
 
 
 def test_lsblk_flat_list_and_pools():
@@ -513,3 +515,20 @@ def test_debian_sources_https_by_default(config, disks):
     assert "URIs: https://deb.debian.org/debian\n" in text and "URIs: https://deb.debian.org/debian-security\n" in text
     cfg["mirror"] = "https://mirror.example.org/pub/linux/debian-archive"  # Mirror ohne /debian am Ende
     assert "URIs: https://security.debian.org/debian-security\n" in sources(cfg)["debian.sources"]
+
+
+def test_updates_conf_from_answer_file(config, disks):
+    from bashclub_install.install import PACKAGES, updates_conf
+    cfg, _ = check(config, disks)                                         # Uhrzeiten aus dem Schema
+    text = updates_conf(cfg)
+    assert "AUTO=yes\n" in text and 'UPDATE_CALENDAR="*-*-* 04:00:00"\n' in text
+    assert "REBOOT=window\n" in text and 'REBOOT_CALENDAR="*-*-* 04:30:00"\n' in text
+    cfg["updates"] = {"auto": False, "reboot": "never", "time": "02:00", "reboot_time": "04:30"}
+    assert "AUTO=no\n" in updates_conf(cfg) and "REBOOT=never\n" in updates_conf(cfg)
+    assert "bashclub-updates" in PACKAGES
+
+
+def test_updates_time_format(config, disks):
+    config["updates"] = {"auto": True, "reboot": "window", "reboot_time": "4:30"}
+    cfg, findings = check(config, disks)
+    assert cfg is None and findings[0].path == "updates/reboot_time"

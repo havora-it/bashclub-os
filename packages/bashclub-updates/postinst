@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+	# Einstellungen übernehmen (im Installer-chroot nur Dateien schreiben)
+	if [ -d /run/systemd/system ]; then
+		bashclub-updates apply >/dev/null || true
+	else
+		BASHCLUB_UPDATES_ROOT=/ bashclub-updates apply >/dev/null || true
+	fi
+	deb-systemd-helper enable bashclub-reboot.timer >/dev/null || true
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload >/dev/null || true
+		deb-systemd-invoke start bashclub-reboot.timer >/dev/null || true
+	fi
+fi

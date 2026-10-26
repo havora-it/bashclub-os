@@ -178,7 +178,7 @@ part_install() { # $1: ovmf|seabios
 	check "MOK-Hinweis in der motd passend zur Firmware ($fw)" on "test -f /usr/share/bashclub/mok.der && test -x /usr/sbin/bashclub-mok-enroll && sh /etc/update-motd.d/40-bashclub-mok | $mok && test -x /usr/sbin/bashclub-wifi-setup && test -z \"\$(sh /etc/update-motd.d/45-bashclub-wifi)\""
 	check "motd passend zur Firmware, bashclub-ssh-keyonly ($fw)" on "sh /etc/update-motd.d/20-bashclub | grep -q $hint && ! sh /etc/update-motd.d/20-bashclub | grep -q $other && bashclub-ssh-keyonly | grep -q bereits"
 	# Alles von uns kommt als Paket (ADR 0010) und gehört dpkg
-	check "Metapaket $PRODUCT_SLUG, Pakete bashclub-base, -branding-default, -archive-keyring, -boot-env, -zfsbootmenu ($fw)" on "for p in $PRODUCT_SLUG bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-boot-env bashclub-zfsbootmenu; do dpkg -s \$p | grep -q 'Status: install ok installed' || exit 1; done && dpkg -S /etc/update-motd.d/20-bashclub /usr/sbin/bashclub-ssh-keyonly /usr/share/keyrings/bashclub-archive-keyring.gpg /usr/share/plymouth/themes/bashclub/logo.png >/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && ! ls /usr/local/sbin/bashclub-* 2>/dev/null"
+	check "Metapaket $PRODUCT_SLUG, Pakete bashclub-base, -branding-default, -archive-keyring, -boot-env, -zfsbootmenu ($fw)" on "for p in $PRODUCT_SLUG bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-boot-env bashclub-updates bashclub-zfsbootmenu; do dpkg -s \$p | grep -q 'Status: install ok installed' || exit 1; done && dpkg -S /etc/update-motd.d/20-bashclub /usr/sbin/bashclub-ssh-keyonly /usr/share/keyrings/bashclub-archive-keyring.gpg /usr/share/plymouth/themes/bashclub/logo.png >/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && ! ls /usr/local/sbin/bashclub-* 2>/dev/null"
 	check "motd in der Sprache des Systems ohne LANG, Englisch mit LANG=en ($fw)" on "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh /etc/update-motd.d/20-bashclub | grep -q Speichertest && LANG=en_US.UTF-8 sh /etc/update-motd.d/20-bashclub | grep -q 'Memory test'"
 	check "ZBM auf beiden ESPs aktuell, ohne Rückfall nach Neuinstallation ($fw)" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! bashclub-zbm-update --list | grep -q 'vorige Version'"
 	check "Speichertest auf der ESP ($fw)" on "mount $(disk 1)-part1 /mnt && test -f /mnt/EFI/memtest/grubx64.efi && test -f /mnt/memtest/memtest86+x64.bin && grep -q 'LABEL memtest' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; exit \$r"
@@ -191,6 +191,18 @@ part_install() { # $1: ovmf|seabios
 	check "APT-Hook: genau ein Snapshot je apt-Lauf ($fw)" on "n=\$($apt_snaps); apt-get install -y -q hello </dev/null >/dev/null 2>&1 && test \$($apt_snaps) = \$((n + 1))"
 	check "APT-Hook: Aufbewahrung KEEP_APT ($fw)" on "sed -i 's/^KEEP_APT=.*/KEEP_APT=1/' /etc/bashclub/boot-env.conf && apt-get purge -y -q hello </dev/null >/dev/null 2>&1 && test \$($apt_snaps) = 1 && bashclub-be list | grep -q '@apt-'"
 	check "Reboot-Guard: sicher, und blockiert ohne initramfs ($fw)" on "bashclub-be check-reboot && k=\$(linux-version list | linux-version sort | tail -n 1) && mv /boot/initrd.img-\$k /root/initrd.bak && ! bashclub-be check-reboot 2>/dev/null; r=\$?; mv /root/initrd.bak /boot/initrd.img-\$k; test \$r = 0 && test -s /run/bashclub-be/reboot-blocked && bashclub-be check-reboot >/dev/null && test ! -e /run/bashclub-be/reboot-blocked"
+	# Automatische Updates (#15): Pflichtangabe aus der Antwortdatei übernommen
+	check "Updates: Zeitplan 04:00, Neustart bei Bedarf 04:30, Debian und apt.bashclub.org ($fw)" on "dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-enabled -q bashclub-reboot.timer && systemctl is-active -q bashclub-reboot.timer && systemctl cat bashclub-reboot.timer | grep -q 'OnCalendar=\*-\*-\* 04:30:00' && systemctl cat apt-daily-upgrade.timer | grep -q 'OnCalendar=\*-\*-\* 04:00:00' && grep -q 'site=apt.bashclub.org' /etc/apt/apt.conf.d/52bashclub-updates && /usr/lib/check_mk_agent/local/bashclub-updates | grep -q '^0 '"
+	if [ "$fw" = seabios ]; then
+		# Neustart bei Bedarf: reboot-required wie nach einem Kernel-Update, der
+		# Dienst des Timers startet neu; die Pakete dieses Starts (hello) machen
+		# daraus einen Probe-Boot unter BIOS (syslinux, Zustand auf der ESP)
+		boot=$(on cat /proc/sys/kernel/random/boot_id)
+		on "touch /run/reboot-required && systemctl start --no-block bashclub-reboot.service"
+		sleep 20
+		check "Neustart bei Bedarf über bashclub-reboot.service ($fw)" rebooted "$boot"
+		check "Probe-Boot unter BIOS bestätigt ($fw)" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare && grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q /fallback-"
+	fi
 	if [ "$fw" = ovmf ]; then
 		# Speichertest wie aus dem ZBM-Power-Menü: BootNext auf „bashclub memtest“,
 		# Neustart; memtest86+ zeichnet einen blauen Bildschirm
@@ -366,6 +378,7 @@ hash=$(printf 'bashclub-test\n' | openssl passwd -6 -stdin)
 for spec in ovmf:50 seabios:51; do
 	cat >"$work/www/install-${spec%%:*}.yaml" <<Y
 version: 1
+updates: {auto: true, reboot: window}
 hostname: bashclub-iso
 ssh_authorized_keys: ["$key"]
 users: [{name: admin, password_hash: '$hash'}]
@@ -377,6 +390,7 @@ Y
 done
 cat >"$work/www/install-update.yaml" <<Y
 version: 1
+updates: {auto: true, reboot: window}
 hostname: bashclub-update
 ssh_authorized_keys: ["$key"]
 users: [{name: admin, password_hash: '$hash'}]

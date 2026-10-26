@@ -25,7 +25,7 @@ T = plan.TARGET
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
             "openzfs-zfs-initramfs", "openzfs-libnvpair3", "openzfs-libuutil3", "openzfs-libzfs7",
             "openzfs-libzfsbootenv1", "openzfs-libzpool7", "bashclub-zfsbootmenu", "bashclub-base",
-            "bashclub-branding-default", "bashclub-archive-keyring", "bashclub-boot-env",
+            "bashclub-branding-default", "bashclub-archive-keyring", "bashclub-boot-env", "bashclub-updates",
             product.SLUG)  # Metapaket: hält die Liste nach Updates vollständig
 # plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
 # fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs
@@ -98,6 +98,21 @@ def bashclub_keyring(fetch=None):
         return dearmor((fetch or download)()), KEYRING_URL
     except (OSError, ValueError, UnicodeDecodeError):
         return KEYRING_SOURCE.read_bytes(), str(KEYRING_SOURCE)
+
+
+def updates_conf(config):
+    """/etc/bashclub/updates.conf aus der Antwortdatei (bashclub-updates)."""
+    updates = config["updates"]
+    return ("# bashclub-updates: automatische Updates und Neustart (vom Installer aus der\n"
+            "# Antwortdatei). Nach Änderungen: bashclub-updates apply\n"
+            "# AUTO: yes/no – Updates täglich automatisch installieren (unattended-upgrades)\n"
+            f"AUTO={'yes' if updates['auto'] else 'no'}\n"
+            "# UPDATE_CALENDAR: wann Paketlisten geholt und Updates installiert werden (systemd OnCalendar)\n"
+            f'UPDATE_CALENDAR="*-*-* {updates["time"]}:00"\n'
+            "# REBOOT: window (zu REBOOT_CALENDAR), asap (sobald nötig), never (nur melden);\n"
+            "# neu gestartet wird nur, wenn es nötig ist, immer über bashclub-be (Probe-Boot)\n"
+            f"REBOOT={updates['reboot']}\n"
+            f'REBOOT_CALENDAR="*-*-* {updates["reboot_time"]}:00"\n')
 
 
 def sshd_config(config):
@@ -322,6 +337,9 @@ def _write_system_files(config):
         _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
         os.chmod(Path(T, "root/.ssh"), 0o700)
     _write("/etc/ssh/sshd_config.d/00-bashclub.conf", sshd_config(config))
+    # Vor dem Paket: dpkg behält die vorhandene Datei (--force-confold), das
+    # postinst von bashclub-updates übernimmt sie
+    _write("/etc/bashclub/updates.conf", updates_conf(config))
     _write("/etc/default/locale", f"LANG={config['locale']}\n")
     layout, variant = regions.split_keyboard(config["keyboard"])
     _write("/etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{layout}"\nXKBVARIANT="{variant}"\n'

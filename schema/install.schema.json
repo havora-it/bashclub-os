@@ -5,7 +5,8 @@
   "additionalProperties": false,
   "required": [
     "version",
-    "pools"
+    "pools",
+    "updates"
   ],
   "$defs": {
     "disk": {
@@ -233,6 +234,42 @@
               "description": "PSK als 64 Hex-Zeichen (wpa_passphrase <ssid> <passwort>); das Passwort selbst wird nicht gespeichert"
             }
           }
+        }
+      }
+    },
+    "updates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "auto",
+        "reboot"
+      ],
+      "description": "Pflicht: automatische Updates (unattended-upgrades) und Neustart danach. Neu gestartet wird nur, wenn es nötig ist (neuer Kernel, /run/reboot-required), immer über Reboot-Guard und Probe-Boot. Später ändern: /etc/bashclub/updates.conf, dann bashclub-updates apply",
+      "properties": {
+        "auto": {
+          "type": "boolean",
+          "description": "Updates täglich automatisch installieren"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "default": "04:00",
+          "description": "Uhrzeit (HH:MM) für Paketlisten und Installation, täglich"
+        },
+        "reboot": {
+          "type": "string",
+          "enum": [
+            "window",
+            "asap",
+            "never"
+          ],
+          "description": "window: zur Uhrzeit reboot_time, asap: sobald nötig (Prüfung alle 15 Minuten), never: nur melden"
+        },
+        "reboot_time": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+          "default": "04:30",
+          "description": "Uhrzeit (HH:MM) für den Neustart bei reboot: window, täglich"
         }
       }
     },

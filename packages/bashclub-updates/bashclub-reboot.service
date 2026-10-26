@@ -1,0 +1,7 @@
+[Unit]
+Description=Neustart nach Updates, wenn nötig (bashclub-updates)
+After=apt-daily-upgrade.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/bashclub-updates reboot-check

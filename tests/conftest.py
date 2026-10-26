@@ -30,7 +30,8 @@ def ids(*names):
 
 @pytest.fixture
 def config():
-    return {"version": 1, "ssh_authorized_keys": ["ssh-ed25519 AAAAtest test"], "pools": [
+    return {"version": 1, "ssh_authorized_keys": ["ssh-ed25519 AAAAtest test"],
+            "updates": {"auto": True, "reboot": "window"}, "pools": [
         {"name": "rpool", "boot": True, "layout": "mirror", "disks": ids("nvme-A", "nvme-B")},
         {"name": "tank", "layout": "raidz2", "disks": ids(*(f"ata-HDD{i}" for i in range(1, 7)))},
     ]}
