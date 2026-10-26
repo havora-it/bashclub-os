@@ -197,7 +197,7 @@ part_install() { # $1: ovmf|seabios
 	# über die Empfehlung wireguard-modules von wireguard-tools) blockiert
 	check "Reboot-Guard: blockiert bei Kernel ohne ZFS daneben ($fw)" on "k=\$(linux-version list | head -n 1) && cp /boot/vmlinuz-\$k /boot/vmlinuz-\$k-test && ! bashclub-be check-reboot 2>/dev/null; r=\$?; rm -f /boot/vmlinuz-\$k-test; test \$r = 0 && grep -q -- '-test: kein ZFS-Modul' /run/bashclub-be/reboot-blocked && bashclub-be check-reboot >/dev/null"
 	check "Kein zweiter Kernel über Empfehlungen (wireguard-tools) ($fw)" on "test \$(apt-get install -s wireguard-tools | grep -c '^Inst linux-image') = 0"
-	check "Fremde Kernel-Varianten gesperrt (apt-Pin: rt, cloud) ($fw)" on "apt-cache policy linux-image-rt-amd64 linux-image-cloud-amd64 | grep -c 'Candidate: (none)' | grep -qx 2"
+	check "Fremde Kernel-Varianten gesperrt (apt-Pin: rt, cloud) ($fw)" on "LC_ALL=C apt-cache policy linux-image-rt-amd64 linux-image-cloud-amd64 | grep -c 'Candidate: (none)' | grep -qx 2"
 	# Selbst gebautes Kernel-Paket ohne ZFS-Modul (wie aus Backports oder per
 	# Datei): der APT-Hook bricht vor dpkg ab, nichts landet in /boot
 	check "APT-Hook weist Kernel ohne ZFS-Modul ab ($fw)" on "d=\$(mktemp -d) && mkdir -p \$d/DEBIAN \$d/boot && : >\$d/boot/vmlinuz-9.9.9-test-amd64 && printf 'Package: linux-image-9.9.9-test-amd64\\nVersion: 1\\nArchitecture: all\\nMaintainer: t <t@t>\\nDescription: t\\n' >\$d/DEBIAN/control && dpkg-deb -b \$d /root/k.deb >/dev/null && ! apt-get install -y -q /root/k.deb </dev/null >/root/k.log 2>&1; r=\$?; rm -rf \$d /root/k.deb; test \$r = 0 && grep -q 'kein ZFS-Modul' /root/k.log && test ! -e /boot/vmlinuz-9.9.9-test-amd64 && ! dpkg -s linux-image-9.9.9-test-amd64 >/dev/null 2>&1"
