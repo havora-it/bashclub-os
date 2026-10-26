@@ -284,14 +284,17 @@ part_update() {
 }
 
 # Probe-Boot mit Rückfall (bashclub-be reboot, ZBM-Hooks), Watchdog i6300esb
-# Farbe links unten im GRUB-Bild (15 % / 75 %): Hintergrund #2a2c30 im Menü,
-# schwarz im Editor-Kasten und vor dem Menü
+# Farben im GRUB-Bild an zwei Stellen, links unten (15 % / 75 %) und am
+# linken Rand (5 % / 50 %): Menü "2a2c30 2a2c30", Editor-Kasten
+# "000000 2a2c30"; ein startender Kernel, Memtest oder ein Neustart sieht
+# anders aus (nur links unten schwarz reicht deshalb nicht). $1: Bild
 grub_spot() {
-	screen "$work/grub.ppm"
+	screen "${1:-$work/grub.ppm}"
 	sleep 1
 	python3 -c "
-d = open('$work/grub.ppm', 'rb').read().split(b'\\n', 3); w, h = map(int, d[1].split())
-i = (int(h * 0.75) * w + int(w * 0.15)) * 3; print('%02x%02x%02x' % tuple(d[3][i:i + 3]))" 2>/dev/null
+d = open('${1:-$work/grub.ppm}', 'rb').read().split(b'\\n', 3); w, h = map(int, d[1].split())
+px = lambda x, y: '%02x%02x%02x' % tuple(d[3][(int(h * y) * w + int(w * x)) * 3:][:3])
+print(px(0.15, 0.75), px(0.05, 0.5))" 2>/dev/null
 }
 # Im GRUB-Menü der ISO (Zeitlimit 5 s) den ersten Eintrag bearbeiten und die
 # Antwortdatei anhängen: unter Secure Boot gibt es keinen Direktstart des
@@ -315,14 +318,14 @@ grub_config() { # $1: URL der Antwortdatei
 		qm sendkey "$vmid" home >/dev/null 2>&1
 		spot=$(grub_spot)
 		echo "$(date +%T) $spot" >>"$work/grub-spot.log"
-		[ "$spot" = 2a2c30 ] && break
+		[ "$spot" = "2a2c30 2a2c30" ] && break
 	done
 	qm sendkey "$vmid" home
 	qm sendkey "$vmid" e
 	for _ in $(seq 10); do
 		spot=$(grub_spot)
 		echo "$(date +%T) $spot (e)" >>"$work/grub-spot.log"
-		[ "$spot" = 000000 ] && break
+		[ "$spot" = "000000 2a2c30" ] && break
 	done
 	# Erste Zeile ist setparams, dann eine leere, dann linux
 	qm sendkey "$vmid" down
@@ -346,7 +349,11 @@ grub_config() { # $1: URL der Antwortdatei
 	# Je Versuch ein Bild: zeigt, ob der Text im Editor oder im Menü landete
 	# (Hotkeys d, e, g, m, k, f starten dort Einträge)
 	n=$(grep -c '^== ' "$work/grub-spot.log")
-	screen "$work/grub-edit-$n.ppm"
+	spot=$(grub_spot "$work/grub-edit-$n.ppm")
+	echo "$(date +%T) $spot (eingetippt)" >>"$work/grub-spot.log"
+	# Kein Editor mehr (etwa Neustart nach MokManager mitten im Tippen):
+	# Fehlschlag melden, der Aufrufer setzt zurück
+	[ "$spot" = "000000 2a2c30" ] || return 1
 	qm sendkey "$vmid" f10
 }
 
@@ -370,17 +377,22 @@ part_sbprobe() {
 	sleep 2
 	qm sendkey "$vmid" ret
 	check "MokManager bedient" wait "$enroll"
-	# Manchmal landet der Text von grub_config nicht im Editor (Ursache noch
-	# offen, Lauf 28: Memtest gestartet), dann startet die ISO ohne Antwortdatei. Erkennbar daran, dass
-	# niemand install-sb.yaml abholt: VM zurücksetzen, nach MokManager kommt
-	# shim direkt wieder ins GRUB-Menü
+	# Der erste Versuch nach MokManager scheiterte in den Läufen 28 und 29:
+	# nach dem Eintippen kein Editor mehr (Bild 8x32, Neustart), danach lief
+	# Memtest (Hotkey m im neuen Menü). grub_config prüft deshalb den Editor
+	# nach dem Tippen; scheitert das oder holt niemand install-sb.yaml ab,
+	# VM zurücksetzen (shim kommt dann direkt ins GRUB-Menü)
 	: >"$work/grub-spot.log"
 	for try in 1 2 3; do
-		grub_config "http://$web:$port/install-sb.yaml"
-		fetched
-		[ "$fetched" = yes ] && break
+		if grub_config "http://$web:$port/install-sb.yaml"; then
+			fetched
+			[ "$fetched" = yes ] && break
+			why="nicht abgeholt"
+		else
+			why="Editor nach dem Tippen weg"
+		fi
 		screen "$work/sb-try-$try.ppm"
-		echo "       Antwortdatei nicht abgeholt (Versuch $try), VM zurückgesetzt"
+		echo "       Antwortdatei nicht übergeben (Versuch $try: $why), VM zurückgesetzt"
 		qm reset "$vmid"
 	done
 	check "Installation unter Secure Boot endet mit Ausschalten" stopped 600
