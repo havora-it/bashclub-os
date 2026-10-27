@@ -54,7 +54,7 @@ Alles, was von uns ins System kommt, ist ein Paket aus `apt.bashclub.org` und wi
 | `bashclub-archive-keyring` | hier | Schlüssel von `apt.bashclub.org`, damit ein Schlüsselwechsel per apt kommt |
 | `bashclub-boot-env` | hier (`packages/bashclub-boot-env/`) | `bashclub-be`: Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook, `@apt-<datum>`, Aufbewahrung `KEEP_APT` in `/etc/bashclub/boot-env.conf`), `list`, `prune`, Reboot-Guard `check-reboot` (jeder Kernel mit ZFS-Modul im initramfs, ZFSBootMenu auf einer ESP), Sperre für Kernel ohne ZFS-Modul (apt-Pin für rt/cloud, APT-Hook `apt-check` für jeden anderen; `KERNEL_GUARD`), Probe-Boot mit Rückfall bei jedem Neustart (siehe unten) |
 | `bashclub-updates` | hier (`packages/bashclub-updates/`) | automatische Updates (unattended-upgrades für Debian und apt.bashclub.org, needrestart startet Dienste neu), standardmäßig stündlich (`UPDATE_CALENDAR=hourly`, täglich zu einer Uhrzeit möglich); Neustart nur wenn nötig (neuer Kernel, `/run/reboot-required`): `window` (feste Uhrzeit, Standard 04:30; ist gerade jemand aktiv, alle 15 min erneut bis `REBOOT_WINDOW`, 2 h), `asap` oder `never`, immer über Reboot-Guard und Probe-Boot. Erweiterbar (ADR 0021 in freehold-docs): Skripte in `busy.d/` melden Aktivität (Rückgabe ≠ 0, letzte Zeile = Grund) und halten den Neustart auf, `notify.d/` bekommt Ankündigungen (`planned`, `postponed`, `deadline-soon` 24 h vor Ablauf der Frist, `deadline`, `reboot`), jeweils unter `/usr/lib/bashclub-updates/` und `/etc/bashclub/`; `bashclub-updates postpone 2h` verschiebt, `bashclub-updates now` startet sofort neu. Nach der Frist `REBOOT_DEADLINE` (7 Tage ab „Neustart nötig“) zählen Verschieben und `busy.d` nicht mehr. Einstellungen `/etc/bashclub/updates.conf`, `bashclub-updates apply|status` (bzw. `systemctl restart bashclub-updates-apply`), Checkmk-Local-Check „OS-Updates“ |
-| `bashclub-os` (Metapaket, Name = `PRODUCT_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-boot-env`, `bashclub-updates`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; `bashclub-debian` (Name bis 2026-10-25) ist ein Übergangspaket darauf; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
+| `bashclub-os` (Metapaket, Name = `BASE_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-boot-env`, `bashclub-updates`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; `bashclub-debian` (Name bis 2026-10-25) ist ein Übergangspaket darauf; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
 
 Bauen: `MOK_CERT=<zertifikat.der> packages/build.sh trixie <ausgabe>` (Inhalt aus `bashclub_install/system.py`). Die CI baut sie vor der ISO, testet sie mit der ISO auf den VMs und veröffentlicht sie danach.
 
@@ -129,7 +129,7 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language:
 CHANNEL=testing MOK_CERT=<mok.der> APT_PROXY=http://10.91.0.20:3142 iso/build.sh trixie <debs> <out>
 ```
 
-live-build im Container `debian:<suite>`; `<debs>`: alle unsere Pakete (Kernel und OpenZFS, bashclub-zfsbootmenu, die aus `packages/build.sh`). Ergebnis `bashclub-os-<suite>-<kanal>-<version>-<datum>-<uhrzeit UTC>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
+live-build im Container `debian:<suite>`; `<debs>`: alle unsere Pakete (Kernel und OpenZFS, bashclub-zfsbootmenu bzw. das Paket aus `ZBM_PACKAGE`, die aus `packages/build.sh`). Name, Branding und Zusätze aus `product.env`, für abgeleitete Produkte siehe „Ableiten“. Ergebnis `bashclub-os-<suite>-<kanal>-<version>-<datum>-<uhrzeit UTC>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
 
 - **Bootmenü** im bashclub-Design: Installieren (Deutsch, Standard nach 5 s), Install (English), Grafik-Kompatibilitätsmodus (`nomodeset`), Speichertest (memtest86+), unter UEFI Firmware-Einstellungen.
 - **Live-System:** unser Kernel mit OpenZFS, Netz per DHCP; auf tty1 startet der Assistent in den Markenfarben, auf tty2–6 eine Konsole (`user`/`live`). Vorhandene Pools werden nicht importiert oder eingehängt, bis die Installation bestätigt ist.
@@ -147,6 +147,30 @@ Unser ZFS-Modul und ZFSBootMenu sind mit dem bashclub-Schlüssel signiert. **Pfl
 3. **Von Hand, falls nach dem Neustart kein MokManager erscheint:** `bashclub-mok.der` (liegt im ISO unter `EFI/boot/`, im Testnetz auch unter `http://192.168.200.138/bashclub-mok.der`) auf die kleine FAT-Partition `VTOYEFI` des Ventoy-Sticks oder einen beliebigen FAT-formatierten Stick kopieren. Beim Start „Enroll key from disk“ im MokManager wählen (den Ventoy beim ersten Start mit Secure Boot ohnehin zeigt) und die Datei auswählen. MokManager liest nur FAT, nicht exFAT/NTFS.
 
 Prüfen: `mokutil --test-key /usr/share/bashclub-install/mok.der` im Live-System (Alt+F2) meldet „is already enrolled“. Secure Boot auszuschalten geht natürlich auch.
+
+## Ableiten: ein Produkt auf bashclub OS
+
+Ein anderes Produkt (eigener Name, eigenes Branding, eigene Pakete) baut seine ISO mit `iso/build.sh` aus diesem Repo, ohne Kopie und ohne Patch. Alle Haken sind optional; ohne sie entsteht bashclub OS wie bisher.
+
+```
+PRODUCT_ENV=<produkt>/product.env EXTRA_DEBS=<produkt>/debs INSTALL_DEFAULTS=<produkt>/defaults.d \
+  CHANNEL=testing MOK_CERT=<mok.der> iso/build.sh trixie <debs> <out>
+```
+
+| Haken | Wirkung |
+|---|---|
+| `PRODUCT_ENV` | eigene `product.env`, gilt über der des Repos: Sie setzt nur, was sich ändert (spätere Zuweisung gilt, wie beim Einlesen mit der Shell). Pfade darin relativ zu ihr. Auf der ISO stehen beide hintereinander in `/usr/share/bashclub-install/product.env`. |
+| `PRODUCT_NAME`, `PRODUCT_TAGLINE`, `PRODUCT_SLUG`, `PRODUCT_VOLUME` | Anzeigename (Installer, Bootmenü, Splash), ISO-Dateiname, Volume |
+| `BASE_SLUG` | Metapaket der Basis, getrennt von `PRODUCT_SLUG`: Ein abgeleitetes Produkt behält `bashclub-os` (Kernel, ZFSBootMenu, Boot Environments, Updates kommen weiter darüber) und bringt seine Pakete dazu |
+| `ZBM_PACKAGE` | ZFSBootMenu-Paket, Standard `bashclub-zfsbootmenu`; das Paket einer anderen Marke aus `bashclub-zfsbootmenu` (`BRAND=…`, eigenes Startbild und Farben) ersetzt es mit denselben Pfaden und derselben Update-Logik. Es muss in `<debs>` liegen; andere `*-zfsbootmenu` dort kommen nicht auf die ISO. |
+| `EXTRA_DEBS` (Bau) | Verzeichnis mit Paketen; auf der ISO unter `/usr/share/bashclub-install/extra-packages/`, der Installer installiert sie nach den eigenen in einem eigenen Schritt (sie dürfen z. B. `bashclub-branding-default` ersetzen) |
+| `EXTRA_PACKAGES` | weitere Pakete aus den Paketquellen, im selben Schritt |
+| `INSTALL_DEFAULTS` (Bau) | `*.yaml` nach `/usr/share/bashclub-install/defaults.d/`: Voreinstellungen für jede Installation (Assistent und Antwortdatei). Zuordnungen werden zusammengeführt, alles andere (Werte, Listen wie `hooks.post_install`) aus der Antwortdatei gewinnt; Dateien alphabetisch, spätere gewinnen. Fehler darin meldet die Prüfung als `defaults.d/<datei>`. Statt das Schema zu ändern. |
+| `ISO_SPLASH`, `ACCENT_COLOR` | Splash des Bootmenüs (SVG 640×480, Platzhalter `@PRODUCT_NAME@` und die von live-build), Akzentfarbe für Auswahl und Fortschritt (GRUB, isolinux) |
+| `INSTALLER_LOGO`, `INSTALLER_BACKTITLE`, `INSTALLER_NEWT_COLORS`, `CONSOLE_PALETTE` | Kopf des Assistenten: Bildmarke als Textgrafik (`\n` trennt Zeilen, `@PRODUCT_NAME@`), Zeile oben links, whiptail-Farben und die Konsolenpalette, die die Markenfarben auf die Farbnamen von whiptail legt (`<index>=<rrggbb>`) |
+| `ISO_PUBLISHER`, `SOURCES_URL` | Herausgeber im ISO-Kopf, Adresse des Quellcode-Manifests in `SOURCES.txt` (`@CHANNEL@`, `@ISO@`) |
+
+Was bleibt: Paketquelle `apt.bashclub.org` und ihr Schlüssel, der MOK-Schlüssel (ein abgeleitetes ZBM-Image wird mit demselben signiert, ein Wechsel braucht keine neue MOK-Bestätigung), die Pakete `bashclub-*` und `/etc/bashclub/`.
 
 ## Tests
 
