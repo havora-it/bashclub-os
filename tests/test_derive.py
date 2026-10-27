@@ -159,3 +159,33 @@ def test_wizard_suggests_hostname_from_defaults_d(tmp_path, monkeypatch):
     wizard.state = {}
     wizard.hostname()
     assert asked == ["debian", "beispiel"] and wizard.state["hostname"] == "beispiel"
+
+
+def test_motd_branding_from_branding_sh(tmp_path):
+    """Ein Branding-Paket setzt in branding.sh Akzentfarbe, Bildmarke und ob
+    der SSH-Kasten erscheint; ohne branding.sh bleibt bashclub OS (Orange, >_)."""
+    from bashclub_install.system import BRANDING, motd
+    files = motd()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "sshd").write_text("#!/bin/sh\necho 'passwordauthentication yes'\n")
+    (bin_dir / "sshd").chmod(0o755)
+
+    def run(name, branding=None):
+        script = files[name]
+        if branding is not None:
+            (tmp_path / "branding.sh").write_text(branding)
+            script = script.replace(BRANDING, str(tmp_path / "branding.sh"))
+        return subprocess.run(["sh", "-c", script], capture_output=True, text=True,
+                              env={"PATH": f"{bin_dir}:/usr/bin:/bin"}).stdout
+
+    plain = run("20-bashclub")
+    assert "\033[38;5;208m╭───────╮" in plain and "\033[38;5;208m>\033[0m_" in plain
+    assert "bashclub-ssh-keyonly" in run("50-bashclub-ssh")
+    branding = ("BRAND_NAME='Beispiel'\nBRAND_ACCENT='38;5;222'\nBRAND_SSH_HINT=no\n"
+                "BRAND_LOGO_1='  /^\\\\  ' BRAND_LOGO_2='@R@ ███ ' BRAND_LOGO_3='~~~~~~~'\n")
+    out = run("20-bashclub", branding)
+    assert "\033[38;5;208m" not in out and "\033[38;5;222m  /^\\" in out
+    assert "\033[38;5;222m\033[0m ███ \033[0m   \033[1mBeispiel\033[0m" in out and ">_" not in out
+    assert "\033[38;5;222mNetzwerk" in out
+    assert run("50-bashclub-ssh", branding) == ""
