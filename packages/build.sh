@@ -108,12 +108,18 @@ Recommends: bashclub-zfsbootmenu
 	install -D -m 0644 packages/bashclub-updates/bashclub-reboot.timer "$r/usr/lib/systemd/system/bashclub-reboot.timer"
 	install -D -m 0644 packages/bashclub-updates/bashclub-updates-apply.service "$r/usr/lib/systemd/system/bashclub-updates-apply.service"
 	install -D -m 0755 packages/bashclub-updates/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-updates"
+	# Erweiterungen (ADR 0021): Pakete legen ihre Skripte unter /usr/lib ab,
+	# der Admin unter /etc/bashclub
+	install -d "$r/usr/lib/bashclub-updates/busy.d" "$r/usr/lib/bashclub-updates/notify.d" \
+		"$r/etc/bashclub/busy.d" "$r/etc/bashclub/notify.d"
 	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, needrestart, util-linux, systemd, init-system-helpers
 " "Description: Automatische Updates für $PRODUCT_NAME
- unattended-upgrades für Debian und apt.bashclub.org zu einer festen Zeit,
- Dienste startet needrestart neu. Neustart nur, wenn er nötig ist (neuer
- Kernel, /run/reboot-required): zu einer festen Zeit, sofort oder nie, immer
- über den Reboot-Guard und mit Probe-Boot (bashclub-boot-env).
+ unattended-upgrades für Debian und apt.bashclub.org, standardmäßig
+ stündlich; Dienste startet needrestart neu. Neustart nur, wenn er nötig ist
+ (neuer Kernel, /run/reboot-required): in einem Zeitfenster, sofort oder nie,
+ immer über den Reboot-Guard und mit Probe-Boot (bashclub-boot-env).
+ Erweiterbar über busy.d (Aktivität hält den Neustart auf) und notify.d
+ (Ankündigungen), Verschieben bis zu einer Frist.
  Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
 	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel, apparmor
