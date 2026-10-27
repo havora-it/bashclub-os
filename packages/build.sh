@@ -73,7 +73,7 @@ Replaces: bashclub-branding
 Depends: plymouth, plymouth-label
 " "Description: Branding von $PRODUCT_NAME
  Name der Marke für Begrüßung und Anmeldung, /etc/issue, Plymouth-Theme.
- Andere Brandings (z. B. freehold-branding) ersetzen dieses Paket."
+ Andere Brandings (z. B. havora-branding) ersetzen dieses Paket."
 	control bashclub-base all "Depends: bashclub-archive-keyring, bashclub-branding-default | bashclub-branding
 Recommends: mokutil, openssh-server, kmod
 " "Description: Grundsystem von $PRODUCT_NAME

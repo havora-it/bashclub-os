@@ -5,7 +5,7 @@ Documentation=file:/etc/bashclub/updates.conf
 [Service]
 Type=oneshot
 # Bleibt aktiv: systemctl restart bzw. try-restart übernimmt geänderte
-# Einstellungen (z. B. freehold apply)
+# Einstellungen (z. B. havora apply)
 RemainAfterExit=yes
 ExecStart=/usr/sbin/bashclub-updates apply
 

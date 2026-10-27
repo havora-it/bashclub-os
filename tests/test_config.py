@@ -265,9 +265,9 @@ def test_motd_and_ssh_hint(tmp_path):
     assert "Root auf ZFS" in out and f"{product.NAME} (" in out
     # Name der Marke aus dem Branding-Paket, Debian-Version aus os-release
     branded = welcome.replace("/usr/share/bashclub/branding.sh", str(tmp_path / "branding.sh"))
-    (tmp_path / "branding.sh").write_text("BRAND_NAME='Freehold Office'\n")
+    (tmp_path / "branding.sh").write_text("BRAND_NAME='Havora Workspace'\n")
     out = plain(subprocess.run(["sh", "-c", branded], capture_output=True, text=True).stdout)
-    assert "Freehold Office (" in out and product.NAME not in out
+    assert "Havora Workspace (" in out and product.NAME not in out
     # SSH-Kasten nur, solange sshd Passwörter annimmt
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -331,7 +331,7 @@ def test_issue_branding():
     text = issue()
     # agetty setzt die Debian-Version aus /etc/os-release ein
     assert f"{product.NAME} (\\S{{VERSION_CODENAME}})" in text and "\\4" in text and "\\n" in text
-    assert "Freehold Office (" in issue("Freehold Office")
+    assert "Havora Workspace (" in issue("Havora Workspace")
 
 
 @pytest.mark.parametrize("env,expected", [
