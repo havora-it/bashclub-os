@@ -208,10 +208,13 @@ part_install() { # $1: ovmf|seabios
 		# Neustart bei Bedarf: reboot-required wie nach einem Kernel-Update, der
 		# Dienst des Timers startet neu; die Pakete dieses Starts (hello) machen
 		# daraus einen Probe-Boot unter BIOS (syslinux, Zustand auf der ESP)
+		# REBOOT=window: außerhalb des Fensters (Beginn in 3 h) bleibt es beim
+		# Melden, im Fenster (Beginn vor 5 min) wird neu gestartet
 		boot=$(on cat /proc/sys/kernel/random/boot_id)
-		on "touch /run/reboot-required && systemctl start --no-block bashclub-reboot.service"
+		check "außerhalb des Fensters kein Neustart ($fw)" on "touch /run/reboot-required && sed -i \"s/^REBOOT_CALENDAR=.*/REBOOT_CALENDAR='*-*-* \$(date -d '+3 hours' +%H:%M):00'/\" /etc/bashclub/updates.conf && systemctl start bashclub-reboot.service && test \$(cat /proc/sys/kernel/random/boot_id) = $boot && grep -q . /run/bashclub-updates/reboot-needed"
+		on "sed -i \"s/^REBOOT_CALENDAR=.*/REBOOT_CALENDAR='*-*-* \$(date -d '-5 min' +%H:%M):00'/\" /etc/bashclub/updates.conf && systemctl start --no-block bashclub-reboot.service"
 		sleep 20
-		check "Neustart bei Bedarf über bashclub-reboot.service ($fw)" rebooted "$boot"
+		check "im Fenster Neustart über bashclub-reboot.service ($fw)" rebooted "$boot"
 		check "Probe-Boot unter BIOS bestätigt ($fw)" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare && grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q /fallback-"
 	fi
 	if [ "$fw" = ovmf ]; then
