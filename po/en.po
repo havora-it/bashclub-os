@@ -69,6 +69,11 @@ msgstr "Setting clock via NTP"
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr "Debian {suite} to {target} (debootstrap)"
 
+#: bashclub_install/install.py
+#, python-brace-format
+msgid "Zusatzpakete: {packages}"
+msgstr "Additional packages: {packages}"
+
 #: bashclub_install/install.py:248
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr "Packages: kernel with OpenZFS, shim, SSH"

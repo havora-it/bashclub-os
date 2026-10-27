@@ -70,6 +70,11 @@ msgstr "Klok via NTP zetten"
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr "Debian {suite} naar {target} (debootstrap)"
 
+#: bashclub_install/install.py
+#, python-brace-format
+msgid "Zusatzpakete: {packages}"
+msgstr "Extra pakketten: {packages}"
+
 #: bashclub_install/install.py:248
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr "Pakketten: kernel met OpenZFS, shim, SSH"

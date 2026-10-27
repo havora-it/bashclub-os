@@ -24,9 +24,11 @@ from bashclub_install.system import WIFI_PACKAGES
 T = plan.TARGET
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
             "openzfs-zfs-initramfs", "openzfs-libnvpair3", "openzfs-libuutil3", "openzfs-libzfs7",
-            "openzfs-libzfsbootenv1", "openzfs-libzpool7", "bashclub-zfsbootmenu", "bashclub-base",
-            "bashclub-branding-default", "bashclub-archive-keyring", "bashclub-boot-env", "bashclub-updates",
-            product.SLUG)  # Metapaket: hält die Liste nach Updates vollständig
+            "openzfs-libzfsbootenv1", "openzfs-libzpool7",
+            product.ZBM_PACKAGE,  # bashclub-zfsbootmenu oder das einer anderen Marke
+            "bashclub-base", "bashclub-branding-default", "bashclub-archive-keyring", "bashclub-boot-env",
+            "bashclub-updates",
+            product.BASE_SLUG)  # Metapaket: hält die Liste nach Updates vollständig
 # plymouth: sein initramfs-Hook braucht fontconfig (fonts.conf, fc-match,
 # fc-cache) und eine Schrift, ohne Empfehlungen nicht dabei; zstd für das initramfs;
 # apparmor wie bei Debian (kommt dort über die Empfehlung des Kernels)
@@ -42,6 +44,9 @@ TOOLS = ["bash-completion", "vim", "htop", "net-tools", "bind9-dnsutils", "sudo"
 
 BASHCLUB_KEYRING = "/usr/share/keyrings/bashclub-archive-keyring.gpg"
 SHARE = Path(__file__).resolve().parent.parent
+# Pakete eines abgeleiteten Produkts von der ISO (ISO-Bau: EXTRA_DEBS); der
+# Installer installiert sie nach den eigenen, mit EXTRA_PACKAGES aus product.env
+EXTRA_DIR = SHARE / "extra-packages"
 KEYRING_SOURCE = SHARE / "keys" / "bashclub-archive-keyring.gpg"
 # Schlüssel des bashclub-Repos direkt vom Server (aktuell, auch nach einem
 # Schlüsselwechsel); ohne Netz der Schlüssel von der ISO
@@ -219,8 +224,9 @@ class Runner:
         self.run(["chroot", T, *argv], input=input)
 
 
-def install(config, disks, packages_dir, runner, out=print):
+def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
     packages = _package_files(Path(packages_dir))
+    extra = sorted(Path(extra_dir or EXTRA_DIR).glob("*.deb"))
     boot = next(p for p in config["pools"] if p["boot"])
 
     out(_("Hostid festlegen (gleich für Live-System und Installation)"))
@@ -270,6 +276,7 @@ def install(config, disks, packages_dir, runner, out=print):
                        *wifi_packages(config),
                        # NetworkManager allein; ifupdown aus debootstrap würde Karten mitverwalten
                        "ifupdown-"])
+        _install_extra(extra, cache, runner, out)
         runner.chroot(["systemctl", "enable", "NetworkManager", "ssh"])
         runner.chroot(["locale-gen"])
         out(_("Benutzer anlegen"))
@@ -299,6 +306,20 @@ def install(config, disks, packages_dir, runner, out=print):
     for pool in reversed(config["pools"]):
         runner.run(["zpool", "export", pool["name"]])
     out(_("Fertig. Nach dem Neustart startet ZFSBootMenu das System."))
+
+
+def _install_extra(files, cache, runner, out):
+    """Zusatzpakete eines abgeleiteten Produkts (von der ISO und EXTRA_PACKAGES)
+    nach den eigenen: Sie dürfen bashclub-Pakete ersetzen (z. B. das Branding)."""
+    names = product.EXTRA_PACKAGES
+    if not files and not names:
+        return
+    out(_("Zusatzpakete: {packages}").format(packages=", ".join([f.name.split("_")[0] for f in files] + names)))
+    for f in files:
+        shutil.copy(f, cache)
+    runner.chroot(["apt-get", "install", "-y", "-q", "--no-install-recommends",
+                   "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                   *[f"/var/cache/bashclub-install/{f.name}" for f in files], *names])
 
 
 def _package_files(directory):
