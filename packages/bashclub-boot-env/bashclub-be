@@ -32,7 +32,8 @@
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
 #       auf das neue BE, Rückfall-BEs löschen), sobald die Prüfungen aus
 #       probe-check.d bestehen (Netz: Default-Gateway erreichbar), höchstens
-#       PROBE_CHECK_WAIT Sekunden lang; sonst Neustart ins Rückfall-BE. Oder den Rückfall
+#       PROBE_CHECK_WAIT Sekunden lang (auto: nach Startdauer, 120–300 s);
+#       sonst Neustart ins Rückfall-BE. Oder den Rückfall
 #       melden (/var/lib/bashclub-be/probe-failed, Rückgabe 1); misst
 #       außerdem bei jedem Start die Startdauer (WATCHDOG_SEC=auto). Ein
 #       Rückfall steht bis zum Quittieren in motd und /etc/issue.d
@@ -62,7 +63,7 @@ KEEP_APT=10
 PROBE=yes
 WATCHDOG_SEC=auto
 PROBE_CHECKS=yes
-PROBE_CHECK_WAIT=300
+PROBE_CHECK_WAIT=auto
 KERNEL_GUARD=yes
 CONF=${BASHCLUB_BE_CONF:-/etc/bashclub/boot-env.conf}
 # shellcheck source=/dev/null
@@ -87,6 +88,10 @@ BOOT_TIMES=5
 WATCHDOG_MIN=120
 WATCHDOG_MAX=900
 WATCHDOG_DEFAULT=600
+# PROBE_CHECK_WAIT=auto: ebenso aus den Startdauern, aber kürzer gedeckelt
+# (ein Laptop ohne Netz soll nicht lange warten); ohne Messung das Maximum
+CHECK_WAIT_MIN=120
+CHECK_WAIT_MAX=300
 
 CHECK_DIRS="/usr/lib/bashclub-be/probe-check.d /etc/bashclub/probe-check.d"
 # Grund einer gescheiterten Prüfung für das Rückfall-BE: /var/log liegt
@@ -305,8 +310,24 @@ watchdog_sec() {
 	*[!0-9]* | '') warn "WATCHDOG_SEC=$WATCHDOG_SEC ungültig, nehme auto" ;;
 	*) say "$WATCHDOG_SEC"; return ;;
 	esac
-	if [ ! -s "$LIB/boot-times" ]; then say $WATCHDOG_DEFAULT; return; fi
-	awk -v min=$WATCHDOG_MIN -v max=$WATCHDOG_MAX -v def=$WATCHDOG_DEFAULT '
+	from_boot_times $WATCHDOG_MIN $WATCHDOG_MAX $WATCHDOG_DEFAULT
+}
+
+# Frist der Prüfungen vor der Bestätigung: fester Wert oder (auto) aus den
+# gemessenen Startdauern
+check_wait() {
+	case $PROBE_CHECK_WAIT in
+	auto) ;;
+	*[!0-9]* | '') warn "PROBE_CHECK_WAIT=$PROBE_CHECK_WAIT ungültig, nehme auto" ;;
+	*) say "$PROBE_CHECK_WAIT"; return ;;
+	esac
+	from_boot_times $CHECK_WAIT_MIN $CHECK_WAIT_MAX $CHECK_WAIT_MAX
+}
+
+# Dreifache längste Startdauer, begrenzt auf <min>..<max>, ohne Messung <default>
+from_boot_times() {
+	if [ ! -s "$LIB/boot-times" ]; then say "$3"; return; fi
+	awk -v min="$1" -v max="$2" -v def="$3" '
 		$1 ~ /^[0-9]+$/ && $1 > m {m = $1}
 		END {
 			if (m == 0) {print def; exit}
@@ -374,7 +395,7 @@ LINE
 			# Zustand bleibt auf den ESPs (Versuch 1): ZFSBootMenu startet beim
 			# nächsten Mal das alte BE, das Herunterfahren bereitet keine neue
 			# Probe vor (prepare sieht den Zustand)
-			msg="Prüfung nach $PROBE_CHECK_WAIT s nicht bestanden: $(printf '%s' "$failed_checks" | tr '\n' ';' | sed 's/;$//')"
+			msg="Prüfung nach $(check_wait) s nicht bestanden: $(printf '%s' "$failed_checks" | tr '\n' ';' | sed 's/;$//')"
 			mkdir -p "${CHECK_FAILED%/*}"
 			printf '%s\n' "$msg" >"$CHECK_FAILED"
 			warn "$msg; Neustart ins Rückfall-BE $old"
@@ -440,12 +461,12 @@ run_checks() {
 	[ -z "$failed_checks" ]
 }
 
-# Bis PROBE_CHECK_WAIT Sekunden alle 10 s prüfen: kurz fehlendes Netz
+# Bis zur Frist (check_wait) alle 10 s prüfen: kurz fehlendes Netz
 # (DHCP, Gateway startet mit) führt nicht zum Rückfall
 wait_checks() {
 	failed_checks=""
 	[ "$PROBE_CHECKS" = yes ] || return 0
-	end=$(($(cut -d. -f1 /proc/uptime) + PROBE_CHECK_WAIT))
+	end=$(($(cut -d. -f1 /proc/uptime) + $(check_wait)))
 	while ! run_checks; do
 		[ "$(cut -d. -f1 /proc/uptime)" -lt "$end" ] || return 1
 		sleep 10
@@ -499,7 +520,7 @@ status() {
 	say "Probe-Fenster: $(watchdog_sec) s (WATCHDOG_SEC=$WATCHDOG_SEC, Startdauern: ${times:-keine})"
 	if [ -s "$LIB/last-prepare" ]; then say "Letzter Neustart: $(cat "$LIB/last-prepare")"; fi
 	if [ "$PROBE_CHECKS" = yes ]; then
-		say "Prüfungen vor der Bestätigung: $(for d in $CHECK_DIRS; do ls "$d" 2>/dev/null; done | sort -u | tr '\n' ' ')(Frist $PROBE_CHECK_WAIT s)"
+		say "Prüfungen vor der Bestätigung: $(for d in $CHECK_DIRS; do ls "$d" 2>/dev/null; done | sort -u | tr '\n' ' ')(Frist $(check_wait) s, PROBE_CHECK_WAIT=$PROBE_CHECK_WAIT)"
 	else
 		say "Prüfungen vor der Bestätigung: aus (PROBE_CHECKS=$PROBE_CHECKS)"
 	fi

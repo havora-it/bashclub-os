@@ -427,6 +427,7 @@ probe_vm() { # $1: Antwortdatei
 	qm start "$vmid"
 	check "installiertes System erreichbar" reachable
 	check "Probe-Fenster auto aus gemessener Startdauer (120–900 s)" on "test -s /var/lib/bashclub-be/boot-times && bashclub-be status | grep -E 'Probe-Fenster: [0-9]+ s \\(WATCHDOG_SEC=auto' && w=\$(bashclub-be status | sed -n 's/^Probe-Fenster: \\([0-9]*\\) s.*/\\1/p') && test \$w -ge 120 && test \$w -le 900"
+	check "Prüf-Frist auto aus gemessener Startdauer (120–300 s)" on "f=\$(bashclub-be status | sed -n 's/^Prüfungen vor der Bestätigung:.*(Frist \\([0-9]*\\) s, PROBE_CHECK_WAIT=auto)/\\1/p') && test \$f -ge 120 && test \$f -le 300"
 	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=90/' /etc/bashclub/boot-env.conf"
 	check "ZBM mit Probe-Boot, Bestätigung und Vorbereitung aktiv" on "grep -qx probe-boot /usr/lib/bashclub-zfsbootmenu/features && systemctl is-enabled -q bashclub-be-confirm.service && systemctl is-active -q bashclub-be-prepare.service"
 }
