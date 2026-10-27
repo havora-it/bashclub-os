@@ -178,6 +178,7 @@ check_reboot() {
 			block "Kernel $kernel: ZFS fehlt im initramfs (update-initramfs -u -k $kernel)"
 		fi
 	done
+	# shellcheck disable=SC2086 # Liste, durch Leerzeichen getrennt
 	kernel=$(printf '%s\n' $kernels | sort -V | tail -n 1)
 	# Ohne ZFSBootMenu auf einer ESP startet nichts mehr
 	if command -v bashclub-zbm-update >/dev/null 2>&1; then
@@ -452,7 +453,7 @@ run_checks() {
 		for d in $CHECK_DIRS; do
 			if [ -e "$d/$n" ] || [ -L "$d/$n" ]; then f=$d/$n; fi
 		done
-		[ -f "$f" ] && [ -x "$f" ] || continue
+		if [ ! -f "$f" ] || [ ! -x "$f" ]; then continue; fi
 		if ! out=$(timeout 60 "$f" 2>&1); then
 			failed_checks="$failed_checks$n: $(printf '%s\n' "$out" | tail -n 1)
 "

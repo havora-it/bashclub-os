@@ -112,6 +112,7 @@ cp /build/lb.log "/out/$iso.log"
 	awk '{print $1, $2}' binary/live/filesystem.packages
 	sed -n 's/^Unpacking \([^ :]*\)[^ ]* (\([^)]*\)).*/\1 \2/p' /build/lb.log
 	for deb in /tmp/shim-helpers-amd64-signed_*.deb config/includes.chroot/usr/share/bashclub-install/packages/*.deb; do
+		# shellcheck disable=SC2016 # Platzhalter von dpkg-deb, nicht der Shell
 		dpkg-deb -W --showformat '${Package} ${Version}\n' "$deb"
 	done
 } | sed 's/:[a-z0-9]* / /' | sort -u >"/out/$iso.packages"

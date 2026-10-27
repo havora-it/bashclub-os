@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC1111 # deutsche Anführungszeichen
 # ISO auf dem Proxmox der Sandbox prüfen (als root auf dem Proxmox-Host).
 # Die Teile laufen gleichzeitig, jeder in einer eigenen VM (eigene MAC/IP):
 #  1. normaler Start (UEFI 9250, BIOS 9251): Bootmenü und Assistent als
@@ -339,7 +340,7 @@ grub_config() { # $1: URL der Antwortdatei
 		case $c in
 		[a-z0-9]) k=$c ;;
 		' ') k=spc ;;
-		.) k=dot ;;
+		.) k="dot" ;;
 		/) k=slash ;;
 		:) k=shift-semicolon ;;
 		=) k=equal ;;
