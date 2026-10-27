@@ -3,11 +3,17 @@
 # frühen Splash. Im Installer baut bashclub-install das initramfs selbst.
 # plymouth ist Depends: dpkg richtet es vorher ein, sonst sähe es seine von
 # plymouth-set-default-theme geänderte plymouthd.conf und fragte nach.
+# Desktop-Theme bashclub in die Alternativen von desktop-base (auch ohne
+# desktop-base; Mechanik in packages/branding/maintscript.sh).
 set -e
-if [ "$1" = configure ] && command -v plymouth-set-default-theme >/dev/null 2>&1; then
-	plymouth-set-default-theme bashclub
-	if [ -z "${BASHCLUB_INSTALL:-}" ] && command -v update-initramfs >/dev/null 2>&1; then
-		update-initramfs -u
+#BRANDING#
+if [ "$1" = configure ]; then
+	desktop_theme_install bashclub 80
+	if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+		plymouth-set-default-theme bashclub
+		if [ -z "${BASHCLUB_INSTALL:-}" ] && command -v update-initramfs >/dev/null 2>&1; then
+			update-initramfs -u
+		fi
 	fi
 fi
 exit 0

@@ -1,9 +1,13 @@
 #!/bin/sh
-# Debians /etc/issue zurück, wenn das Branding entfernt wird
+# Debians /etc/issue zurück und Desktop-Theme aus den Alternativen, wenn das
+# Branding entfernt wird. Hat ein anderes Branding (havora-branding) die
+# Diversion schon übernommen, bleibt sie (packages/branding/maintscript.sh).
 set -e
+#BRANDING#
 case "$1" in
 remove | purge | abort-install | disappear)
-	dpkg-divert --quiet --package bashclub-branding-default --remove --rename --divert /etc/issue.debian /etc/issue
+	desktop_theme_remove bashclub
+	branding_undivert_issue bashclub-branding-default
 	;;
 esac
 exit 0

@@ -27,6 +27,8 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 	rsvg-convert -w 480 iso/branding/bashclub-logo-horizontal-dark.svg -o "$theme/logo.png"
 	ppmmake "#3b3e44" 320 6 | pnmtopng >"$theme/bar.png"
 	ppmmake "#f07d1a" 320 6 | pnmtopng >"$theme/fill.png"
+	# Desktop-Theme bashclub (Hintergrund „Prompt“) im Aufbau von desktop-base
+	sh packages/branding/build-theme.sh /tmp/roots/bashclub-branding-default bashclub "$PRODUCT_NAME" bashclub iso/branding/theme-render.sh
 	control() { # <paket> <architektur> <felder> <beschreibung>
 		root=/tmp/roots/$1
 		mkdir -p "$root/DEBIAN" "$root/usr/share/doc/$1"
@@ -47,7 +49,12 @@ License: GPL-3.0-or-later
 $(sed -e "s/^$/./" -e "s/^/ /" LICENSE)
 C
 		for s in preinst postinst postrm; do
-			if [ -f "packages/$1/$s" ]; then install -m 0755 "packages/$1/$s" "$root/DEBIAN/$s"; fi
+			# „#BRANDING#“: Funktionen aus packages/branding/maintscript.sh (ohne #!)
+			if [ -f "packages/$1/$s" ]; then
+				sed 1d packages/branding/maintscript.sh >/tmp/branding.sh
+				sed -e "/^#BRANDING#\$/{r /tmp/branding.sh" -e "d}" "packages/$1/$s" >"$root/DEBIAN/$s"
+				chmod 0755 "$root/DEBIAN/$s"
+			fi
 		done
 		if [ -f "packages/$1/conffiles" ]; then install -m 0644 "packages/$1/conffiles" "$root/DEBIAN/conffiles"; fi
 		{
@@ -72,7 +79,9 @@ Conflicts: bashclub-branding
 Replaces: bashclub-branding
 Depends: plymouth, plymouth-label
 " "Description: Branding von $PRODUCT_NAME
- Name der Marke für Begrüßung und Anmeldung, /etc/issue, Plymouth-Theme.
+ Name der Marke für Begrüßung und Anmeldung, /etc/issue, Plymouth-Theme;
+ Desktop-Theme bashclub (Hintergrund, Sperr- und Anmeldebildschirm) über die
+ Alternativen von desktop-base, wirkt auch, wenn desktop-base später kommt.
  Andere Brandings (z. B. havora-branding) ersetzen dieses Paket."
 	control bashclub-base all "Depends: bashclub-archive-keyring, bashclub-branding-default | bashclub-branding
 Recommends: mokutil, openssh-server, kmod
