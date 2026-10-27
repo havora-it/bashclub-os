@@ -147,11 +147,12 @@ mv live-image-amd64.hybrid.iso "/out/$iso"
 cp /build/lb.log "/out/$iso.log"
 # Alle Pakete, aus denen etwas auf der ISO landet: Live-System, was
 # live-build für die Bootloader im chroot installiert hat, MokManager (shim-
-# helpers) und die Pakete für die Zielinstallation; Quellen dazu: ci/sources.py
+# helpers) und die Pakete für die Zielinstallation (auch EXTRA_DEBS); Quellen dazu: ci/sources.py
 {
 	awk '{print $1, $2}' binary/live/filesystem.packages
 	sed -n 's/^Unpacking \([^ :]*\)[^ ]* (\([^)]*\)).*/\1 \2/p' /build/lb.log
-	for deb in /tmp/shim-helpers-amd64-signed_*.deb config/includes.chroot/usr/share/bashclub-install/packages/*.deb; do
+	for deb in /tmp/shim-helpers-amd64-signed_*.deb "$share"/packages/*.deb "$share"/extra-packages/*.deb; do
+		[ -f "$deb" ] || continue
 		# shellcheck disable=SC2016 # Platzhalter von dpkg-deb, nicht der Shell
 		dpkg-deb -W --showformat '${Package} ${Version}\n' "$deb"
 	done
