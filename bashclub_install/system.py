@@ -7,7 +7,7 @@ entsteht eine Fassung unter /usr/lib/bashclub/l10n/<sprache>/; kleine Weichen
 in /etc/update-motd.d und /usr/sbin wählen zur Laufzeit die Sprache des
 Systems (LANG der Sitzung, sonst /etc/default/locale, sonst Englisch).
 Name und Farbe der Marke liest die Begrüßung aus dem Branding-Paket
-(/usr/share/bashclub/branding.sh), damit freehold-branding sie ersetzen kann.
+(/usr/share/bashclub/branding.sh), damit havora-branding sie ersetzen kann.
 
   python3 -m bashclub_install.system <ausgabe> <mok.der>
 schreibt <ausgabe>/{bashclub-base,bashclub-branding-default,bashclub-archive-keyring}
