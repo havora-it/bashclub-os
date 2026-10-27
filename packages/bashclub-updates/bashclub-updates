@@ -28,7 +28,8 @@
 #             = gerade aktiv, letzte Ausgabezeile ist der Grund; der Neustart
 #             wartet, bis die Frist (REBOOT_DEADLINE) abgelaufen ist
 #   notify.d/ ebenda: Aufruf mit <ereignis> <text>; Ereignisse planned
-#             (Neustart nötig), postponed, deadline (Frist abgelaufen),
+#             (Neustart nötig), postponed, deadline-soon (Frist läuft in
+#             REBOOT_DEADLINE_WARN ab), deadline (Frist abgelaufen),
 #             reboot (jetzt); Umgebung BASHCLUB_UPDATES_REASONS,
 #             BASHCLUB_UPDATES_DEADLINE (Unix-Zeit)
 #
@@ -41,6 +42,7 @@ REBOOT=window
 REBOOT_CALENDAR="*-*-* 04:30:00"
 REBOOT_WINDOW=2h
 REBOOT_DEADLINE=7d
+REBOOT_DEADLINE_WARN=24h
 CONF=${BASHCLUB_UPDATES_CONF:-/etc/bashclub/updates.conf}
 # shellcheck source=/dev/null
 [ -r "$CONF" ] && . "$CONF"
@@ -63,7 +65,7 @@ log() {
 check_conf() {
 	case $AUTO in yes | no) ;; *) warn "AUTO=$AUTO: erwartet yes oder no"; exit 2 ;; esac
 	case $REBOOT in window | asap | never) ;; *) warn "REBOOT=$REBOOT: erwartet window, asap oder never"; exit 2 ;; esac
-	for d in "$REBOOT_WINDOW" "$REBOOT_DEADLINE"; do
+	for d in "$REBOOT_WINDOW" "$REBOOT_DEADLINE" "$REBOOT_DEADLINE_WARN"; do
 		seconds "$d" >/dev/null || { warn "ungültige Dauer: $d (z. B. 30m, 2h, 7d)"; exit 2; }
 	done
 	for c in "$UPDATE_CALENDAR" "$REBOOT_CALENDAR"; do
@@ -232,7 +234,7 @@ reboot_check() {
 	reasons=$(needed | paste -sd ';' -)
 	mkdir -p "$STATE"
 	if [ -z "$reasons" ]; then
-		rm -f "$STATE/reboot-needed" "$LIB/needed-since" "$LIB/notified" "$LIB/deadline-notified"
+		rm -f "$STATE/reboot-needed" "$LIB/needed-since" "$LIB/notified" "$LIB/deadline-soon-notified" "$LIB/deadline-notified"
 		return 0
 	fi
 	printf '%s\n' "$reasons" >"$STATE/reboot-needed"
@@ -246,6 +248,13 @@ reboot_check() {
 	if [ "$(cat "$LIB/notified" 2>/dev/null)" != "$reasons" ]; then
 		notify planned "Neustart nötig ($reasons), spätestens $(when "$deadline")"
 		printf '%s\n' "$reasons" >"$LIB/notified"
+	fi
+	# Vorwarnung: danach zählen Verschieben und busy.d nicht mehr, der
+	# Neustart kann dann auch in die Arbeitszeit fallen
+	if [ "$t" -lt "$deadline" ] && [ "$t" -ge $((deadline - $(seconds "$REBOOT_DEADLINE_WARN"))) ] &&
+		[ ! -e "$LIB/deadline-soon-notified" ]; then
+		notify deadline-soon "Frist für den Neustart läuft am $(when "$deadline") ab ($reasons): danach wird neu gestartet, auch wenn jemand aktiv ist"
+		: >"$LIB/deadline-soon-notified"
 	fi
 	overdue=no
 	if [ "$t" -ge "$deadline" ]; then

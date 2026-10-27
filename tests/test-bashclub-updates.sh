@@ -62,6 +62,11 @@ s=$(u status)
 has "Status zeigt Frist" "^Frist: " "$s"
 has "Status zeigt Verschiebung" "^Verschoben bis: " "$s"
 has "Status zeigt busy.d" "^Aktiv (busy.d): nichts" "$s"
+echo $(($(date +%s) - 6 * 86400 - 3600)) >"$w/lib/needed-since"
+u reboot-check >/dev/null
+has "Vorwarnung deadline-soon 24 h vor der Frist" "^deadline-soon|" "$(notes)"
+u reboot-check >/dev/null
+has "deadline-soon nur einmal" "!deadline-soon.*deadline-soon" "$(notes | tr '\n' ' ')"
 echo $(($(date +%s) - 8 * 86400)) >"$w/lib/needed-since"
 cp "$w/call" "$w/usr/busy.d/20-call"
 has "nach der Frist Neustart trotz busy.d und Verschiebung" "BASHCLUB-BE reboot" "$(u reboot-check)"
