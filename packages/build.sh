@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pakete bashclub-base, bashclub-branding-default, bashclub-archive-keyring,
-# bashclub-boot-env, bashclub-updates, das Metapaket <PRODUCT_SLUG> (zieht alles, was von uns
+# bashclub-boot-env, bashclub-updates, das Metapaket <BASE_SLUG> (zieht alles, was von uns
 # ins System kommt) und das Übergangspaket bashclub-debian bauen (Inhalt aus bashclub_install/system.py), in einem Container
 # debian:<suite>.
 #   packages/build.sh <suite> <ausgabe>
@@ -19,6 +19,7 @@ podman run --rm -v "$here:/src:ro,z" -v "$mok:/mok.der:ro,z" -v "$out:/out:z" -e
 	DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends python3 gettext librsvg2-bin netpbm >/dev/null
 	cp -a /src /build && cd /build
 	. ./product.env
+	BASE_SLUG=${BASE_SLUG:-$PRODUCT_SLUG}
 	sh po/build.sh
 	version=$(sed -n "s/^__version__ = \"\(.*\)\"/\1/p" bashclub_install/__init__.py)+b$BUILD_NUMBER
 	python3 -m bashclub_install.system /tmp/roots /mok.der
@@ -131,7 +132,7 @@ Recommends: bashclub-zfsbootmenu
  (Ankündigungen), Verschieben bis zu einer Frist.
  Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
-	control "$PRODUCT_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel, apparmor
+	control "$BASE_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel, apparmor
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
  OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und
@@ -139,8 +140,8 @@ Recommends: bashclub-zfsbootmenu
  Neue Bausteine kommen als weitere Abhängigkeit mit apt upgrade."
 	# Übergang vom Arbeitsnamen (bis 2026-10-25): bashclub-debian zieht das
 	# Metapaket nach, apt upgrade installiert es; entfällt nach dem ersten Release
-	control bashclub-debian all "Depends: $PRODUCT_SLUG
-" "Description: Übergangspaket für $PRODUCT_SLUG
+	control bashclub-debian all "Depends: $BASE_SLUG
+" "Description: Übergangspaket für $BASE_SLUG
  Früherer Name des Metapakets von $PRODUCT_NAME. Kann entfernt werden."
 	ls -l /out
 '

@@ -6,9 +6,25 @@ case ${CHANNEL:-} in
 testing | release) ;;
 *) echo "CHANNEL muss testing oder release sein" >&2; exit 1 ;;
 esac
-# Name des Produkts (product.env, docs/umbenennung.md)
+# Name und Branding des Produkts (product.env, docs/umbenennung.md); ein
+# abgeleitetes Produkt legt seine product.env darüber (PRODUCT_ENV in
+# build.sh, hier /overlay): spätere Zuweisungen gelten, Pfade relativ zur
+# jeweiligen Datei. Auf die ISO kommen beide hintereinander.
 # shellcheck disable=SC1091
 . /src/product.env
+splash=/src/$ISO_SPLASH
+if [ -n "${PRODUCT_ENV_FILE:-}" ]; then
+	ISO_SPLASH=""
+	# shellcheck disable=SC1090
+	. "/overlay/$PRODUCT_ENV_FILE"
+	[ -z "$ISO_SPLASH" ] || splash=/overlay/$ISO_SPLASH
+fi
+BASE_SLUG=${BASE_SLUG:-$PRODUCT_SLUG}
+[ -f "$splash" ] || { echo "Splash $splash fehlt" >&2; exit 1; }
+case $ACCENT_COLOR in
+\#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) accent=$(echo "${ACCENT_COLOR#\#}" | tr 'A-F' 'a-f') ;;
+*) echo "ACCENT_COLOR=$ACCENT_COLOR ist nicht #rrggbb" >&2; exit 1 ;;
+esac
 version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' /src/bashclub_install/__init__.py)
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -qq -y live-build ca-certificates gpg gettext mtools dosfstools librsvg2-bin netpbm >/dev/null
@@ -33,7 +49,7 @@ lb config --distribution "$suite" --archive-areas "main contrib non-free-firmwar
 	--debian-installer none --linux-packages "linux-image-${abi%-amd64}" --linux-flavours amd64 --binary-images iso-hybrid \
 	--bootloaders "syslinux,grub-efi" --uefi-secure-boot enable --memtest memtest86+ \
 	--iso-volume "$PRODUCT_VOLUME" --iso-application "$PRODUCT_NAME" \
-	--iso-publisher "bashclub" --apt-recommends false $proxy \
+	--iso-publisher "$ISO_PUBLISHER" --apt-recommends false $proxy \
 	--mirror-binary https://deb.debian.org/debian/ --mirror-binary-security https://security.debian.org/debian-security/ \
 	--bootappend-live "boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin" \
 	>/dev/null
@@ -49,11 +65,12 @@ rm -f config/bootloaders/grub-pc/splash.png config/bootloaders/isolinux/splash.p
 sed -i -e 's/^set default=0$/set default=0\nset timeout=5/' -e '/^insmod play$/d' -e '/^play /d' \
 	-e '/gfxpayload=keep/d' config/bootloaders/grub-pc/config.cfg
 sed -i 's/^timeout 0$/timeout 50/' config/bootloaders/isolinux/isolinux.cfg
-# bashclub-Branding: Splash mit Logo, Auswahl und Fortschritt in Orange
-sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/branding/splash.svg >config/bootloaders/splash.svg
-sed -i -e 's/^title-text: .*/title-text: ""/' -e 's/selected_item_color= "#ffffff"/selected_item_color= "#f07d1a"/' \
-	-e 's/fg_color = "#ffffff"/fg_color = "#f07d1a"/' config/bootloaders/grub-pc/live-theme/theme.txt
-sed -i 's/#76a1d0ff/#fff07d1a/g' config/bootloaders/syslinux_common/stdmenu.cfg
+# Branding: Splash mit Logo (ISO_SPLASH), Auswahl und Fortschritt in der
+# Akzentfarbe (ACCENT_COLOR, bashclub: Orange)
+sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" "$splash" >config/bootloaders/splash.svg
+sed -i -e 's/^title-text: .*/title-text: ""/' -e "s/selected_item_color= \"#ffffff\"/selected_item_color= \"#$accent\"/" \
+	-e "s/fg_color = \"#ffffff\"/fg_color = \"#$accent\"/" config/bootloaders/grub-pc/live-theme/theme.txt
+sed -i "s/#76a1d0ff/#ff$accent/g" config/bootloaders/syslinux_common/stdmenu.cfg
 # Eigene Menüs: Deutsch (Standard), Englisch, Grafik-Kompatibilität, Memtest
 sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/bootloaders/grub.cfg >config/bootloaders/grub-pc/grub.cfg
 sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/bootloaders/live.cfg.in >config/bootloaders/syslinux_common/live.cfg.in
@@ -67,21 +84,44 @@ iconv -f UTF-8 -t CP437 config/bootloaders/syslinux_common/live.cfg.in >/tmp/liv
 mv /tmp/live.cfg.in config/bootloaders/syslinux_common/live.cfg.in
 sed -i 's/^menu title.*/menu title/' config/bootloaders/syslinux_common/menu.cfg
 # Pakete für das Live-System (lokales Repo) und für die Zielinstallation; das
-# Live-System braucht nur Kernel und OpenZFS, nicht ZBM und das Grundsystem
-mkdir -p config/packages.chroot config/includes.chroot/usr/share/bashclub-install/packages
+# Live-System braucht nur Kernel und OpenZFS, nicht ZBM und das Grundsystem.
+# ZFSBootMenu: nur das Paket aus ZBM_PACKAGE (bashclub-zfsbootmenu oder das
+# einer anderen Marke)
+share=config/includes.chroot/usr/share/bashclub-install
+mkdir -p config/packages.chroot "$share/packages"
 for deb in /debs/*.deb; do
 	case $(basename "$deb") in
 	*-dbgsym_* | *-dev_* | *-test_* | *-doc_* | *-dkms_* | *-dracut_* | *pyzfs*) ;;
-	bashclub-zfsbootmenu_* | bashclub-base_* | bashclub-branding-* | bashclub-archive-keyring_* | bashclub-boot-env_* | bashclub-updates_* | "$PRODUCT_SLUG"_* | bashclub-debian_*)
-		cp "$deb" config/includes.chroot/usr/share/bashclub-install/packages/ ;;
-	*) cp "$deb" config/packages.chroot/ && cp "$deb" config/includes.chroot/usr/share/bashclub-install/packages/ ;;
+	"$ZBM_PACKAGE"_*) cp "$deb" "$share/packages/" ;;
+	*-zfsbootmenu_*) echo "$(basename "$deb"): nicht ZBM_PACKAGE ($ZBM_PACKAGE), nicht auf der ISO" ;;
+	bashclub-base_* | bashclub-branding-* | bashclub-archive-keyring_* | bashclub-boot-env_* | bashclub-updates_* | "$BASE_SLUG"_* | bashclub-debian_*)
+		cp "$deb" "$share/packages/" ;;
+	*) cp "$deb" config/packages.chroot/ && cp "$deb" "$share/packages/" ;;
 	esac
 done
-# Signierter Speichertest für das Bootmenü der ISO (Hook 9150), aus bashclub-zfsbootmenu
-dpkg-deb --fsys-tarfile /debs/bashclub-zfsbootmenu_*.deb |
-	tar -xO ./usr/lib/bashclub-zfsbootmenu/memtest86+x64.efi >config/includes.chroot/usr/share/bashclub-install/memtest86+x64.efi
-cp /src/product.env config/includes.chroot/usr/share/bashclub-install/
-cp -r /src/bashclub_install /src/schema /src/keys config/includes.chroot/usr/share/bashclub-install/
+# Signierter Speichertest für das Bootmenü der ISO (Hook 9150), aus dem ZBM-Paket
+zbm_deb=""
+for deb in /debs/"$ZBM_PACKAGE"_*.deb; do [ -f "$deb" ] && zbm_deb=$deb; done
+[ -n "$zbm_deb" ] || { echo "Paket $ZBM_PACKAGE (ZBM_PACKAGE) fehlt in den Paketen" >&2; exit 1; }
+dpkg-deb --fsys-tarfile "$zbm_deb" |
+	tar -xO ./usr/lib/bashclub-zfsbootmenu/memtest86+x64.efi >"$share/memtest86+x64.efi"
+# product.env auf der ISO: die des Repos und darüber die des abgeleiteten Produkts
+cp /src/product.env "$share/product.env"
+if [ -n "${PRODUCT_ENV_FILE:-}" ]; then
+	printf '\n# --- %s (abgeleitetes Produkt, gilt über dem Obigen) ---\n' "$PRODUCT_ENV_FILE" >>"$share/product.env"
+	cat "/overlay/$PRODUCT_ENV_FILE" >>"$share/product.env"
+fi
+# Zusatzpakete (EXTRA_DEBS) und Voreinstellungen (INSTALL_DEFAULTS) des
+# abgeleiteten Produkts; der Installer liest sie dort
+if [ -d /extra-debs ]; then
+	mkdir -p "$share/extra-packages"
+	cp /extra-debs/*.deb "$share/extra-packages/"
+fi
+if [ -d /defaults.d ]; then
+	mkdir -p "$share/defaults.d"
+	cp /defaults.d/*.yaml "$share/defaults.d/"
+fi
+cp -r /src/bashclub_install /src/schema /src/keys "$share/"
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
 # MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter
 # Secure Boot einzuschreiben
@@ -99,7 +139,7 @@ done
 iso="$PRODUCT_SLUG-$suite-$CHANNEL-$version-$(date -u +%Y%m%d-%H%M)-amd64.iso"
 # Hinweis auf den Quellcode im Wurzelverzeichnis der ISO; die Quellen
 # veröffentlicht die CI vor der ISO (bashclub-ci ci/sources.py)
-manifest="https://repo.bashclub.org/sources/manifests/file/iso-$CHANNEL/$iso.sources"
+manifest=$(echo "$SOURCES_URL" | sed -e "s|@CHANNEL@|$CHANNEL|g" -e "s|@ISO@|$iso|g")
 mkdir -p config/includes.binary
 sed -e "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" -e "s|@MANIFEST@|$manifest|g" /src/iso/SOURCES.txt >config/includes.binary/SOURCES.txt
 lb build >/build/lb.log 2>&1 || { tail -40 /build/lb.log; exit 1; }
