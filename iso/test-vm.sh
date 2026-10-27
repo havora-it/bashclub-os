@@ -270,6 +270,8 @@ part_update() {
 	# Ohne Terminal: Rückfragen von dpkg (Konfigurationsdateien) ließen das Update
 	# scheitern; erkannt an der Auswahl „[default=N]“ bzw. „[Vorgabe=N]“, nicht am
 	# Wort „Konfigurationsdatei“ (steht auch in „Neue Version … wird installiert“)
+	# Zeitplan der vorigen Installation (älter: 04:00, ab Build 34 stündlich)
+	cal=$(on "systemctl cat apt-daily-upgrade.timer | sed -n 's/^OnCalendar=\\(..*\\)/\\1/p' | tail -n 1")
 	check "Pakete dieses Builds per apt, ohne Rückfragen" on "apt-get update -q >/dev/null 2>&1; apt-get install -y -q /root/update/*.deb </dev/null >/root/update.log 2>&1; r=\$?; tail -3 /root/update.log; ! grep -q -e 'default=N' -e 'Vorgabe=N' /root/update.log && exit \$r"
 	check "alle Pakete in der Version dieses Builds" on "for d in /root/update/*.deb; do p=\$(dpkg-deb -f \$d Package); test \"\$(dpkg-query -W -f '\${Version}' \$p)\" = \"\$(dpkg-deb -f \$d Version)\" || { echo \$p; exit 1; }; done"
 	check "ZBM auf beiden ESPs aktuell, Dateien gehören den Paketen" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! ls /usr/local/sbin/bashclub-* 2>/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && dpkg -S /etc/update-motd.d/20-bashclub >/dev/null"
@@ -277,7 +279,7 @@ part_update() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart nach dem Update" rebooted "$boot"
-	check "Nach dem Update: bashclub-updates mit Vorgaben (04:00, Neustart bei Bedarf 04:30)" on "dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | grep -q 'OnCalendar=\*-\*-\* 04:00:00'"
+	check "Nach dem Update: bashclub-updates behält den Zeitplan (${cal:-?}, Neustart bei Bedarf)" on "test -n '$cal' && dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | sed -n 's/^OnCalendar=\\(..*\\)/\\1/p' | tail -n 1 | grep -qxF '$cal'"
 	backup=$(on "efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1 (vorige Version).*/\\1/p'")
 	if [ -n "$backup" ]; then
 		on "efibootmgr -q -n $backup && (sleep 1; systemctl reboot) >/dev/null 2>&1 &"
