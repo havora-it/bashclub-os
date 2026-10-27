@@ -447,7 +447,10 @@ class _Wizard:
 
     def hostname(self):
         while True:
-            name = self.ui.ask(_("Rechnername (Hostname):"), self.state.get("hostname", "debian")).strip()
+            # Vorschlag: bisherige Eingabe, sonst Voreinstellung (defaults.d), sonst debian
+            preset = config_mod.defaults()[0].get("hostname")
+            name = self.ui.ask(_("Rechnername (Hostname):"),
+                               self.state.get("hostname", preset if isinstance(preset, str) else "debian")).strip()
             if HOSTNAME.fullmatch(name):
                 self.state["hostname"] = name
                 return

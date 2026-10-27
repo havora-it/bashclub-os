@@ -14,6 +14,10 @@ from bashclub_install.disks import human
 SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "install.schema.json"
 # Vom ISO-Build geschrieben (testing oder release); fehlt sie, gilt testing
 CHANNEL_FILE = Path(__file__).resolve().parent.parent / "channel"
+# Voreinstellungen eines abgeleiteten Produkts (ISO-Bau: INSTALL_DEFAULTS),
+# auf der ISO /usr/share/bashclub-install/defaults.d/*.yaml: gelten für alles,
+# was die Konfiguration nicht selbst setzt
+DEFAULTS_DIR = Path(__file__).resolve().parent.parent / "defaults.d"
 
 
 def iso_channel():
@@ -53,8 +57,40 @@ def load(path):
     return data
 
 
-def check(data, disks):
-    """Gibt (Konfiguration mit Standardwerten, [Finding]) zurück; disks aus discover()."""
+def merge(defaults, data):
+    """data über defaults: Zuordnungen werden zusammengeführt, alles andere
+    (Werte, Listen) aus data ersetzt den Wert aus defaults."""
+    result = copy.deepcopy(defaults)
+    for key, value in data.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def defaults(directory=None):
+    """Voreinstellungen aus <directory>/*.yaml (alphabetisch, spätere
+    Dateien gewinnen) → (dict, [Finding])."""
+    directory = Path(directory or DEFAULTS_DIR)
+    result, findings = {}, []
+    for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else []:
+        try:
+            data = load(path)
+        except ConfigError as e:
+            findings.append(Finding(ERROR, f"defaults.d/{path.name}", str(e)))
+            continue
+        result = merge(result, data)
+    return result, findings
+
+
+def check(data, disks, defaults_dir=None):
+    """Gibt (Konfiguration mit Standardwerten, [Finding]) zurück; disks aus
+    discover(). Voreinstellungen aus defaults.d gelten, wo data nichts setzt."""
+    preset, findings = defaults(defaults_dir)
+    if findings:
+        return None, findings
+    data = merge(preset, data)
     schema = json.loads(SCHEMA.read_text())
     findings = [Finding(ERROR, "/".join(map(str, e.absolute_path)) or "(Wurzel)", e.message)
                 for e in sorted(jsonschema.Draft202012Validator(schema).iter_errors(data),
