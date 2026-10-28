@@ -71,6 +71,11 @@ msgstr ""
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr ""
 
+#: bashclub_install/install.py
+#, python-brace-format
+msgid "Zusatzpakete: {packages}"
+msgstr ""
+
 #: bashclub_install/install.py:248
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr ""

@@ -22,21 +22,13 @@ from bashclub_install.disks import human
 from bashclub_install.i18n import _, set_language
 
 TITLE = product.NAME
-# Bildmarke als Textgrafik (whiptail zeigt keine Bilder)
-LOGO = f"""\
-   ╭───────╮
-   │  >_   │   bashclub
-   ╰───────╯   {product.NAME}"""
-BACKTITLE = f">_ bashclub  ·  {product.NAME}"
-# Farben für whiptail; die Konsolenpalette legt die Markenfarben auf diese
-# Namen (bashclub-installer-tui): black #2a2c30, blue #3b3e44 (Grafit),
-# brown #f07d1a (Orange), lightgray #b8bbc0
-NEWT_COLORS = ("root=lightgray,black roottext=brown,black window=white,blue border=lightgray,blue "
-               "shadow=black,black title=brown,blue textbox=white,blue button=white,black "
-               "actbutton=black,brown compactbutton=white,blue listbox=white,blue actlistbox=black,brown "
-               "sellistbox=brown,blue actsellistbox=black,brown checkbox=white,blue actcheckbox=black,brown "
-               "entry=white,black disentry=lightgray,black label=white,blue emptyscale=,black "
-               "fullscale=,brown helpline=lightgray,black")
+# Bildmarke als Textgrafik (whiptail zeigt keine Bilder), Zeile oben links
+# und Farben für whiptail aus product.env; die Konsolenpalette
+# (CONSOLE_PALETTE, bashclub-installer-tui) legt die Markenfarben auf die
+# Farbnamen, die whiptail kennt
+LOGO = product.LOGO
+BACKTITLE = product.BACKTITLE
+NEWT_COLORS = product.NEWT_COLORS
 USER_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
@@ -455,7 +447,10 @@ class _Wizard:
 
     def hostname(self):
         while True:
-            name = self.ui.ask(_("Rechnername (Hostname):"), self.state.get("hostname", "debian")).strip()
+            # Vorschlag: bisherige Eingabe, sonst Voreinstellung (defaults.d), sonst debian
+            preset = config_mod.defaults()[0].get("hostname")
+            name = self.ui.ask(_("Rechnername (Hostname):"),
+                               self.state.get("hostname", preset if isinstance(preset, str) else "debian")).strip()
             if HOSTNAME.fullmatch(name):
                 self.state["hostname"] = name
                 return

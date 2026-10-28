@@ -6,8 +6,12 @@ cfg=/run/bashclub-install/install.yaml
 log=/var/log/bashclub-install.log
 mkdir -p /run/bashclub-install
 
-# Markenfarben auf die Konsolenpalette legen (nur Linux-Konsole, nicht seriell):
-# 0 black #2a2c30, 3 brown #f07d1a, 4 blue #3b3e44, 7 lightgray #b8bbc0
+# Markenfarben auf die Konsolenpalette legen (nur Linux-Konsole, nicht seriell),
+# aus product.env (CONSOLE_PALETTE), bei bashclub OS: 0 black #2a2c30,
+# 3 brown #f07d1a, 4 blue #3b3e44, 7 lightgray #b8bbc0
+CONSOLE_PALETTE=""
+# shellcheck disable=SC1091 # liegt auf der ISO
+. "$share/product.env"
 # Kernel-Meldungen nicht auf die Konsole (z. B. WLAN-Treiber beim Verbinden),
 # sie überschreiben sonst die Dialoge; im Journal und in dmesg bleiben sie
 dmesg -n 1 2>/dev/null || true
@@ -17,7 +21,9 @@ if [ "$(tty)" = /dev/tty1 ]; then
 	# FONTSIZE für das installierte System misst der Installer selbst
 	# shellcheck disable=SC2046
 	setfont $(bashclub-install font) 2>/dev/null || true
-	printf '\033]P02a2c30\033]P3f07d1a\033]P43b3e44\033]P7b8bbc0\033]P83b3e44\033]PBf7a35c'
+	for color in $CONSOLE_PALETTE; do
+		printf '\033]P%s%s' "${color%%=*}" "${color#*=}"
+	done
 	printf '\033[0;37;40m\033[2J\033[H'
 fi
 

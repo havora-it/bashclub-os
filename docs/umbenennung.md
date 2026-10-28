@@ -31,7 +31,7 @@ Vor einer weiteren Festlegung: Name im DPMA- und EUIPO-Register (Klasse 9 und 42
 2. **Pakete mit Übergang**, damit installierte Systeme per `apt upgrade` umziehen:
    - Die neuen Pakete (`<slug>-base` usw.) tragen `Provides`, `Replaces` und `Breaks` auf den alten Namen (`Breaks: bashclub-base (<< <neue Version>)`).
    - Die alten Namen bleiben eine Zeit lang als leere Übergangspakete (`Depends: <slug>-base`, `Section: oldlibs`), danach entfallen sie. Beim Kernel: `bashclub-zfs-kernel` hängt dann von `<slug>-zfs-kernel` ab; die OpenZFS-Pakete (`openzfs-*`) behalten ihre Namen.
-   - Metapaket: heißt wie `PRODUCT_SLUG`, wechselt also mit `product.env` den Namen. Das neue `<slug>` trägt `Provides`/`Replaces`/`Breaks: bashclub-debian`; `bashclub-debian` bleibt eine Zeit lang als Übergangspaket mit `Depends: <slug>` (eigener `control`-Eintrag in `packages/build.sh`).
+   - Metapaket: heißt wie `BASE_SLUG`, wechselt also mit `product.env` den Namen. Das neue `<slug>` trägt `Provides`/`Replaces`/`Breaks: bashclub-debian`; `bashclub-debian` bleibt eine Zeit lang als Übergangspaket mit `Depends: <slug>` (eigener `control`-Eintrag in `packages/build.sh`).
    - Virtuelles Paket `bashclub-branding` → `<slug>-branding`; `havora-branding` stellt beide bereit, bis das alte entfällt.
    - Diversion von `/etc/issue`: Das `preinst` des neuen Branding-Pakets übernimmt sie auch vom alten Paketnamen (wie heute von der lokalen Diversion der Prototyp-Installationen: alte Diversion ohne Umbenennen entfernen, eigene anlegen).
    - Befehle: `bashclub-zbm-update` → `<slug>-zbm-update`, der alte Name bleibt als Verweis. `bashclub-ssh-keyonly`, `-mok-enroll`, `-wifi-setup` bleiben (Werkzeuge des Lieferanten) oder bekommen ebenso einen Verweis.
@@ -44,3 +44,9 @@ Vor einer weiteren Festlegung: Name im DPMA- und EUIPO-Register (Klasse 9 und 42
 9. **Doku und ADR 0010** nachziehen; `grep -rI -e 'Debian bashclub Edition' -e 'bashclub-debian' -e 'bashclub-base' -e 'bashclub-branding'` über alle Repos muss danach nur noch Übergangsstellen finden.
 
 Havora Workspace (`havora-iso`, `havora-branding`) folgt denselben Schritten; dort ändert sich nur der Name der Basis.
+
+## Abgeleitete Produkte statt Umbenennung
+
+Ein Produkt auf bashclub OS benennt nichts um: Es legt eine eigene `product.env` über die des Repos (`PRODUCT_ENV` beim ISO-Bau) und setzt dort Anzeigenamen und ISO-Namen (`PRODUCT_*`), Branding von Bootmenü und Installer (`ISO_SPLASH`, `ACCENT_COLOR`, `INSTALLER_*`, `CONSOLE_PALETTE`) und sein ZFSBootMenu-Paket (`ZBM_PACKAGE`). Das Metapaket der Basis heißt weiter `BASE_SLUG` (`bashclub-os`), die eigenen Pakete kommen über `EXTRA_DEBS`/`EXTRA_PACKAGES` dazu, Voreinstellungen über `defaults.d`. Details: README „Ableiten“.
+
+Für eine echte Umbenennung von bashclub OS gilt: `PRODUCT_SLUG` und `BASE_SLUG` wechseln gemeinsam (Schritt 2, Metapaket), ISO-Name und Metapaket hängen nicht mehr aneinander.

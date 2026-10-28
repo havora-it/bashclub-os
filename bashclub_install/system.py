@@ -45,15 +45,35 @@ PROBE_FAILED = "/var/lib/bashclub-be/probe-failed"
 
 
 def _table(rows, width):
-    return "".join(f"   {ORANGE}{label:<{width}}{RESET}{text}\n" for label, text in rows)
+    """Tabelle Bezeichnung → Text, Bezeichnung in der Akzentfarbe ($a)."""
+    return "".join(f"printf '   %s%s%s%s\\n' \"$a\" {shlex.quote(f'{label:<{width}}')} \"$r\" {shlex.quote(text)}\n"
+                   for label, text in rows)
 
 
-def _box(title, lines, color=ORANGE):
-    """Kasten in Orange (Fehler: Rot), Breite nach dem längsten Text (lateinische Schrift)."""
+def _box(title, lines, color="$a"):
+    """Kasten in der Akzentfarbe ($a; Fehler: $e), Breite nach dem längsten
+    Text (lateinische Schrift); Shell-Befehle, danach eine Leerzeile."""
     width = max(len(line) for line in lines) + 2
     top = f"── {title} " + "─" * (width - len(title) - 4)
-    body = "".join(f"   {color}│{RESET} {line:<{width - 2}} {color}│{RESET}\n" for line in lines)
-    return f"   {color}┌{top}┐{RESET}\n{body}   {color}└{'─' * width}┘{RESET}\n"
+    c = f'\"{color}\"'.replace("\\", "")
+    out = f"printf '   %s┌%s┐%s\\n' {c} {shlex.quote(top)} \"$r\"\n"
+    out += "".join(f"printf '   %s│%s %s %s│%s\\n' {c} \"$r\" {shlex.quote(f'{line:<{width - 2}}')} {c} \"$r\"\n"
+                   for line in lines)
+    return out + f"printf '   %s└%s┘%s\\n\\n' {c} {shlex.quote('─' * width)} \"$r\"\n"
+
+
+def _brand():
+    """Kopf jedes motd-Skripts: Marke mit den bashclub-Standardwerten,
+    darüber branding.sh des Branding-Pakets. Dort einstellbar: BRAND_NAME,
+    BRAND_ACCENT und BRAND_ERROR (SGR-Parameter, z. B. 38;5;222), die drei
+    Zeilen der Bildmarke BRAND_LOGO_1–3 (@A@ Akzent, @R@ zurücksetzen) und
+    BRAND_SSH_HINT=no (kein SSH-Kasten, wenn das Produkt SSH selbst regelt)."""
+    a, r = "@A@", "@R@"
+    return (f"BRAND_NAME={shlex.quote(BRAND_NAME)}\n"
+            "BRAND_ACCENT='38;5;208' BRAND_ERROR='1;31' BRAND_SSH_HINT=yes\n"
+            f"BRAND_LOGO_1='╭───────╮' BRAND_LOGO_2='│{r}  {a}>{r}_   {a}│' BRAND_LOGO_3='╰───────╯'\n"
+            f"[ -r {BRANDING} ] && . {BRANDING}\n"
+            "a=$(printf '\\033[%sm' \"$BRAND_ACCENT\") e=$(printf '\\033[%sm' \"$BRAND_ERROR\") r=$(printf '\\033[0m')\n")
 
 
 def motd():
@@ -67,9 +87,8 @@ def motd():
             (_("Speichertest"), _("ZFSBootMenu: Esc, dann Strg+X → Speichertest"))]
     bios = [network, (_("Speichertest"), _("beim Start Umschalt halten, dann memtest eintippen"))]
     width = max(len(label) for label, _text in uefi + bios) + 3
-    welcome = ("#!/bin/sh\n# bashclub-base: Begrüßung, Hinweise passend zu UEFI oder BIOS\n"
-               f"BRAND_NAME={shlex.quote(BRAND_NAME)}\n"
-               f"[ -r {BRANDING} ] && . {BRANDING}\n"
+    welcome = ("#!/bin/sh\n# bashclub-base: Begrüßung, Hinweise passend zu UEFI oder BIOS\n" + _brand() +
+               "logo() { printf '%s' \"$1\" | sed -e \"s/@A@/$a/g\" -e \"s/@R@/$r/g\"; }\n"
                "suite=$(. /etc/os-release 2>/dev/null && echo \"$VERSION_CODENAME\")\n"
                "if [ -d /sys/firmware/efi ]; then\n"
                "\tfw=UEFI\n"
@@ -77,34 +96,36 @@ def motd():
                " 2>/dev/null | tr -d ' ')\n"
                "\t[ \"$sb\" = 1 ] && fw=\"UEFI · Secure Boot\"\n"
                "else\n\tfw=BIOS\nfi\n"
-               f"printf '\\n   {ORANGE}╭───────╮{RESET}\\n'\n"
-               f"printf '   {ORANGE}│{RESET}  {ORANGE}>{RESET}_   {ORANGE}│{RESET}   {BOLD}%s{RESET} (%s)\\n' \"$BRAND_NAME\" \"$suite\"\n"
-               f"printf '   {ORANGE}╰───────╯{RESET}   %s · %s\\n\\n' {shlex.quote(_('Root auf ZFS mit ZFSBootMenu'))} \"$fw\"\n"
-               f"if [ \"$fw\" = BIOS ]; then\n\tcat <<'EOF'\n{_table(bios, width)}EOF\n"
-               f"else\n\tcat <<'EOF'\n{_table(uefi, width)}EOF\nfi\necho\n")
+               "printf '\\n   %s%s%s\\n' \"$a\" \"$(logo \"$BRAND_LOGO_1\")\" \"$r\"\n"
+               "printf '   %s%s%s   \\033[1m%s\\033[0m (%s)\\n' \"$a\" \"$(logo \"$BRAND_LOGO_2\")\" \"$r\" \"$BRAND_NAME\" \"$suite\"\n"
+               "printf '   %s%s%s   %s · %s\\n\\n' \"$a\" \"$(logo \"$BRAND_LOGO_3\")\" \"$r\" "
+               f"{shlex.quote(_('Root auf ZFS mit ZFSBootMenu'))} \"$fw\"\n"
+               f"if [ \"$fw\" = BIOS ]; then\n{_table(bios, width)}"
+               f"else\n{_table(uefi, width)}fi\necho\n")
     box = _box("SSH", [_("Anmeldung per Passwort ist noch erlaubt."),
                        _("Nach ssh-copy-id abschalten:") + "  sudo bashclub-ssh-keyonly"])
-    ssh = ("#!/bin/sh\n# bashclub-base: Hinweis, solange SSH Passwörter annimmt\n"
+    ssh = ("#!/bin/sh\n# bashclub-base: Hinweis, solange SSH Passwörter annimmt (BRAND_SSH_HINT=no: nie)\n"
+           + _brand() + "[ \"$BRAND_SSH_HINT\" = no ] && exit 0\n"
            "if sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes'; then\n"
-           f"\tcat <<'EOF'\n{box}\nEOF\nfi\n")
+           f"{box}fi\n")
     mok_box = _box(_("Secure Boot"), [_("Der bashclub-Schlüssel ist nicht eingeschrieben. Wird Secure Boot"),
                                        _("eingeschaltet, startet das System nicht mehr:") + "  sudo bashclub-mok-enroll"])
     mok = ("#!/bin/sh\n# bashclub-base: Hinweis, solange der bashclub-Schlüssel (MOK) fehlt (nur UEFI)\n"
-           f"if [ -d /sys/firmware/efi ] && [ -f {MOK_TARGET} ] && "
+           + _brand() + f"if [ -d /sys/firmware/efi ] && [ -f {MOK_TARGET} ] && "
            f"mokutil --test-key {MOK_TARGET} 2>/dev/null | grep -q 'is not enrolled'; then\n"
-           f"\tcat <<'EOF'\n{mok_box}\nEOF\nfi\n")
+           f"{mok_box}fi\n")
     wifi_box = _box(_("WLAN"), [_("WLAN-Karte erkannt, die Unterstützung fehlt:") + "  sudo bashclub-wifi-setup"])
     wifi = ("#!/bin/sh\n# bashclub-base: Hinweis, wenn WLAN-Hardware da ist, wpasupplicant aber fehlt\n"
-            f"if ! dpkg -s wpasupplicant >/dev/null 2>&1 && {WIFI_SETUP} --detect >/dev/null 2>&1; then\n"
-            f"\tcat <<'EOF'\n{wifi_box}\nEOF\nfi\n")
+            + _brand() + f"if ! dpkg -s wpasupplicant >/dev/null 2>&1 && {WIFI_SETUP} --detect >/dev/null 2>&1; then\n"
+            f"{wifi_box}fi\n")
     fallback = _("Start nach dem Update gescheitert, es läuft der vorige Stand.")
     be_lines = [fallback, _("Details:") + "  bashclub-be status", _("Danach quittieren:") + "  sudo bashclub-be ack"]
     be = ("#!/bin/sh\n# bashclub-base: Hinweis nach einem Rückfall des Probe-Boots (bashclub-be), bis er\n"
           "# quittiert ist; --issue: Fassung für /etc/issue.d (agetty), schreibt bashclub-be\n"
-          f"[ -s {PROBE_FAILED} ] || exit 0\n"
+          f"[ -s {PROBE_FAILED} ] || exit 0\n" + _brand() +
           "if [ \"${1:-}\" = --issue ]; then\n"
           f"\tcat <<'EOF'\n\\e{{red}}\\e{{bold}}  ! {fallback}\\e{{reset}}\n    bashclub-be status\n\nEOF\n"
-          f"else\n\tcat <<'EOF'\n{_box(_('Rückfall'), be_lines, RED)}\nEOF\nfi\n")
+          f"else\n{_box(_('Rückfall'), be_lines, '$e')}fi\n")
     return {"20-bashclub": welcome, "30-bashclub-be": be, "40-bashclub-mok": mok, "45-bashclub-wifi": wifi, "50-bashclub-ssh": ssh,
             Path(KEYONLY).name: keyonly(), Path(MOK_ENROLL).name: mok_enroll(), Path(WIFI_SETUP).name: wifi_setup()}
 
