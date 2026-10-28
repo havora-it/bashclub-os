@@ -80,7 +80,7 @@ Neue Installationen bekommen die Zeile vom Installer. Bestehende Systeme ergänz
 
 Immer sichtbar, auch beim ruhigen Start:
 
-- **Rückfall des Probe-Boots:** ZFSBootMenu meldet „Probe boot of … failed. Starting previous boot environment …“ 10 s lang (Enter startet sofort, Esc öffnet das Menü); im System danach motd, Anmeldebildschirm und Checkmk (siehe `bashclub-be`).
+- **Rückfall des Probe-Boots:** ZFSBootMenu meldet „Probe boot of … failed. Starting previous boot environment …“ 9 s lang (Enter startet sofort, Esc öffnet das Menü); im System danach motd, Anmeldebildschirm und Checkmk (siehe `bashclub-be`).
 - **Passphrase und Fragen** (systemd-ask-password, cryptsetup, `zfs load-key`): das Plymouth-Theme zeigt Frage und Eingabe unter dem Balken; Passphrasen in ZFSBootMenu zeigt ZBM selbst.
 - **Emergency- und Rescue-Mode, den Start blockierende Fehler:** systemd beendet Plymouth und zeigt die Notfall-Shell bzw. ihre Meldung (z. B. eine nicht einhängbare Platte aus `/etc/fstab` nach dem Gerät-Timeout); Meldungen von Plymouth (`plymouth display-message`, z. B. fsck) stehen unter dem Balken.
 - **Fehler in ZFSBootMenu** (Pool nicht importierbar, kein Kernel, Notfall-Shell): ZBM wechselt auf seine Konsole.
