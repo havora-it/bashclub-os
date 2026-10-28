@@ -126,7 +126,7 @@ sys.exit(0 if bg > n // 2 and red > 100 else 1)" 2>/dev/null && return 0
 	return 1
 }
 # ZFSBootMenu-Menü nach Esc: warten, bis das Startbild steht (Logo-Grafit
-# #3b3e44 auf Schwarz; Esc vorher öffnete das UEFI-Setup), dann 6 s lang
+# #3b3e44 auf Schwarz; Esc vorher öffnete das UEFI-Setup), dann 8 s lang
 # Esc; das Menü (Fläche in Palette 0) muss erscheinen, danach Enter
 esc_menu() {
 	for _ in $(seq 120); do
@@ -138,7 +138,7 @@ black = sum(1 for i in range(0, len(px) - 2, 3) if px[i] + px[i + 1] + px[i + 2]
 sys.exit(0 if logo > 5000 and black > n // 2 else 1)" 2>/dev/null && break
 		sleep 0.5
 	done
-	for _ in $(seq 12); do
+	for _ in $(seq 16); do
 		qm sendkey "$vmid" esc >/dev/null 2>&1
 		sleep 0.5
 	done
