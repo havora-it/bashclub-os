@@ -110,15 +110,17 @@ fresh_vm() { # $1: ovmf|seabios, $2: ISO (Standard: die zu prüfende)
 	fi
 }
 disk() { echo "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi$1"; }
-# Ruhiger Start: Hinweis von ZFSBootMenu (rote Zeilen, Palette Index 1) auf
-# dem Bildschirm; fragt bis zu $2 s alle 2 s ab, Bild in $1
+# Ruhiger Start: Hinweis von ZFSBootMenu auf dem Bildschirm: Fläche in
+# Palette 0 (#2a2c30) mit roten Zeilen (Palette 1, #e8553e; das Orange des
+# Firmware-Logos zählt nicht); fragt bis zu $2 s alle 2 s ab, Bild in $1
 red_notice() {
 	for _ in $(seq $(($2 / 2))); do
 		screen "$1"
 		python3 -c "
 import sys; d = open('$1', 'rb').read(); px = d[d.index(b'255\\n') + 4:]
-red = sum(1 for i in range(0, len(px) - 2, 3) if px[i] > 200 and 60 < px[i + 1] < 140 and px[i + 2] < 100)
-sys.exit(0 if red > 300 else 1)" 2>/dev/null && return 0
+n = len(px) // 3; bg = sum(1 for i in range(0, len(px) - 2, 3) if (px[i], px[i + 1], px[i + 2]) == (0x2a, 0x2c, 0x30))
+red = sum(1 for i in range(0, len(px) - 2, 3) if px[i] > 200 and 60 < px[i + 1] < 110 and 40 < px[i + 2] < 90)
+sys.exit(0 if bg > n // 2 and red > 100 else 1)" 2>/dev/null && return 0
 		sleep 2
 	done
 	return 1
