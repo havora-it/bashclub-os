@@ -1,6 +1,7 @@
 #!/bin/sh
 # bashclub-base: Fassungen aus dem Installer (Prototyp-ISOs bis Oktober 2026)
-# ablösen und die Shell-Farben für neue Benutzer und root einbinden.
+# ablösen, die Shell-Farben für neue Benutzer und root einbinden und die
+# Kernel-Zeile für den ruhigen Start ergänzen.
 set -e
 if [ "$1" = configure ]; then
 	for f in bashclub-ssh-keyonly bashclub-mok-enroll bashclub-wifi-setup; do
@@ -14,5 +15,10 @@ if [ "$1" = configure ]; then
 			printf '\n# Prompt, Farben, Vervollständigung (bashclub-base)\n[ -r /etc/bashclub/bashrc ] && . /etc/bashclub/bashrc\n' >>"$rc"
 		fi
 	done
+	# Ruhiger Start für bestehende Systeme: Kernel-Zeile einmal ergänzen
+	# (neue Installationen setzt der Installer, BASHCLUB_INSTALL)
+	if [ -z "${BASHCLUB_INSTALL:-}" ]; then
+		/usr/lib/bashclub/quiet-boot || echo "bashclub-base: Kernel-Zeile für den ruhigen Start nicht ergänzt" >&2
+	fi
 fi
 exit 0

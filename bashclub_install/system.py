@@ -42,6 +42,17 @@ COMMANDS = (KEYONLY, MOK_ENROLL, WIFI_SETUP)
 ORANGE, RED, BOLD, RESET = "\033[38;5;208m", "\033[1;31m", "\033[1m", "\033[0m"
 # Rückfall des Probe-Boots (bashclub-boot-env schreibt die Datei)
 PROBE_FAILED = "/var/lib/bashclub-be/probe-failed"
+# Ruhiger Start: Kernel-Zeile der Boot Environments (org.zfsbootmenu:commandline).
+# quiet/loglevel=3: keine Kernelmeldungen außer kritischen; splash: Plymouth;
+# systemd.show_status=auto: Fehler und hängende Starts (nach Esc bzw. ohne
+# Plymouth sichtbar); vt.global_cursor_default=0: kein blinkender Cursor
+# zwischen ZFSBootMenu und Plymouth (für Anmeldung und Notfall-Shell schalten
+# ihn die Drop-ins CURSOR_UNITS wieder ein)
+BOOT_CMDLINE = "quiet splash loglevel=3 systemd.show_status=auto vt.global_cursor_default=0"
+# Stand des ruhigen Starts; Marke org.bashclub:quiet-boot auf <pool>/ROOT
+QUIET_BOOT_VERSION = 1
+QUIET_BOOT = "/usr/lib/bashclub/quiet-boot"
+CURSOR_UNITS = ("getty@.service", "emergency.service", "rescue.service")
 
 
 def _table(rows, width):
@@ -283,6 +294,64 @@ bashclub_lang() {{
 """
 
 
+def quiet_boot():
+    """Bestehende Systeme (postinst von bashclub-base): Kernel-Zeile einmal um
+    die Parameter des ruhigen Starts ergänzen, ohne Gesetztes zu ändern."""
+    return f"""#!/bin/sh
+# Ruhiger Start (bashclub-base): ergänzt org.zfsbootmenu:commandline des
+# Boot-Pools (<pool>/ROOT und jedes BE mit eigenem Wert) um die Parameter
+# des ruhigen Starts. Vorhandenes bleibt, auch ein eigener Wert desselben
+# Parameters (loglevel=7 bleibt, nosplash verhindert splash). Danach steht
+# org.bashclub:quiet-boot={QUIET_BOOT_VERSION} auf <pool>/ROOT, und es ergänzt nie wieder: Wer
+# Parameter entfernt, behält das. --force ergänzt trotzdem.
+#   {QUIET_BOOT} [--force]
+set -eu
+PARAMS="{BOOT_CMDLINE}"
+VERSION={QUIET_BOOT_VERSION}
+command -v zfs >/dev/null 2>&1 || exit 0
+pool=$(zpool list -H -o name,bootfs 2>/dev/null | awk '$2 != "-" {{print $1; exit}}')
+[ -n "$pool" ] || exit 0
+root=$pool/ROOT
+zfs list -H -o name "$root" >/dev/null 2>&1 || exit 0
+done=$(zfs get -H -o value org.bashclub:quiet-boot "$root")
+case $done in
+[0-9]*) [ "$done" -lt "$VERSION" ] || [ "${{1:-}}" = --force ] || exit 0 ;;
+esac
+merge() {{
+	line=$1
+	for p in $PARAMS; do
+		key=${{p%%=*}}
+		found=no
+		for t in $line; do
+			case $t in "$key" | "$key"=* | "no$key") found=yes ;; esac
+		done
+		[ "$found" = yes ] || line="${{line:+$line }}$p"
+	done
+	printf '%s\n' "$line"
+}}
+if ! zfs get -H -r -t filesystem -s local -o name org.zfsbootmenu:commandline "$root" | grep -q .; then
+	zfs set org.zfsbootmenu:commandline="$PARAMS" "$root"
+	echo "quiet-boot: $root: $PARAMS"
+fi
+zfs get -H -r -t filesystem -s local -o name,value org.zfsbootmenu:commandline "$root" |
+	while IFS="$(printf '\t')" read -r ds value; do
+		new=$(merge "$value")
+		[ "$new" = "$value" ] && continue
+		zfs set org.zfsbootmenu:commandline="$new" "$ds"
+		echo "quiet-boot: $ds: $new"
+	done
+zfs set org.bashclub:quiet-boot="$VERSION" "$root"
+"""
+
+
+CURSOR_DROPIN = """# Ruhiger Start (bashclub-base): vt.global_cursor_default=0 blendet den
+# Cursor der Konsolen aus (kein Blinken zwischen ZFSBootMenu und Plymouth);
+# für Anmeldung und Notfall-Shell wieder ein
+[Service]
+ExecStartPre=-/usr/bin/setterm --term linux --cursor on
+"""
+
+
 def dispatcher(name):
     return (f"#!/bin/sh\n# bashclub-base: {name} in der Sprache des Systems\n"
             f". {Path(L10N).parent}/l10n.sh\n"
@@ -318,6 +387,9 @@ def roots(out, mok_cert):
         _put(base / command.lstrip("/"), dispatcher(Path(command).name), 0o755)
     _put(base / "etc/bashclub/bashrc", (SHARE / "shell" / "bashrc").read_text())
     _put(base / MOK_TARGET.lstrip("/"), Path(mok_cert).read_bytes())
+    _put(base / QUIET_BOOT.lstrip("/"), quiet_boot(), 0o755)
+    for unit in CURSOR_UNITS:
+        _put(base / "usr/lib/systemd/system" / f"{unit}.d" / "bashclub-cursor.conf", CURSOR_DROPIN)
 
     branding = out / "bashclub-branding-default"
     _put(branding / BRANDING.lstrip("/"), f"# Name der Marke für Begrüßung und Anmeldung (bashclub-branding-default)\n"
