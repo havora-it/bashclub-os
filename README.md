@@ -58,7 +58,7 @@ Alles, was von uns ins System kommt, ist ein Paket aus `apt.bashclub.org` und wi
 
 ### Ruhiger Start
 
-Solange der Start in Ordnung ist, steht durchgehend das Logo da: erst das Startbild von ZFSBootMenu mit „Press Esc for boot menu“ (ohne Countdown und Meldungen, siehe README von `bashclub-zfsbootmenu`), dann Plymouth mit Fortschrittsbalken. Dazwischen, beim Wechsel per kexec, zeigt der Kernel des Systems etwa 1 s eine schwarze Fläche (Debians Kernel übernimmt die Konsole sofort; ohne Text und Cursor).
+Solange der Start in Ordnung ist, steht durchgehend das Logo da: erst das Startbild von ZFSBootMenu mit „Press Esc for boot menu“ (ohne Countdown und Meldungen, siehe README von `bashclub-zfsbootmenu`), dann Plymouth mit Fortschrittsbalken. Dazwischen, beim Wechsel per kexec, zeigt der Kernel des Systems etwa 1 s eine schwarze Fläche (Debians Kernel übernimmt die Konsole sofort; ohne Text und Cursor). Beim Beenden von Plymouth stehen für etwa 0,1 s zwei Statuszeilen von systemd auf dem Schirm, dann die Anmeldung.
 
 | Taste | Wann | Wirkung |
 |---|---|---|
@@ -222,6 +222,8 @@ Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennun
 2. Unbeaufsichtigt unter UEFI und BIOS (Kernel direkt, `bashclub.config=<URL>`): Installation endet mit Ausschalten, Start von den Platten, Root auf ZFS im Mirror, signiertes Modul, Land DE → `Europe/Berlin`, Tastatur `de`, Locale `de_DE`, Benutzer mit sudo und Passwort, feste Adresse an der MAC, Paketquellen mit `apt update`.
 3. Secure Boot ohne bashclub-Schlüssel (`ONLY=secureboot`): Frage im Assistenten, Bestätigung, MokManager (`test/mokenroll.py` über die serielle Konsole), nach dem Neustart Anmeldung über die serielle Konsole (`test/serial-run.py`): Schlüssel eingeschrieben, ZFS-Modul geladen.
 4. Netz im Live-System (`ONLY=network`, `test/live-network.py`) mit NetworkManager: DHCP-Werte gelesen, feste Adresse gesetzt, erreichbar und stabil, Rückkehr zu DHCP; WLAN gegen einen simulierten Access Point (`mac80211_hwsim`, hostapd, WPA2): Suche, falsches Passwort gemeldet, richtiges verbindet, Ethernet dabei getrennt.
+
+Ruhiger Start (Teile 2, 6, 7): Kernel-Zeile, Marke `org.bashclub:quiet-boot`, Plymouth-Theme im initramfs und Cursor-Drop-ins nach der Installation; unter UEFI öffnet Esc (erst wenn das Startbild steht, sonst öffnete es das UEFI-Setup) das ZBM-Menü, Enter startet weiter; nach dem Update einer vorigen Installation ist die Kernel-Zeile ergänzt und ein eigener Wert (`loglevel=7`) geblieben; beim Rückfall nach Kernel-Panic steht der Hinweis von ZFSBootMenu auf dem Schirm (Bildschirmfoto). Stand 2026-10-28: alle Prüfungen der Teile 2, 6 und 7 grün; dazu von Hand Bildfolgen des Neustarts (Bildschirmfoto alle 0,1 s per QMP), Passphrase unter Plymouth (systemd-ask-password), Emergency-Mode durch eine nicht einhängbare Platte in `/etc/fstab`, Esc unter Plymouth. Bekannt: Beim Beenden von Plymouth blitzen für etwa 0,1 s die Statuszeilen der letzten beiden Units („[ OK ] Finished plymouth-quit …“) auf, auch mit `systemd.show_status=false`; danach kommt die Anmeldung.
 
 Stand 2026-10-24: alle Prüfungen grün. Unterwegs gefunden: Das Live-System blieb nach `poweroff.target` stehen (jetzt sysrq nach der Installation); `live-media-timeout=60` verhinderte die Suche nach dem Medium ganz (live-boot beginnt die Suche erst nach dieser Zeit, sucht aber nur 60 s); `noprompt` gegen „Medium entfernen“.
 
