@@ -34,7 +34,7 @@ bashclub-install install install.yaml --packages DIR
   - Paketquellen: Debian `main non-free-firmware`, bashclub `https://apt.bashclub.org/<kanal>/` (`testing` oder `release`, Standard: Kanal der ISO). Microcode passend zur CPU. Firmware für die im Live-System geladenen Treiber (`modinfo -F firmware`, Paket per `dpkg -S`), z. B. `firmware-realtek` für die Netzwerkkarte.
   - Jede ESP des Boot-Pools richtet `bashclub-zbm-update --install` aus `bashclub-zfsbootmenu` ein: shim + signiertes ZFSBootMenu (mit bashclub-Logo als Startbild) unter `EFI/bashclub/` und als Rückfall unter `EFI/BOOT/` (startet ohne NVRAM-Eintrag), je Platte ein UEFI-Booteintrag vorn in der Bootreihenfolge, für BIOS syslinux mit Kernel und initramfs von ZBM. Derselbe Weg aktualisiert die ESPs bei jedem Update des Pakets und behält den vorigen Stand als Rückfall.
   - Speichertest: signiertes memtest86+ hinter shim unter `EFI/memtest/` mit UEFI-Eintrag „bashclub memtest“ (auch mit Secure Boot), aufrufbar auch aus dem Power-Menü von ZFSBootMenu (Strg+X); unter BIOS beim Start Umschalt halten und `memtest` eintippen.
-  - Startbild beim Debian-Start: Plymouth-Theme `bashclub` (Logo, Fortschrittsbalken; Esc zeigt die Meldungen), Kommandozeile `quiet splash`.
+  - Ruhiger Start (siehe unten): Plymouth-Theme `bashclub` (Logo, Fortschrittsbalken; Esc zeigt die Meldungen), Kommandozeile `quiet splash loglevel=3 systemd.show_status=auto vt.global_cursor_default=0` auf `<pool>/ROOT`.
   - motd „bashclub OS“ (`/etc/update-motd.d/20-bashclub`) mit Hinweisen passend zur Firmware, beim Login erkannt: unter UEFI UEFI-Setup und Speichertest über ZFSBootMenu (Strg+X), unter BIOS der Speichertest über Umschalt; Secure Boot wird angezeigt. Solange SSH Passwörter annimmt, ein Kasten mit `sudo bashclub-ssh-keyonly`; Anmeldebildschirm der Konsole nur mit unserem Namenszug, Rechnername und IP-Adressen: `/etc/issue` ersetzt, Debians Fassung per `dpkg-divert` als `/etc/issue.debian` beiseitegelegt (Updates von base-files ohne Nachfrage).
   - WLAN: Auf Rechnern mit WLAN-Karte kommen `wpasupplicant`, `wireless-regdb` und `iw` mit (bei NetworkManager nur empfohlen, fehlten sonst), auch nach einer Installation per Kabel. Nachgerüstete Karte: `sudo bashclub-wifi-setup` erkennt sie über die Hardware-IDs (auch ohne Firmware), installiert Pakete und passende Firmware und lädt den Treiber neu; die motd weist darauf hin.
   - Shell: bash-completion (auch für root), Prompt und Farben (`ls`, `grep`, `ip`, newt-Programme wie `nmtui` über `NEWT_COLORS`) in bashclub-Farben aus `/etc/bashclub/bashrc`, geladen am Ende von `~/.bashrc`. Die Farben folgen dem Hintergrund des Terminals: `BASHCLUB_THEME=dark|light`, sonst `COLORFGBG`, sonst Abfrage per OSC 11 (0,3 s), auf der Linux-Konsole dunkel.
@@ -49,12 +49,42 @@ Alles, was von uns ins System kommt, ist ein Paket aus `apt.bashclub.org` und wi
 |---|---|---|
 | `bashclub-zfs-kernel`, `openzfs-*` | bashclub-zfs-kernel | Kernel mit signierten OpenZFS-Modulen, Userland |
 | `bashclub-zfsbootmenu` | bashclub-zfsbootmenu | ZFSBootMenu, Speichertest, shim auf allen ESPs (`bashclub-zbm-update`), voriger Stand als Rückfall |
-| `bashclub-base` | hier (`packages/`) | motd mit Hinweisen, `bashclub-ssh-keyonly`, `bashclub-mok-enroll`, `bashclub-wifi-setup`, `/etc/bashclub/bashrc`, MOK-Zertifikat; Texte in allen Sprachen des Installers, gewählt zur Laufzeit (`LANG` der Sitzung, sonst `/etc/default/locale`) |
+| `bashclub-base` | hier (`packages/`) | Kernel-Zeile des ruhigen Starts für bestehende Systeme (`/usr/lib/bashclub/quiet-boot`, einmal), Cursor für Anmeldung und Notfall-Shell, motd mit Hinweisen, `bashclub-ssh-keyonly`, `bashclub-mok-enroll`, `bashclub-wifi-setup`, `/etc/bashclub/bashrc`, MOK-Zertifikat; Texte in allen Sprachen des Installers, gewählt zur Laufzeit (`LANG` der Sitzung, sonst `/etc/default/locale`) |
 | `bashclub-branding-default` | hier | Name der Marke (`/usr/share/bashclub/branding.sh`), `/etc/issue` (Diversion von Debians Fassung), Plymouth-Theme, Desktop-Theme `bashclub-theme` (siehe unten); Provides `bashclub-branding`, `havora-branding` ersetzt es |
 | `bashclub-archive-keyring` | hier | Schlüssel von `apt.bashclub.org`, damit ein Schlüsselwechsel per apt kommt |
 | `bashclub-boot-env` | hier (`packages/bashclub-boot-env/`) | `bashclub-be`: Snapshot des laufenden Boot Environments vor jedem dpkg-Lauf (APT-Hook, `@apt-<datum>`, Aufbewahrung `KEEP_APT` in `/etc/bashclub/boot-env.conf`), `list`, `prune`, Reboot-Guard `check-reboot` (jeder Kernel mit ZFS-Modul im initramfs, ZFSBootMenu auf einer ESP), Sperre für Kernel ohne ZFS-Modul (apt-Pin für rt/cloud, APT-Hook `apt-check` für jeden anderen; `KERNEL_GUARD`), Probe-Boot mit Rückfall bei jedem Neustart (siehe unten) |
 | `bashclub-updates` | hier (`packages/bashclub-updates/`) | automatische Updates (unattended-upgrades für Debian und apt.bashclub.org, needrestart startet Dienste neu), standardmäßig stündlich (`UPDATE_CALENDAR=hourly`, täglich zu einer Uhrzeit möglich); Neustart nur wenn nötig (neuer Kernel, `/run/reboot-required`): `window` (feste Uhrzeit, Standard 04:30; ist gerade jemand aktiv, alle 15 min erneut bis `REBOOT_WINDOW`, 2 h), `asap` oder `never`, immer über Reboot-Guard und Probe-Boot. Erweiterbar (ADR 0021 in freehold-docs): Skripte in `busy.d/` melden Aktivität (Rückgabe ≠ 0, letzte Zeile = Grund) und halten den Neustart auf, `notify.d/` bekommt Ankündigungen (`planned`, `postponed`, `deadline-soon` 24 h vor Ablauf der Frist, `deadline`, `reboot`), jeweils unter `/usr/lib/bashclub-updates/` und `/etc/bashclub/`; `bashclub-updates postpone 2h` verschiebt, `bashclub-updates now` startet sofort neu. Nach der Frist `REBOOT_DEADLINE` (7 Tage ab „Neustart nötig“) zählen Verschieben und `busy.d` nicht mehr. Einstellungen `/etc/bashclub/updates.conf`, `bashclub-updates apply|status` (bzw. `systemctl restart bashclub-updates-apply`), Checkmk-Local-Check „OS-Updates“ |
 | `bashclub-os` (Metapaket, Name = `BASE_SLUG` aus `product.env`) | hier | hängt von `bashclub-base`, `bashclub-boot-env`, `bashclub-updates`, `bashclub-zfsbootmenu` und `bashclub-zfs-kernel` ab; `bashclub-debian` (Name bis 2026-10-25) ist ein Übergangspaket darauf; neue Bausteine kommen als weitere Abhängigkeit mit `apt upgrade` (nicht `apt-get upgrade`, das hält Pakete mit neuen Abhängigkeiten zurück) |
+
+### Ruhiger Start
+
+Solange der Start in Ordnung ist, steht durchgehend das Logo da: erst das Startbild von ZFSBootMenu mit „Press Esc for boot menu“ (ohne Countdown und Meldungen, siehe README von `bashclub-zfsbootmenu`), dann Plymouth mit Fortschrittsbalken. Dazwischen, beim Wechsel per kexec, zeigt der Kernel des Systems etwa 1 s eine schwarze Fläche (Debians Kernel übernimmt die Konsole sofort; ohne Text und Cursor).
+
+| Taste | Wann | Wirkung |
+|---|---|---|
+| Esc | Startbild von ZFSBootMenu (Esc halten oder mehrmals drücken) | Menü von ZFSBootMenu: Boot Environments, Snapshots, Kernel, Kernel-Zeile, Notfall-Shell |
+| Alt+F2 | Startbild von ZFSBootMenu | ZFSBootMenu von Hand sichtbar machen (läuft auf tty2) |
+| Esc | Plymouth | Meldungen des Starts statt Logo (noch einmal Esc: zurück) |
+
+Kernel-Zeile (`org.zfsbootmenu:commandline` auf `<pool>/ROOT`, gilt für alle Boot Environments ohne eigenen Wert):
+
+| Parameter | Wirkung |
+|---|---|
+| `quiet`, `loglevel=3` | keine Kernelmeldungen außer kritischen (`quiet` allein zeigt Fehler wie `pci_bus … failed`, die Debian nicht ausblendet) |
+| `splash` | Plymouth, früh aus dem initramfs (`FRAMEBUFFER=y` im Branding-Paket) |
+| `systemd.show_status=auto` | Fehler und hängende Starts („A start job is running …“), nach Esc bzw. ohne Plymouth sichtbar (`quiet` allein: nur Fehler) |
+| `vt.global_cursor_default=0` | kein blinkender Cursor zwischen ZFSBootMenu und Plymouth; für Anmeldung (`getty@`), `emergency` und `rescue` schalten Drop-ins von `bashclub-base` ihn wieder ein |
+
+Nicht nötig sind `rd.udev.log_level=3` bzw. `udev.log_level=3` (udev meldet ohnehin nur Fehler, im Test kein Unterschied).
+
+Neue Installationen bekommen die Zeile vom Installer. Bestehende Systeme ergänzt `bashclub-base` beim Update einmal (`/usr/lib/bashclub/quiet-boot`): Fehlende Parameter kommen dazu, vorhandene bleiben (auch eigene Werte wie `loglevel=7`; `nosplash` verhindert `splash`), ebenso auf jedem Boot Environment mit eigenem Wert. Danach steht `org.bashclub:quiet-boot=1` auf `<pool>/ROOT`, und es wird nichts mehr ergänzt: Wer Parameter entfernt, behält das. Erneut ergänzen: `sudo /usr/lib/bashclub/quiet-boot --force`. Den ruhigen Start abschalten: `sudo zfs set org.zfsbootmenu:commandline="<zeile ohne quiet splash>" rpool/ROOT`; einmalig im ZBM-Menü (Esc, dann Strg+E die Kernel-Zeile bearbeiten).
+
+Immer sichtbar, auch beim ruhigen Start:
+
+- **Rückfall des Probe-Boots:** ZFSBootMenu meldet „Probe boot of … failed. Starting previous boot environment …“ 10 s lang (Enter startet sofort, Esc öffnet das Menü); im System danach motd, Anmeldebildschirm und Checkmk (siehe `bashclub-be`).
+- **Passphrase und Fragen** (systemd-ask-password, cryptsetup, `zfs load-key`): das Plymouth-Theme zeigt Frage und Eingabe unter dem Balken; Passphrasen in ZFSBootMenu zeigt ZBM selbst.
+- **Emergency- und Rescue-Mode, den Start blockierende Fehler:** systemd beendet Plymouth und zeigt die Notfall-Shell bzw. ihre Meldung (z. B. eine nicht einhängbare Platte aus `/etc/fstab` nach dem Gerät-Timeout); Meldungen von Plymouth (`plymouth display-message`, z. B. fsck) stehen unter dem Balken.
+- **Fehler in ZFSBootMenu** (Pool nicht importierbar, kein Kernel, Notfall-Shell): ZBM wechselt auf seine Konsole.
 
 Bauen: `MOK_CERT=<zertifikat.der> packages/build.sh trixie <ausgabe>` (Inhalt aus `bashclub_install/system.py`). Die CI baut sie vor der ISO, testet sie mit der ISO auf den VMs und veröffentlicht sie danach.
 
@@ -172,6 +202,8 @@ PRODUCT_ENV=<produkt>/product.env EXTRA_DEBS=<produkt>/debs INSTALL_DEFAULTS=<pr
 | `ISO_PUBLISHER`, `SOURCES_URL` | Herausgeber im ISO-Kopf, Adresse des Quellcode-Manifests in `SOURCES.txt` (`@CHANNEL@`, `@ISO@`) |
 
 Was bleibt: Paketquelle `apt.bashclub.org` und ihr Schlüssel, der MOK-Schlüssel (ein abgeleitetes ZBM-Image wird mit demselben signiert, ein Wechsel braucht keine neue MOK-Bestätigung), die Pakete `bashclub-*` und `/etc/bashclub/`.
+
+Ruhiger Start in einem abgeleiteten Produkt: Kernel-Zeile, Migration und Cursor kommen unverändert aus `bashclub-base`. Ein eigenes Plymouth-Theme (Script-Modul) muss wie `plymouth/bashclub.script` Passphrasen, Fragen und Meldungen zeichnen (`SetDisplayPasswordFunction`, `SetDisplayQuestionFunction`, `SetMessageFunction`), sonst sähe niemand eine Abfrage beim Start.
 
 ## Tests
 
