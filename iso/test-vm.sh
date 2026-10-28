@@ -110,6 +110,47 @@ fresh_vm() { # $1: ovmf|seabios, $2: ISO (Standard: die zu prüfende)
 	fi
 }
 disk() { echo "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi$1"; }
+# Ruhiger Start: Hinweis von ZFSBootMenu (rote Zeilen, Palette Index 1) auf
+# dem Bildschirm; fragt bis zu $2 s alle 2 s ab, Bild in $1
+red_notice() {
+	for _ in $(seq $(($2 / 2))); do
+		screen "$1"
+		python3 -c "
+import sys; d = open('$1', 'rb').read(); px = d[d.index(b'255\\n') + 4:]
+red = sum(1 for i in range(0, len(px) - 2, 3) if px[i] > 200 and 60 < px[i + 1] < 140 and px[i + 2] < 100)
+sys.exit(0 if red > 300 else 1)" 2>/dev/null && return 0
+		sleep 2
+	done
+	return 1
+}
+# ZFSBootMenu-Menü nach Esc: warten, bis das Startbild steht (Logo-Grafit
+# #3b3e44 auf Schwarz; Esc vorher öffnete das UEFI-Setup), dann 6 s lang
+# Esc; das Menü (Fläche in Palette 0) muss erscheinen, danach Enter
+esc_menu() {
+	for _ in $(seq 120); do
+		screen "$1"
+		python3 -c "
+import sys; d = open('$1', 'rb').read(); px = d[d.index(b'255\\n') + 4:]
+n = len(px) // 3; logo = sum(1 for i in range(0, len(px) - 2, 3) if (px[i], px[i + 1], px[i + 2]) == (0x3b, 0x3e, 0x44))
+black = sum(1 for i in range(0, len(px) - 2, 3) if px[i] + px[i + 1] + px[i + 2] == 0)
+sys.exit(0 if logo > 5000 and black > n // 2 else 1)" 2>/dev/null && break
+		sleep 0.5
+	done
+	for _ in $(seq 12); do
+		qm sendkey "$vmid" esc >/dev/null 2>&1
+		sleep 0.5
+	done
+	sleep 5
+	screen "$1"
+	sleep 1
+	python3 -c "
+import sys; d = open('$1', 'rb').read(); px = d[d.index(b'255\\n') + 4:]
+n = len(px) // 3; bg = sum(1 for i in range(0, len(px) - 2, 3) if (px[i], px[i + 1], px[i + 2]) == (0x2a, 0x2c, 0x30))
+sys.exit(0 if bg > n // 2 else 1)" || return 1
+	! on true 2>/dev/null || return 1
+	qm sendkey "$vmid" ret >/dev/null 2>&1
+	reachable
+}
 
 part_start() { # $1: ovmf|seabios
 	fw=$1
@@ -170,6 +211,7 @@ part_install() { # $1: ovmf|seabios
 	check "Benutzer admin mit sudo, Passwort gesetzt ($fw)" on "id -nG admin | grep -qw sudo && test \$(passwd -S admin | cut -d' ' -f2) = P"
 	check "NetworkManager: Verbindung an der MAC, feste Adresse, keine Standardverbindungen ($fw)" on "systemctl is-active -q NetworkManager && grep -q 'mac-address=$mac' /etc/NetworkManager/system-connections/bashclub.nmconnection && grep -q 'no-auto-default=\\*' /etc/NetworkManager/conf.d/10-bashclub.conf && test \$(nmcli -g GENERAL.CONNECTION device show \$(ip -o -4 addr show | awk '/$installed/ {print \$2}')) = bashclub && ! dpkg -l ifupdown 2>/dev/null | grep -q ^ii && ! dpkg -l wpasupplicant 2>/dev/null | grep -q ^ii"
 	# Die Antwortdatei hat einen SSH-Schlüssel: Passwort-Anmeldung aus, also kein SSH-Hinweis
+	check "Ruhiger Start: Kernel-Zeile, Marke, Plymouth im initramfs, Cursor für Anmeldung und Notfall ($fw)" on "test \"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT)\" = 'quiet splash loglevel=3 systemd.show_status=auto vt.global_cursor_default=0' && test \$(zfs get -H -o value org.bashclub:quiet-boot rpool/ROOT) = 1 && grep -q 'vt.global_cursor_default=0' /proc/cmdline && lsinitramfs /boot/initrd.img-\$(uname -r) | grep -q 'plymouth/themes/bashclub/bashclub.script' && systemctl cat getty@tty1.service emergency.service rescue.service | grep -c 'setterm --term linux --cursor on' | grep -qx 3 && /usr/lib/bashclub/quiet-boot && test -z \"\$(/usr/lib/bashclub/quiet-boot)\""
 	check "Plymouth-Theme bashclub, quiet splash, motd und issue, kein SSH-Hinweis mit Schlüssel ($fw)" on "test \$(plymouth-set-default-theme) = bashclub && zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT | grep -q splash && sh /etc/update-motd.d/20-bashclub | grep -q '$PRODUCT_NAME' && test ! -s /etc/motd && grep -q '$PRODUCT_NAME' /etc/issue && ! grep -q 'Debian GNU' /etc/issue && dpkg-divert --list /etc/issue | grep -q issue.debian && test -z \"\$(sh /etc/update-motd.d/50-bashclub-ssh)\""
 	check "Shell: bash-completion, Farben für root und admin ($fw)" on "dpkg -l bash-completion | grep -q ^ii && test -f /etc/bashclub/bashrc && grep -q /etc/bashclub/bashrc /root/.bashrc /home/admin/.bashrc"
 	# sanoid verlangt zfsutils-linux: Provides von openzfs-zfsutils muss reichen
@@ -218,6 +260,10 @@ part_install() { # $1: ovmf|seabios
 		check "Probe-Boot unter BIOS bestätigt ($fw)" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare && grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q /fallback-"
 	fi
 	if [ "$fw" = ovmf ]; then
+		# Ruhiger Start: ZBM wartet unsichtbar, Esc öffnet trotzdem das Menü
+		on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+		sleep 5
+		check "Ruhiger Start: Esc in der Wartezeit öffnet das ZBM-Menü ($work/zbm-menu-esc-$fw.ppm)" esc_menu "$work/zbm-menu-esc-$fw.ppm"
 		# Speichertest wie aus dem ZBM-Power-Menü: BootNext auf „bashclub memtest“,
 		# Neustart; memtest86+ zeichnet einen blauen Bildschirm
 		on "efibootmgr -q -n \$(efibootmgr | sed -n 's/^Boot\([0-9A-F]*\)\* bashclub memtest.*/\1/p') && (sleep 2; systemctl reboot) >/dev/null 2>&1 &"
@@ -268,6 +314,8 @@ part_update() {
 	check "vorige Installation erreichbar" reachable
 	on "dpkg-query -W 'bashclub-*' 2>/dev/null; bashclub-zbm-update --list 2>/dev/null" | sed 's/^/       vorher: /'
 	on "mkdir -p /root/update"
+	# Eigener Wert eines Parameters des ruhigen Starts (bleibt beim Update)
+	on "zfs set org.zfsbootmenu:commandline='quiet splash loglevel=7' rpool/ROOT && zfs inherit org.bashclub:quiet-boot rpool/ROOT"
 	# shellcheck disable=SC2086
 	scp $ssh_opts -q "$debs"/*.deb "root@$installed:/root/update/"
 	# Ohne Terminal: Rückfragen von dpkg (Konfigurationsdateien) ließen das Update
@@ -278,10 +326,14 @@ part_update() {
 	check "Pakete dieses Builds per apt, ohne Rückfragen" on "apt-get update -q >/dev/null 2>&1; apt-get install -y -q /root/update/*.deb </dev/null >/root/update.log 2>&1; r=\$?; tail -3 /root/update.log; ! grep -q -e 'default=N' -e 'Vorgabe=N' /root/update.log && exit \$r"
 	check "alle Pakete in der Version dieses Builds" on "for d in /root/update/*.deb; do p=\$(dpkg-deb -f \$d Package); test \"\$(dpkg-query -W -f '\${Version}' \$p)\" = \"\$(dpkg-deb -f \$d Version)\" || { echo \$p; exit 1; }; done"
 	check "ZBM auf beiden ESPs aktuell, Dateien gehören den Paketen" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! ls /usr/local/sbin/bashclub-* 2>/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && dpkg -S /etc/update-motd.d/20-bashclub >/dev/null"
+	# Ruhiger Start auf bestehenden Systemen: bashclub-base ergänzt die
+	# Kernel-Zeile einmal, ein eigener Wert (loglevel=7 vor dem Update) bleibt
+	check "Ruhiger Start nach dem Update: Kernel-Zeile ergänzt, eigener Wert behalten, Marke gesetzt" on "zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT | grep -qx 'quiet splash loglevel=7 systemd.show_status=auto vt.global_cursor_default=0' && test \$(zfs get -H -o value org.bashclub:quiet-boot rpool/ROOT) = 1"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart nach dem Update" rebooted "$boot"
+	check "Ruhiger Start nach dem Update: Kernel-Zeile wirkt" on "grep -q 'vt.global_cursor_default=0' /proc/cmdline"
 	check "Nach dem Update: bashclub-updates behält den Zeitplan (${cal:-?}, Neustart bei Bedarf)" on "test -n '$cal' && dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | sed -n 's/^OnCalendar=\\(..*\\)/\\1/p' | tail -n 1 | grep -qxF '$cal'"
 	backup=$(on "efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1 (vorige Version).*/\\1/p'")
 	if [ -n "$backup" ]; then
@@ -461,7 +513,8 @@ part_probe() {
 	# 2. Kernel-Panic im neuen Stand (init=/bin/false nur für rpool/ROOT/debian)
 	on "zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) init=/bin/false\" rpool/ROOT/debian && bashclub-be snapshot >/dev/null"
 	on "(sleep 1; bashclub-be reboot >/root/reboot-2.log 2>&1) >/dev/null 2>&1 &"
-	sleep 20
+	# Ruhiger Start: der Rückfall ist immer sichtbar (Hinweis von ZFSBootMenu)
+	check "Rückfall sichtbar: Hinweis in ZFSBootMenu ($work/probe-notice.ppm)" red_notice "$work/probe-notice.ppm" 240
 	check "Rückfall nach Kernel-Panic: fallback-BE läuft, Fehlschlag gemeldet" sh -c "reachable() { for _ in \$(seq 90); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && return 0; sleep 5; done; return 1; }; reachable && timeout 60 ssh $ssh_opts root@$installed 'findmnt -no SOURCE / | grep -q /fallback- && test \$(zpool get -H -o value bootfs rpool) = \$(findmnt -no SOURCE /) && test -s /var/lib/bashclub-be/probe-failed && systemctl is-failed -q bashclub-be-confirm.service'"
 	check "Rückfall gemeldet: motd, Anmeldebildschirm (issue.d), Checkmk CRIT" on "run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && grep -q 'bashclub-be status' /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^2 '"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
