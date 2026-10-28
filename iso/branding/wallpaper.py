@@ -5,8 +5,8 @@
   rsvg-convert bild.svg -o bild.png
 
 Varianten:
-  desktop        Schreibtisch: Glut kräftig, Logo unten links
-  lockscreen     Sperrbildschirm: ruhiger (Glut schwächer), Logo unten links
+  desktop        Schreibtisch: Glut kräftig, Logo oben links
+  lockscreen     Sperrbildschirm: ruhiger (Glut schwächer), Logo oben links
   login          Anmeldebildschirm: wie lockscreen
   login-nologo   wie login, ohne Logo (für Anmeldeprogramme mit eigenem Logo)
 
@@ -14,7 +14,8 @@ Die Szene ist auf 1280×720 entworfen (Referenzrahmen). Andere
 Seitenverhältnisse schneiden nichts ab und strecken nichts: Der Rahmen wird so
 skaliert, dass er ganz hineinpasst, bei breiteren Formaten (21:9) mittig, bei
 höheren (16:10, 4:3) unten bündig; der Grund läuft über den Rahmen hinaus
-weiter. Das Logo hängt an der echten Bildecke unten links. Nur Python aus der
+weiter. Das Logo hängt an der echten Bildecke oben links (unten liegt bei
+Dash to Panel die Leiste). Nur Python aus der
 Standardbibliothek, gerendert wird mit rsvg-convert (librsvg).
 """
 
@@ -42,13 +43,13 @@ def frame(width, height):
 
 
 def logo_svg(width, height):
-    """bashclub-Logo (Text schon als Pfade) unten links an der Bildecke."""
+    """bashclub-Logo (Text schon als Pfade) oben links an der Bildecke."""
     src = LOGO.read_text()
     inner = src[src.index(">", src.index("<svg")) + 1:src.rindex("</svg>")]
     h = height * 0.075
     w = h * 854 / 280
     m = height * 0.03
-    return (f'<svg x="{m:.1f}" y="{height - m - h:.1f}" width="{w:.1f}" height="{h:.1f}" '
+    return (f'<svg x="{m:.1f}" y="{m:.1f}" width="{w:.1f}" height="{h:.1f}" '
             f'viewBox="0 0 854 280" opacity="0.92">{inner}</svg>')
 
 
