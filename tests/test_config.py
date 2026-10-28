@@ -512,8 +512,8 @@ def test_quiet_boot_adds_missing_parameters_once(tmp_path):
     state.write_text(json.dumps({"rpool/ROOT": {cl: "quiet splash loglevel=7"},
                                  "rpool/ROOT/debian": {}, "rpool/ROOT/test": {cl: "nosplash init=/bin/false"}}))
     run()
-    assert props()["rpool/ROOT"][cl] == ("quiet splash loglevel=7 systemd.show_status=auto vt.global_cursor_default=0")
-    assert props()["rpool/ROOT/test"][cl] == ("nosplash init=/bin/false quiet loglevel=3 systemd.show_status=auto "
+    assert props()["rpool/ROOT"][cl] == ("quiet splash loglevel=7 vt.global_cursor_default=0")
+    assert props()["rpool/ROOT/test"][cl] == ("nosplash init=/bin/false quiet loglevel=3 "
                                              "vt.global_cursor_default=0")
     assert cl not in props()["rpool/ROOT/debian"]
     assert props()["rpool/ROOT"]["org.bashclub:quiet-boot"] == str(system.QUIET_BOOT_VERSION)
@@ -524,7 +524,7 @@ def test_quiet_boot_adds_missing_parameters_once(tmp_path):
     run()
     assert props()["rpool/ROOT"][cl] == "splash"
     run("--force")
-    assert props()["rpool/ROOT"][cl] == "splash quiet loglevel=3 systemd.show_status=auto vt.global_cursor_default=0"
+    assert props()["rpool/ROOT"][cl] == "splash quiet loglevel=3 vt.global_cursor_default=0"
     # Ohne jeden Wert: der ruhige Start auf ROOT, wie der Installer ihn setzt
     state.write_text(json.dumps({"rpool/ROOT": {}, "rpool/ROOT/debian": {}}))
     run()

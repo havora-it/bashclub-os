@@ -43,12 +43,11 @@ ORANGE, RED, BOLD, RESET = "\033[38;5;208m", "\033[1;31m", "\033[1m", "\033[0m"
 # Rückfall des Probe-Boots (bashclub-boot-env schreibt die Datei)
 PROBE_FAILED = "/var/lib/bashclub-be/probe-failed"
 # Ruhiger Start: Kernel-Zeile der Boot Environments (org.zfsbootmenu:commandline).
-# quiet/loglevel=3: keine Kernelmeldungen außer kritischen; splash: Plymouth;
-# systemd.show_status=auto: Fehler und hängende Starts (nach Esc bzw. ohne
-# Plymouth sichtbar); vt.global_cursor_default=0: kein blinkender Cursor
+# quiet/loglevel=3: keine Kernelmeldungen außer kritischen, systemd meldet nur
+# Fehler; splash: Plymouth; vt.global_cursor_default=0: kein blinkender Cursor
 # zwischen ZFSBootMenu und Plymouth (für Anmeldung und Notfall-Shell schalten
 # ihn die Drop-ins CURSOR_UNITS wieder ein)
-BOOT_CMDLINE = "quiet splash loglevel=3 systemd.show_status=auto vt.global_cursor_default=0"
+BOOT_CMDLINE = "quiet splash loglevel=3 vt.global_cursor_default=0"
 # Stand des ruhigen Starts; Marke org.bashclub:quiet-boot auf <pool>/ROOT
 QUIET_BOOT_VERSION = 1
 QUIET_BOOT = "/usr/lib/bashclub/quiet-boot"
