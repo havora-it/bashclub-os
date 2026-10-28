@@ -451,6 +451,10 @@ def test_package_roots_with_language_dispatch(tmp_path):
         assert (base / command.lstrip("/")).stat().st_mode & 0o111
     assert (base / "usr/share/bashclub/mok.der").read_bytes() == b"\x30\x82"
     assert (out / "bashclub-branding-default/etc/issue").is_file()
+    # Ruhiger Start: Migration und Cursor für Anmeldung und Notfall-Shell
+    assert (base / system.QUIET_BOOT.lstrip("/")).stat().st_mode & 0o111
+    for unit in ("getty@.service", "emergency.service", "rescue.service"):
+        assert "setterm --term linux --cursor on" in (base / "usr/lib/systemd/system" / f"{unit}.d/bashclub-cursor.conf").read_text()
     assert (out / "bashclub-branding-default/usr/share/plymouth/themes/bashclub/bashclub.plymouth").is_file()
     assert (out / "bashclub-archive-keyring/usr/share/keyrings/bashclub-archive-keyring.gpg").stat().st_size > 1000
     # Sprachwahl: LANG der Sitzung, sonst /etc/default/locale, unbekannt → en
@@ -461,6 +465,73 @@ def test_package_roots_with_language_dispatch(tmp_path):
     assert lang({"LANG": "xx_XX.UTF-8"}) == "en"
     en = (base / "usr/lib/bashclub/l10n/en/bashclub-ssh-keyonly").read_text()
     assert "Please" in en or "sudo" in en
+
+
+FAKE_ZFS = """#!/usr/bin/env python3
+# zfs/zpool für den Test von quiet-boot: Eigenschaften in $ZFS_STATE (JSON)
+import json, os, sys
+state = os.environ["ZFS_STATE"]
+props = json.load(open(state))
+cmd, args = os.path.basename(sys.argv[0]), sys.argv[1:]
+if cmd == "zpool":
+    print("rpool\\trpool/ROOT/debian")
+elif args[0] == "list":
+    sys.exit(0 if args[-1] in props else 1)
+elif args[0] == "set":
+    key, value = args[1].split("=", 1)
+    props[args[2]][key] = value
+    json.dump(props, open(state, "w"))
+elif args[0] == "get":
+    out, prop, root = args[args.index("-o") + 1], args[-2], args[-1]
+    names = [d for d in props if d == root or ("-r" in args and d.startswith(root + "/"))]
+    for d in names:
+        value = props[d].get(prop)
+        if "-s" in args and value is None:
+            continue
+        print("\\t".join({"name": d, "value": value or "-"}[o] for o in out.split(",")))
+"""
+
+
+def test_quiet_boot_adds_missing_parameters_once(tmp_path):
+    """Ruhiger Start auf bestehenden Systemen (postinst von bashclub-base):
+    fehlende Parameter ergänzen, Gesetztes behalten, nur einmal."""
+    import json
+    import os
+    import subprocess
+    from bashclub_install import system
+    for name in ("zfs", "zpool"):
+        (tmp_path / name).write_text(FAKE_ZFS)
+        (tmp_path / name).chmod(0o755)
+    script = tmp_path / "quiet-boot"
+    script.write_text(system.quiet_boot())
+    state = tmp_path / "state.json"
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "ZFS_STATE": str(state)}
+    run = lambda *a: subprocess.run(["sh", str(script), *a], env=env, capture_output=True, text=True, check=True)
+    props = lambda: json.load(open(state))
+    cl = "org.zfsbootmenu:commandline"
+    state.write_text(json.dumps({"rpool/ROOT": {cl: "quiet splash loglevel=7"},
+                                 "rpool/ROOT/debian": {}, "rpool/ROOT/test": {cl: "nosplash init=/bin/false"}}))
+    run()
+    assert props()["rpool/ROOT"][cl] == ("quiet splash loglevel=7 vt.global_cursor_default=0")
+    assert props()["rpool/ROOT/test"][cl] == ("nosplash init=/bin/false quiet loglevel=3 "
+                                             "vt.global_cursor_default=0")
+    assert cl not in props()["rpool/ROOT/debian"]
+    assert props()["rpool/ROOT"]["org.bashclub:quiet-boot"] == str(system.QUIET_BOOT_VERSION)
+    # Einmal: was der Admin danach entfernt, bleibt entfernt; --force ergänzt
+    p = props()
+    p["rpool/ROOT"][cl] = "splash"
+    state.write_text(json.dumps(p))
+    run()
+    assert props()["rpool/ROOT"][cl] == "splash"
+    run("--force")
+    assert props()["rpool/ROOT"][cl] == "splash quiet loglevel=3 vt.global_cursor_default=0"
+    # Ohne jeden Wert: der ruhige Start auf ROOT, wie der Installer ihn setzt
+    state.write_text(json.dumps({"rpool/ROOT": {}, "rpool/ROOT/debian": {}}))
+    run()
+    assert props()["rpool/ROOT"][cl] == system.BOOT_CMDLINE
+    # Ohne ZFS (z. B. Container) nichts tun
+    assert subprocess.run(["sh", str(script)], env={"PATH": "/usr/bin:/bin"}).returncode == 0
+    assert os.access(script, os.R_OK)
 
 
 def test_product_name_from_one_file():

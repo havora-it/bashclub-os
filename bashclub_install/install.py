@@ -19,7 +19,7 @@ from pathlib import Path
 
 from bashclub_install import clock, console, network, plan, product, regions, secureboot
 from bashclub_install.i18n import _
-from bashclub_install.system import WIFI_PACKAGES
+from bashclub_install.system import BOOT_CMDLINE, QUIET_BOOT_VERSION, WIFI_PACKAGES
 
 T = plan.TARGET
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
@@ -282,8 +282,10 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
         out(_("Benutzer anlegen"))
         _create_users(config, runner)
         _write("/etc/motd", "")
-        # Startbild: Plymouth-Theme aus dem Branding-Paket
-        runner.run(["zfs", "set", "org.zfsbootmenu:commandline=quiet splash", f"{boot['name']}/ROOT"])
+        # Ruhiger Start: Plymouth-Theme aus dem Branding-Paket, keine Meldungen
+        # außer Fehlern; Marke, damit bashclub-base nichts mehr ergänzt
+        runner.run(["zfs", "set", f"org.zfsbootmenu:commandline={BOOT_CMDLINE}",
+                    f"org.bashclub:quiet-boot={QUIET_BOOT_VERSION}", f"{boot['name']}/ROOT"])
         for step in config["hooks"]["post_install"]:
             runner.chroot(["sh", "-c", step])
         _write_first_boot(config)

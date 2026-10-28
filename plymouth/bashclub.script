@@ -26,3 +26,45 @@ fun progress_callback(duration, progress) {
     fill.sprite.SetImage(fill.image.Scale(width, fill.image.GetHeight()));
 }
 Plymouth.SetBootProgressFunction(progress_callback);
+
+# Was immer sichtbar sein muss (ruhiger Start): Passphrasen und Fragen
+# (systemd-ask-password, cryptsetup, zfs load-key) und Meldungen
+# (plymouth display-message, z. B. fsck) unter dem Balken. Esc zeigt
+# weiterhin alle Meldungen des Starts.
+text.r = 0.722; text.g = 0.733; text.b = 0.753;
+text.y = bar.y + 40;
+
+fun text_sprite(str, y) {
+    s.image = Image.Text(str, text.r, text.g, text.b);
+    s.sprite = Sprite(s.image);
+    s.sprite.SetPosition(Window.GetX() + Window.GetWidth() / 2 - s.image.GetWidth() / 2, y, 10);
+    return s;
+}
+
+fun message_callback(str) {
+    global.message = text_sprite(str, text.y + 80);
+}
+Plymouth.SetMessageFunction(message_callback);
+
+fun display_normal_callback() {
+    global.prompt = NULL;
+    global.entry = NULL;
+}
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+fun display_password_callback(str, bullets) {
+    if (!str)
+        str = "Passphrase";
+    global.prompt = text_sprite(str, text.y);
+    dots = "";
+    for (i = 0; i < bullets; i++)
+        dots += "*";
+    global.entry = text_sprite(dots + "_", text.y + 30);
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+fun display_question_callback(str, answer) {
+    global.prompt = text_sprite(str, text.y);
+    global.entry = text_sprite(answer + "_", text.y + 30);
+}
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
