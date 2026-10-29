@@ -57,6 +57,14 @@ reachable() {
 rebooted() {
 	reachable && [ "$(on cat /proc/sys/kernel/random/boot_id)" != "$1" ]
 }
+# Vor Prüfungen, die bashclub-be confirm voraussetzen (bootfs, probe-failed,
+# boot-times, Zustand der Unit): warten, bis confirm fertig ist (active =
+# bestätigt bzw. nichts zu tun, failed = Rückfall), höchstens 400 s. SSH ist
+# vor multi-user.target erreichbar, confirm läuft erst danach und wartet bis
+# zu PROBE_CHECK_WAIT (höchstens 300 s) auf seine Prüfungen. Ohne
+# Anführungszeichen, passt so in jede Befehlszeile für die VM: "$confirmed …"
+# shellcheck disable=SC2016 # wird erst auf der VM ausgewertet
+confirmed='for _ in $(seq 130); do systemctl show -P ActiveState bashclub-be-confirm.service | grep -qx -e active -e failed && break; sleep 3; done; systemctl show -P ActiveState bashclub-be-confirm.service | grep -qx -e active -e failed &&'
 booted_from() { reachable && on efibootmgr | grep -q "BootCurrent: $1"; }
 stopped() {
 	for _ in $(seq "$1"); do
@@ -259,7 +267,7 @@ part_install() { # $1: ovmf|seabios
 		on "sed -i \"s/^REBOOT_CALENDAR=.*/REBOOT_CALENDAR='*-*-* \$(date -d '-5 min' +%H:%M):00'/\" /etc/bashclub/updates.conf && systemctl start --no-block bashclub-reboot.service"
 		sleep 20
 		check "im Fenster Neustart über bashclub-reboot.service ($fw)" rebooted "$boot"
-		check "Probe-Boot unter BIOS bestätigt ($fw)" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare && grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q /fallback-"
+		check "Probe-Boot unter BIOS bestätigt ($fw)" on "$confirmed grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare && grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q /fallback-"
 	fi
 	if [ "$fw" = ovmf ]; then
 		# Ruhiger Start: ZBM wartet unsichtbar, Esc öffnet trotzdem das Menü
@@ -470,7 +478,7 @@ part_sbprobe() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart zur Probe unter Secure Boot" rebooted "$boot"
-	check "Probe unter Secure Boot bestätigt (kexec unter Lockdown)" on "grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && mokutil --sb-state | grep -q 'SecureBoot enabled'"
+	check "Probe unter Secure Boot bestätigt (kexec unter Lockdown)" on "$confirmed grep -q 'bashclub.probe=1' /proc/cmdline && systemctl is-active -q bashclub-be-confirm.service && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && mokutil --sb-state | grep -q 'SecureBoot enabled'"
 }
 
 # Gemeinsamer Anfang der Probe-Boot-Teile: Installation mit Watchdog
@@ -486,7 +494,7 @@ probe_vm() { # $1: Antwortdatei
 	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"
 	check "installiertes System erreichbar" reachable
-	check "Probe-Fenster auto aus gemessener Startdauer (120–900 s)" on "test -s /var/lib/bashclub-be/boot-times && bashclub-be status | grep -E 'Probe-Fenster: [0-9]+ s \\(WATCHDOG_SEC=auto' && w=\$(bashclub-be status | sed -n 's/^Probe-Fenster: \\([0-9]*\\) s.*/\\1/p') && test \$w -ge 120 && test \$w -le 900"
+	check "Probe-Fenster auto aus gemessener Startdauer (120–900 s)" on "$confirmed test -s /var/lib/bashclub-be/boot-times && bashclub-be status | grep -E 'Probe-Fenster: [0-9]+ s \\(WATCHDOG_SEC=auto' && w=\$(bashclub-be status | sed -n 's/^Probe-Fenster: \\([0-9]*\\) s.*/\\1/p') && test \$w -ge 120 && test \$w -le 900"
 	check "Prüf-Frist auto aus gemessener Startdauer (120–300 s)" on "f=\$(bashclub-be status | sed -n 's/^Prüfungen vor der Bestätigung:.*(Frist \\([0-9]*\\) s, PROBE_CHECK_WAIT=auto)/\\1/p') && test \$f -ge 120 && test \$f -le 300"
 	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=90/' /etc/bashclub/boot-env.conf"
 	check "ZBM mit Probe-Boot, Bestätigung und Vorbereitung aktiv" on "grep -qx probe-boot /usr/lib/bashclub-zfsbootmenu/features && systemctl is-enabled -q bashclub-be-confirm.service && systemctl is-active -q bashclub-be-prepare.service"
@@ -506,7 +514,7 @@ part_probe() {
 	check "Neustart zur Probe (systemctl reboot)" rebooted "$boot"
 	check "Probe beim Herunterfahren vorbereitet: Rückfall-BE geklont" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare"
 	check "Probe-Start: Kernel-Zeile mit bashclub.probe=1, Watchdog-Treiber gesperrt" on "grep -q 'bashclub.probe=1' /proc/cmdline && grep -q 'modprobe.blacklist=i6300esb' /proc/cmdline"
-	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand und Rückfall-BE gelöscht, Snapshot vor dem Update bleibt" on "systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-' && zfs list -H -t snapshot -o name rpool/ROOT/debian | grep -q '@apt-'"
+	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand und Rückfall-BE gelöscht, Snapshot vor dem Update bleibt" on "$confirmed systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-' && zfs list -H -t snapshot -o name rpool/ROOT/debian | grep -q '@apt-'"
 	check "Watchdog-Treiber nach der Bestätigung geladen" on "lsmod | grep -q ^i6300esb"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	sleep 105
@@ -517,7 +525,7 @@ part_probe() {
 	on "(sleep 1; bashclub-be reboot >/root/reboot-2.log 2>&1) >/dev/null 2>&1 &"
 	# Ruhiger Start: der Rückfall ist immer sichtbar (Hinweis von ZFSBootMenu)
 	check "Rückfall sichtbar: Hinweis in ZFSBootMenu ($work/probe-notice.ppm)" red_notice "$work/probe-notice.ppm" 240
-	check "Rückfall nach Kernel-Panic: fallback-BE läuft, Fehlschlag gemeldet" sh -c "reachable() { for _ in \$(seq 90); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && return 0; sleep 5; done; return 1; }; reachable && timeout 60 ssh $ssh_opts root@$installed 'findmnt -no SOURCE / | grep -q /fallback- && test \$(zpool get -H -o value bootfs rpool) = \$(findmnt -no SOURCE /) && test -s /var/lib/bashclub-be/probe-failed && systemctl is-failed -q bashclub-be-confirm.service'"
+	check "Rückfall nach Kernel-Panic: fallback-BE läuft, Fehlschlag gemeldet" sh -c "reachable() { for _ in \$(seq 90); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && return 0; sleep 5; done; return 1; }; reachable && timeout 600 ssh $ssh_opts root@$installed '$confirmed findmnt -no SOURCE / | grep -q /fallback- && test \$(zpool get -H -o value bootfs rpool) = \$(findmnt -no SOURCE /) && test -s /var/lib/bashclub-be/probe-failed && systemctl is-failed -q bashclub-be-confirm.service'"
 	check "Rückfall gemeldet: motd, Anmeldebildschirm (issue.d), Checkmk CRIT" on "run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && grep -q 'bashclub-be status' /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^2 '"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
 }
@@ -533,7 +541,7 @@ part_hang() {
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	on "(sleep 1; bashclub-be reboot >/root/reboot-3.log 2>&1) >/dev/null 2>&1 &"
 	sleep 20
-	check "Rückfall nach Hänger (Watchdog 90 s): fallback-BE läuft" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 60 ssh $ssh_opts root@$installed 'test \$(cat /proc/sys/kernel/random/boot_id) != $boot && findmnt -no SOURCE / | grep -q /fallback- && grep -q \"Probe von rpool/ROOT/debian nicht bestätigt\" /var/lib/bashclub-be/probe-failed'"
+	check "Rückfall nach Hänger (Watchdog 90 s): fallback-BE läuft" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 600 ssh $ssh_opts root@$installed '$confirmed test \$(cat /proc/sys/kernel/random/boot_id) != $boot && findmnt -no SOURCE / | grep -q /fallback- && grep -q \"Probe von rpool/ROOT/debian nicht bestätigt\" /var/lib/bashclub-be/probe-failed'"
 	check "Rückfall quittiert: Meldungen weg, Checkmk OK" on "bashclub-be ack >/dev/null && ! run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && test ! -e /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^0 '"
 
 	# 4. Nach dem Rückfall weitergearbeitet, dann Probe aus dem Rückfall-BE:
@@ -545,7 +553,7 @@ part_hang() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart zur Probe aus dem Rückfall-BE" rebooted "$boot"
-	check "Probe aus dem Rückfall-BE bestätigt: läuft weiter, ist bootfs, nicht mehr als Rückfall markiert" on "test \$(findmnt -no SOURCE /) = $cur && test \$(zpool get -H -o value bootfs rpool) = $cur && test \$(zfs get -H -o value org.bashclub:be $cur) = - && test \$(zfs list -H -o name,org.bashclub:be -d 1 rpool/ROOT | grep -c fallback\$) = 0"
+	check "Probe aus dem Rückfall-BE bestätigt: läuft weiter, ist bootfs, nicht mehr als Rückfall markiert" on "$confirmed test \$(findmnt -no SOURCE /) = $cur && test \$(zpool get -H -o value bootfs rpool) = $cur && test \$(zfs get -H -o value org.bashclub:be $cur) = - && test \$(zfs list -H -o name,org.bashclub:be -d 1 rpool/ROOT | grep -c fallback\$) = 0"
 
 	# 5. Kein Netz im neuen Stand (Verbindung startet nicht mehr): die
 	# Netzprüfung hält die Bestätigung zurück, nach PROBE_CHECK_WAIT
@@ -556,7 +564,7 @@ part_hang() {
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
-	check "Kein Netz in der Probe: nach 60 s Rückfall-BE mit Netz, Grund gemeldet" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 60 ssh $ssh_opts root@$installed 'test \$(cat /proc/sys/kernel/random/boot_id) != $boot && test \$(findmnt -no SOURCE /) != $cur && findmnt -no SOURCE / | grep -q /fallback- && grep -q \"10-network: kein Default-Gateway\" /var/lib/bashclub-be/probe-failed && test ! -e /var/log/bashclub-be/probe-check-failed'"
+	check "Kein Netz in der Probe: nach 60 s Rückfall-BE mit Netz, Grund gemeldet" sh -c "for _ in \$(seq 120); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && break; sleep 5; done; timeout 600 ssh $ssh_opts root@$installed '$confirmed test \$(cat /proc/sys/kernel/random/boot_id) != $boot && test \$(findmnt -no SOURCE /) != $cur && findmnt -no SOURCE / | grep -q /fallback- && grep -q \"10-network: kein Default-Gateway\" /var/lib/bashclub-be/probe-failed && test ! -e /var/log/bashclub-be/probe-check-failed'"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
 }
 
