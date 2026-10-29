@@ -10,7 +10,8 @@ After=zfs-mount.service zfs.target local-fs.target
 # zu dpkg bzw. einem ZFSBootMenu-Update. Zeitlimit: Drop-in
 # unattended-upgrades.service.d/bashclub-be.conf. Ohne laufendes
 # unattended-upgrades kein Zeitverlust (unattended-upgrade-shutdown endet
-# sofort); ohne die Unit wirkungslos
+# sofort); ohne die Unit wirkungslos. Warten kann unattended-upgrade-shutdown
+# nur mit python3-gi (Abhängigkeit von bashclub-updates)
 Before=unattended-upgrades.service
 
 [Service]

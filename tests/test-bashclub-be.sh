@@ -89,8 +89,9 @@ rm -f "$w/uu"
 u=packages/bashclub-boot-env
 if grep -qx 'Before=unattended-upgrades.service' "$u/bashclub-be-prepare.service" &&
 	grep -qx 'TimeoutStopSec=10min' "$u/unattended-upgrades.conf" &&
-	grep -q 'unattended-upgrades.conf .*/unattended-upgrades.service.d/bashclub-be.conf' packages/build.sh; then
-	ok "prepare wartet auf unattended-upgrades (Before=, Zeitlimit 10 min)"
+	grep -q 'unattended-upgrades.conf .*/unattended-upgrades.service.d/bashclub-be.conf' packages/build.sh &&
+	grep -q 'control bashclub-updates all "Depends: .*unattended-upgrades, python3-gi' packages/build.sh; then
+	ok "prepare wartet auf unattended-upgrades (Before=, Zeitlimit 10 min, python3-gi)"
 else
 	bad "prepare-Unit ohne Ordnung nach unattended-upgrades bzw. ohne Zeitlimit"
 fi

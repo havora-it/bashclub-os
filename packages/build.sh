@@ -127,7 +127,11 @@ Recommends: bashclub-zfsbootmenu
 	# der Admin unter /etc/bashclub
 	install -d "$r/usr/lib/bashclub-updates/busy.d" "$r/usr/lib/bashclub-updates/notify.d" \
 		"$r/etc/bashclub/busy.d" "$r/etc/bashclub/notify.d"
-	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, needrestart, util-linux, systemd, init-system-helpers
+	# python3-gi (bei unattended-upgrades nur empfohlen): Ohne GLib fragt
+	# unattended-upgrade-shutdown nur ab und wartet beim Herunterfahren nicht
+	# auf einen laufenden Lauf (Abfrageschleife endet beim ersten Durchgang),
+	# dann bereitete bashclub-be-prepare den Probe-Boot parallel zu dpkg vor
+	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, python3-gi, needrestart, util-linux, systemd, init-system-helpers
 " "Description: Automatische Updates für $PRODUCT_NAME
  unattended-upgrades für Debian und apt.bashclub.org, standardmäßig
  stündlich; Dienste startet needrestart neu. Neustart nur, wenn er nötig ist
