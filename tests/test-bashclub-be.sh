@@ -4,6 +4,9 @@
 # „unknown“). Ohne ZFS und systemd: systemctl, findmnt, zpool, logger und
 # sleep sind Attrappen; der Zustand no-probe beendet prepare gleich nach
 # der Erkennung mit einer Meldung in last-prepare.
+# Bleibt systemd unerreichbar, wird trotzdem vorbereitet (mit Warnung); läuft
+# unattended-upgrades bzw. dpkg beim Vorbereiten noch (Zeitlimit überschritten),
+# steht eine Warnung in last-prepare. Die Unit wartet auf unattended-upgrades.
 # bashclub-be reboot: geht der Auftrag verloren (logind ruft systemd
 # während eines daemon-reexec), wird er wiederholt.
 set -u
@@ -32,6 +35,8 @@ S
 printf '#!/bin/sh\nprintf "rpool\\trpool/ROOT/debian\\n"\n' >"$w/stub/zpool"
 printf '#!/bin/sh\nexit 0\n' >"$w/stub/logger"
 printf '#!/bin/sh\nexit 0\n' >"$w/stub/sleep"
+# pgrep: unattended-upgrades bzw. dpkg läuft, solange es die Datei uu gibt
+printf '#!/bin/sh\n[ -e "%s/uu" ]\n' "$w" >"$w/stub/pgrep"
 # Reboot-Guard: ein Kernel mit ZFS-Modul im initramfs
 mkdir -p "$w/boot"
 : >"$w/boot/vmlinuz-6.12.0-t"
@@ -48,7 +53,7 @@ export BASHCLUB_BE_CONF="$w/none.conf" BASHCLUB_BE_STATE="$w/st" BASHCLUB_BE_LIB
 failed=0
 ok() { echo "OK     $1"; }
 bad() { echo "FEHLER $1"; failed=$((failed + 1)); }
-# <beschreibung> <antworten von systemctl, Leerzeichen getrennt> <muster in last-prepare oder ->
+# <beschreibung> <antworten von systemctl, Leerzeichen getrennt> <muster in last-prepare oder -> [<weiteres muster>]
 run() {
 	rm -rf "${w:?}/lib" "${w:?}/calls"
 	# shellcheck disable=SC2086 # Liste der Antworten
@@ -58,7 +63,7 @@ run() {
 	got=$(cat "$w/lib/last-prepare" 2>/dev/null)
 	if [ "$3" = - ]; then
 		if [ $rc = 0 ] && [ -z "$got" ]; then ok "$1"; else bad "$1 (rc $rc, last-prepare: $got, $out)"; fi
-	elif [ $rc = 0 ] && printf '%s' "$got" | grep -q -- "$3"; then
+	elif [ $rc = 0 ] && printf '%s' "$got" | grep -q -- "$3" && printf '%s' "$got" | grep -q -- "${4:-.}"; then
 		ok "$1"
 	else
 		bad "$1 (rc $rc, last-prepare: ${got:-fehlt}, $out)"
@@ -70,8 +75,26 @@ run "Start noch nicht fertig: nichts vorbereitet" starting -
 run "Herunterfahren erkannt" stopping "ohne Probe (bashclub-be reboot --no-probe)"
 run "daemon-reexec beim Herunterfahren: erneut gefragt, Herunterfahren erkannt" "- - stopping" "ohne Probe (bashclub-be reboot --no-probe)"
 run "daemon-reexec ohne Herunterfahren: erneut gefragt, nichts vorbereitet" "- running" -
-run "systemd bleibt unerreichbar: Meldung statt stiller Rückkehr" "-" "Zustand von systemd nach 3 s unbekannt (unknown)"
+run "systemd bleibt unerreichbar: trotzdem vorbereitet, mit Warnung" "-" "ohne Probe (bashclub-be reboot --no-probe)" "Warnung: Zustand von systemd nach 3 s unbekannt (unknown)"
 if [ "$(cat "$w/calls")" = 3 ]; then ok "höchstens SHUTDOWN_WAIT Versuche"; else bad "Versuche: $(cat "$w/calls") statt 3"; fi
+run "Herunterfahren ohne laufendes unattended-upgrades: keine Warnung" stopping "ohne Probe (bashclub-be reboot --no-probe)"
+if grep -q Warnung "$w/lib/last-prepare"; then bad "unerwartete Warnung: $(cat "$w/lib/last-prepare")"; else ok "last-prepare ohne Warnung"; fi
+: >"$w/uu"
+run "unattended-upgrades läuft noch (Zeitlimit): vorbereitet, mit Warnung" stopping "ohne Probe (bashclub-be reboot --no-probe)" "Warnung: unattended-upgrades bzw. dpkg läuft beim Herunterfahren noch"
+run "unattended-upgrades läuft, kein Herunterfahren: nichts vorbereitet" running -
+rm -f "$w/uu"
+
+# Unit: beim Herunterfahren erst nach unattended-upgrades.service gestoppt
+# (Before=, umgekehrte Reihenfolge), mit Zeitlimit für dessen Stop
+u=packages/bashclub-boot-env
+if grep -qx 'Before=unattended-upgrades.service' "$u/bashclub-be-prepare.service" &&
+	grep -qx 'TimeoutStopSec=10min' "$u/unattended-upgrades.conf" &&
+	grep -q 'unattended-upgrades.conf .*/unattended-upgrades.service.d/bashclub-be.conf' packages/build.sh &&
+	grep -q 'control bashclub-updates all "Depends: .*unattended-upgrades, python3-gi' packages/build.sh; then
+	ok "prepare wartet auf unattended-upgrades (Before=, Zeitlimit 10 min, python3-gi)"
+else
+	bad "prepare-Unit ohne Ordnung nach unattended-upgrades bzw. ohne Zeitlimit"
+fi
 
 # <beschreibung> <Auftrag, ab dem das Herunterfahren beginnt> <Rückgabe> <Aufträge>
 reboot_run() {

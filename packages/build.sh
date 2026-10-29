@@ -100,6 +100,7 @@ Recommends: mokutil, openssh-server, kmod
 	install -D -m 0755 packages/bashclub-boot-env/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-be"
 	install -D -m 0644 packages/bashclub-boot-env/kernel.pref "$r/etc/apt/preferences.d/bashclub-kernel"
 	install -D -m 0755 packages/bashclub-boot-env/probe-check-network "$r/usr/lib/bashclub-be/probe-check.d/10-network"
+	install -D -m 0644 packages/bashclub-boot-env/unattended-upgrades.conf "$r/usr/lib/systemd/system/unattended-upgrades.service.d/bashclub-be.conf"
 	install -D -m 0644 packages/bashclub-boot-env/journal-flush.conf "$r/usr/lib/systemd/system/systemd-journal-flush.service.d/bashclub-zfs.conf"
 	install -D -m 0644 packages/bashclub-boot-env/journald.conf "$r/usr/lib/systemd/journald.conf.d/50-bashclub.conf"
 	install -D -m 0644 packages/bashclub-boot-env/journal.tmpfiles "$r/usr/lib/tmpfiles.d/bashclub-journal.conf"
@@ -126,7 +127,11 @@ Recommends: bashclub-zfsbootmenu
 	# der Admin unter /etc/bashclub
 	install -d "$r/usr/lib/bashclub-updates/busy.d" "$r/usr/lib/bashclub-updates/notify.d" \
 		"$r/etc/bashclub/busy.d" "$r/etc/bashclub/notify.d"
-	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, needrestart, util-linux, systemd, init-system-helpers
+	# python3-gi (bei unattended-upgrades nur empfohlen): Ohne GLib fragt
+	# unattended-upgrade-shutdown nur ab und wartet beim Herunterfahren nicht
+	# auf einen laufenden Lauf (Abfrageschleife endet beim ersten Durchgang),
+	# dann bereitete bashclub-be-prepare den Probe-Boot parallel zu dpkg vor
+	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, python3-gi, needrestart, util-linux, systemd, init-system-helpers
 " "Description: Automatische Updates für $PRODUCT_NAME
  unattended-upgrades für Debian und apt.bashclub.org, standardmäßig
  stündlich; Dienste startet needrestart neu. Neustart nur, wenn er nötig ist
