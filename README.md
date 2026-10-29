@@ -134,7 +134,7 @@ Schema: `schema/install.schema.json`. Standardwerte: `suite: trixie`, `language:
   | `raidz3` | ≥ 5 | nein, nur Datenpools |
 
 - **Boot-Pool** (genau einer): Jede Platte bekommt eine ESP (`esp_size`, FAT32, für BIOS mit „legacy BIOS bootable“) und eine ZFS-Partition. Fällt eine Platte aus, startet der Server von einer anderen. Boot Environments unter `<pool>/ROOT/<name>`, `bootfs` zeigt auf das aktive.
-  Außerhalb der Boot Environments liegen `<pool>/home` (`/home`), `<pool>/home/root` (`/root`), `<pool>/var/log` und `<pool>/var/lib/containers`: Ein Rückfall auf einen älteren Stand setzt das System zurück, nicht Benutzerdaten, Logs und Container. Hat ein Datenpool denselben Mountpoint, übernimmt er ihn.
+  Außerhalb der Boot Environments liegen `<pool>/home` (`/home`), `<pool>/home/root` (`/root`), `<pool>/var/log` und `<pool>/var/lib/containers`: Ein Rückfall auf einen älteren Stand setzt das System zurück, nicht Benutzerdaten, Logs und Container. Hat ein Datenpool denselben Mountpoint, übernimmt er ihn. Das Journal liegt dauerhaft in `/var/log/journal` (höchstens 1 GiB, `bashclub-boot-env`; eigene Werte in `/etc/systemd/journald.conf.d/`) und überlebt so einen Rückfall; `systemd-journal-flush` wartet dafür auf `zfs-mount`, sonst bliebe das Journal jedes Starts in `/run`.
 - **Datenpools:** ganze Platten, eingehängt unter `mountpoint` (Standard `/<name>`).
 - **Prüfungen vor jedem Schreibzugriff:**
   - Plattenzahl passt zum Layout.

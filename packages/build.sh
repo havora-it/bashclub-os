@@ -100,6 +100,9 @@ Recommends: mokutil, openssh-server, kmod
 	install -D -m 0755 packages/bashclub-boot-env/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-be"
 	install -D -m 0644 packages/bashclub-boot-env/kernel.pref "$r/etc/apt/preferences.d/bashclub-kernel"
 	install -D -m 0755 packages/bashclub-boot-env/probe-check-network "$r/usr/lib/bashclub-be/probe-check.d/10-network"
+	install -D -m 0644 packages/bashclub-boot-env/journal-flush.conf "$r/usr/lib/systemd/system/systemd-journal-flush.service.d/bashclub-zfs.conf"
+	install -D -m 0644 packages/bashclub-boot-env/journald.conf "$r/usr/lib/systemd/journald.conf.d/50-bashclub.conf"
+	install -D -m 0644 packages/bashclub-boot-env/journal.tmpfiles "$r/usr/lib/tmpfiles.d/bashclub-journal.conf"
 	control bashclub-boot-env all "Depends: openzfs-zfsutils | zfsutils-linux, util-linux, procps, kmod, initramfs-tools-core, linux-base, init-system-helpers, iproute2, iputils-ping
 Recommends: bashclub-zfsbootmenu
 " "Description: Boot Environments für $PRODUCT_NAME
@@ -109,7 +112,8 @@ Recommends: bashclub-zfsbootmenu
  (apt-Pin und APT-Hook) und Neustart mit Probe-Boot und automatischem
  Rückfall auf den vorigen Stand, vorbereitet bei jedem Herunterfahren;
  bestätigt erst, wenn das Netz da ist (Prüfungen in probe-check.d);
- Rückfall-Meldung in motd, Anmeldebildschirm und als Checkmk-Local-Check."
+ Rückfall-Meldung in motd, Anmeldebildschirm und als Checkmk-Local-Check;
+ dauerhaftes Journal auf <pool>/var/log außerhalb der Boot Environments."
 	r=/tmp/roots/bashclub-updates
 	install -D -m 0755 packages/bashclub-updates/bashclub-updates "$r/usr/sbin/bashclub-updates"
 	install -D -m 0644 packages/bashclub-updates/updates.conf "$r/etc/bashclub/updates.conf"

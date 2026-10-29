@@ -11,4 +11,14 @@ if [ "$1" = configure ]; then
 		systemctl daemon-reload >/dev/null || true
 		deb-systemd-invoke start bashclub-be-prepare.service >/dev/null || true
 	fi
+	# Dauerhaftes Journal in /var/log/journal (<pool>/var/log, außerhalb der
+	# Boot Environments): Verzeichnis anlegen, im Installer-chroot auf dem
+	# eingehängten Dataset, auf bestehenden Systemen ebenso. journald liest
+	# Storage und SystemMaxUse nur beim Start: neu starten, dann schreibt
+	# schon der laufende Start nach /var/log/journal
+	systemd-tmpfiles --create /usr/lib/tmpfiles.d/bashclub-journal.conf >/dev/null 2>&1 || true
+	if [ -d /run/systemd/system ] && [ -z "${BASHCLUB_INSTALL:-}" ]; then
+		systemctl restart systemd-journald.service >/dev/null 2>&1 || true
+		journalctl --flush >/dev/null 2>&1 || true
+	fi
 fi
