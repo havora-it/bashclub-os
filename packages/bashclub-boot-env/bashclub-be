@@ -25,6 +25,10 @@
 #       Bestätigt es nicht (Panic, Hänger mit Watchdog, Reset), startet beim
 #       nächsten Mal das Rückfall-BE. Ohne Änderung seit dem Start oder ohne
 #       Probe-fähiges ZFSBootMenu auf allen ESPs: normaler Neustart.
+#       Läuft erst, wenn unattended-upgrades beendet ist (Ordnung vor
+#       unattended-upgrades.service, Zeitlimit dort 10 min); läuft es danach
+#       noch oder bleibt der Zustand von systemd unbekannt, wird die Probe
+#       trotzdem vorbereitet, mit Warnung in Journal und last-prepare.
 #   bashclub-be reboot [--no-probe]
 #       Neustart nur, wenn der Reboot-Guard zustimmt; --no-probe: diesmal
 #       ohne Probe-Boot. Beginnt das Herunterfahren nicht (Auftrag bei einem
@@ -259,13 +263,24 @@ probe_ready() {
 prepare() {
 	# Nur beim Herunterfahren, nicht wenn die Unit bei einem Paket-Update
 	# oder von Hand gestoppt wird
+	warnings=""
 	if [ "${1:-}" = --shutdown ]; then
+		# Bleibt systemd unerreichbar, fährt es höchstwahrscheinlich herunter
+		# (daemon-reexec beim Herunterfahren): Probe trotzdem vorbereiten. War
+		# es doch kein Herunterfahren, wird die Probe beim nächsten Start
+		# einfach bestätigt
 		if ! state=$(system_state); then
-			mkdir -p "$LIB"
-			note "Neustart ohne Probe: Zustand von systemd nach $SHUTDOWN_WAIT s unbekannt ($state)"
+			prepare_warn "Zustand von systemd nach $SHUTDOWN_WAIT s unbekannt ($state), als Herunterfahren behandelt"
+		elif [ "$state" != stopping ]; then
 			return 0
 		fi
-		[ "$state" = stopping ] || return 0
+		# Auf unattended-upgrades wartet systemd vorher (Before= in
+		# bashclub-be-prepare.service, Debians unattended-upgrade-shutdown hält
+		# das Herunterfahren an, bis der Lauf endet). Läuft es noch, war das
+		# Zeitlimit (TimeoutStopSec von unattended-upgrades.service) erreicht
+		if pgrep -f 'bin/unattended-upgrade( |$)' >/dev/null 2>&1 || pgrep -x dpkg >/dev/null 2>&1; then
+			prepare_warn "unattended-upgrades bzw. dpkg läuft beim Herunterfahren noch (Zeitlimit von unattended-upgrades.service überschritten?)"
+		fi
 	fi
 	be=$(current) || return 0
 	pool=$(boot_pool)
@@ -325,11 +340,25 @@ system_state() {
 }
 
 # Meldung auf stdout, ins Journal und als letzte Vorbereitung (lib/last-prepare,
-# landet im laufenden BE und ist nach der Probe dort lesbar)
+# landet im laufenden BE und ist nach der Probe dort lesbar); Warnungen aus
+# prepare_warn folgen als weitere Zeilen
 note() {
 	say "$*"
-	printf '%s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >"$LIB/last-prepare" 2>/dev/null || true
+	mkdir -p "$LIB" 2>/dev/null || true
+	{
+		printf '%s: %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*"
+		if [ -n "${warnings:-}" ]; then printf '%s' "$warnings" | sed 's/^/  Warnung: /'; fi
+	} >"$LIB/last-prepare" 2>/dev/null || true
 	logger -t bashclub-be -p notice "$*" 2>/dev/null || true
+}
+
+# Warnung beim Vorbereiten: gleich auf stderr und ins Journal, später mit der
+# Meldung von note in last-prepare
+prepare_warn() {
+	warn "$*"
+	logger -t bashclub-be -p warning "$*" 2>/dev/null || true
+	warnings="${warnings:-}$*
+"
 }
 
 # Neustart über den Reboot-Guard; den Probe-Boot bereitet das Herunterfahren vor

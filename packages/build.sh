@@ -100,6 +100,7 @@ Recommends: mokutil, openssh-server, kmod
 	install -D -m 0755 packages/bashclub-boot-env/checkmk-local "$r/usr/lib/check_mk_agent/local/bashclub-be"
 	install -D -m 0644 packages/bashclub-boot-env/kernel.pref "$r/etc/apt/preferences.d/bashclub-kernel"
 	install -D -m 0755 packages/bashclub-boot-env/probe-check-network "$r/usr/lib/bashclub-be/probe-check.d/10-network"
+	install -D -m 0644 packages/bashclub-boot-env/unattended-upgrades.conf "$r/usr/lib/systemd/system/unattended-upgrades.service.d/bashclub-be.conf"
 	install -D -m 0644 packages/bashclub-boot-env/journal-flush.conf "$r/usr/lib/systemd/system/systemd-journal-flush.service.d/bashclub-zfs.conf"
 	install -D -m 0644 packages/bashclub-boot-env/journald.conf "$r/usr/lib/systemd/journald.conf.d/50-bashclub.conf"
 	install -D -m 0644 packages/bashclub-boot-env/journal.tmpfiles "$r/usr/lib/tmpfiles.d/bashclub-journal.conf"

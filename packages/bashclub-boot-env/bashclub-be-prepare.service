@@ -3,6 +3,15 @@ Description=Probe-Boot beim Herunterfahren vorbereiten (bashclub-be)
 # Beim Herunterfahren vor dem Aushängen der ZFS-Datasets gestoppt (umgekehrte
 # Reihenfolge): ExecStop sieht noch Pool, Datasets und ESPs
 After=zfs-mount.service zfs.target local-fs.target
+# Beim Herunterfahren erst nach unattended-upgrades.service gestoppt: Debians
+# unattended-upgrade-shutdown hält dessen Stop an, bis ein laufender
+# unattended-upgrades-Lauf endet (nach SIGTERM beendet es den aktuellen
+# Schritt). So entstehen Rückfall-BE und Zustand auf den ESPs nicht parallel
+# zu dpkg bzw. einem ZFSBootMenu-Update. Zeitlimit: Drop-in
+# unattended-upgrades.service.d/bashclub-be.conf. Ohne laufendes
+# unattended-upgrades kein Zeitverlust (unattended-upgrade-shutdown endet
+# sofort); ohne die Unit wirkungslos
+Before=unattended-upgrades.service
 
 [Service]
 Type=oneshot
