@@ -15,7 +15,8 @@
 #   EXTRA_DEBS: Verzeichnis mit Paketen, die der Installer nach den eigenen
 #               installiert (z. B. Branding, Anwendungen)
 #   INSTALL_DEFAULTS: Verzeichnis mit *.yaml, Voreinstellungen des Installers
-#                     (defaults.d, gelten, wo die Konfiguration nichts setzt)
+#                     (defaults.d, gelten, wo die Konfiguration nichts setzt),
+#                     und *.debconf, Vorbelegungen für debconf vor den Zusatzpaketen
 set -eu
 suite=$1
 debs=$(cd "$2" && pwd)
@@ -38,7 +39,11 @@ if [ -n "${EXTRA_DEBS:-}" ]; then
 	extra="$extra -v $(cd "$EXTRA_DEBS" && pwd):/extra-debs:ro"
 fi
 if [ -n "${INSTALL_DEFAULTS:-}" ]; then
-	ls "$INSTALL_DEFAULTS"/*.yaml >/dev/null || { echo "INSTALL_DEFAULTS=$INSTALL_DEFAULTS: keine *.yaml" >&2; exit 1; }
+	found=""
+	for f in "$INSTALL_DEFAULTS"/*.yaml "$INSTALL_DEFAULTS"/*.debconf; do
+		if [ -f "$f" ]; then found=1; fi
+	done
+	[ -n "$found" ] || { echo "INSTALL_DEFAULTS=$INSTALL_DEFAULTS: keine *.yaml oder *.debconf" >&2; exit 1; }
 	extra="$extra -v $(cd "$INSTALL_DEFAULTS" && pwd):/defaults.d:ro"
 fi
 # shellcheck disable=SC2086

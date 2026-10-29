@@ -119,7 +119,10 @@ if [ -d /extra-debs ]; then
 fi
 if [ -d /defaults.d ]; then
 	mkdir -p "$share/defaults.d"
-	cp /defaults.d/*.yaml "$share/defaults.d/"
+	# *.yaml: Voreinstellungen, *.debconf: Vorbelegungen für debconf
+	for f in /defaults.d/*.yaml /defaults.d/*.debconf; do
+		if [ -f "$f" ]; then cp "$f" "$share/defaults.d/"; fi
+	done
 fi
 cp -r /src/bashclub_install /src/schema /src/keys "$share/"
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel

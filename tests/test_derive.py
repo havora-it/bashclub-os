@@ -96,10 +96,11 @@ def test_without_defaults_d(config, disks, tmp_path):
 
 class _Runner:
     def __init__(self):
-        self.calls = []
+        self.calls, self.inputs = [], []
 
     def chroot(self, argv, input=None):
         self.calls.append(argv)
+        self.inputs.append(input)
 
 
 def test_extra_packages_after_own(tmp_path, monkeypatch):
@@ -119,6 +120,63 @@ def test_extra_packages_after_own(tmp_path, monkeypatch):
     assert argv[-3:] == ["/var/cache/bashclub-install/beispiel-branding_0.1_all.deb",
                          "/var/cache/bashclub-install/beispiel-core_1.0_all.deb", "htop"]
     assert "beispiel-branding, beispiel-core, htop" in lines[0]
+
+
+def test_debconf_selections_from_defaults_d(tmp_path):
+    """defaults.d/*.debconf: Zeilen wie bei debconf-set-selections, alphabetisch,
+    ohne Kommentare und Leerzeilen; die *.yaml daneben stören nicht."""
+    (tmp_path / "20-b.debconf").write_text("beispiel beispiel/remote boolean false\n")
+    (tmp_path / "10-a.debconf").write_text("# Kommentar\n\nbeispiel beispiel/host string 127.0.0.1:8080\n"
+                                           "beispiel beispiel/remote seen true\n")
+    (tmp_path / "10-a.yaml").write_text("hostname: beispiel\n")
+    text, findings = config_mod.debconf(tmp_path)
+    assert findings == []
+    assert text == ("beispiel beispiel/host string 127.0.0.1:8080\nbeispiel beispiel/remote seen true\n"
+                    "beispiel beispiel/remote boolean false\n")
+
+
+@pytest.mark.parametrize("line,message", [("beispiel beispiel/x", "erwartet"),
+                                          ("beispiel beispiel/x bool false", "unbekannter Typ"),
+                                          ("beispiel beispiel/x boolean nein", "true oder false")])
+def test_debconf_errors(config, disks, tmp_path, line, message):
+    """Fehler in *.debconf meldet die Prüfung mit Datei und Zeile, wie bei *.yaml."""
+    (tmp_path / "10-kaputt.debconf").write_text(f"# erste Zeile\n{line}\n")
+    cfg, findings = config_mod.check(config, disks, defaults_dir=tmp_path)
+    assert cfg is None and findings[0].path == "defaults.d/10-kaputt.debconf:2" and message in findings[0].message
+
+
+def test_without_debconf(tmp_path):
+    assert config_mod.debconf(tmp_path) == ("", [])
+    assert config_mod.debconf(tmp_path / "fehlt") == ("", [])
+
+
+def test_debconf_before_extra_packages(tmp_path, monkeypatch):
+    """Die Vorbelegungen gehen im Ziel an debconf-set-selections, bevor apt die
+    Zusatzpakete installiert (deren postinst fragt debconf schon beim ersten Mal)."""
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    (extra / "beispiel-dienst_1.0_all.deb").write_text("x")
+    monkeypatch.setattr(product, "EXTRA_PACKAGES", ["beispiel-upstream"])
+    runner, lines = _Runner(), []
+    selections = "beispiel-upstream beispiel-upstream/remote boolean false\n"
+    install._install_extra(sorted(extra.glob("*.deb")), tmp_path, runner, lines.append, selections)
+    assert runner.calls[0] == ["debconf-set-selections"] and runner.inputs[0] == selections
+    assert runner.calls[1][:2] == ["apt-get", "install"] and len(runner.calls) == 2
+    assert "debconf" in lines[0] and "beispiel-dienst, beispiel-upstream" in lines[1]
+
+
+def test_no_debconf_call_without_selections(tmp_path, monkeypatch):
+    monkeypatch.setattr(product, "EXTRA_PACKAGES", ["htop"])
+    runner = _Runner()
+    install._install_extra([], tmp_path, runner, print, "")
+    assert [argv[0] for argv in runner.calls] == ["apt-get"]
+
+
+def test_iso_build_copies_debconf():
+    """INSTALL_DEFAULTS: *.debconf kommen wie *.yaml auf die ISO."""
+    script = (ROOT / "iso/build-in-container.sh").read_text()
+    assert "/defaults.d/*.debconf" in script
+    assert "*.debconf" in (ROOT / "iso/build.sh").read_text()
 
 
 def test_no_extra_packages(tmp_path, monkeypatch):

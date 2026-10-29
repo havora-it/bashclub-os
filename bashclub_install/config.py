@@ -84,10 +84,41 @@ def defaults(directory=None):
     return result, findings
 
 
+# Typen von debconf-set-selections (debconf-devel(7)); seen setzt nur die
+# Markierung „gesehen“
+DEBCONF_TYPES = ("boolean", "string", "select", "multiselect", "password", "note", "text", "title", "error", "seen")
+
+
+def debconf(directory=None):
+    """Vorbelegungen für debconf aus <directory>/*.debconf (alphabetisch),
+    Zeilen wie bei debconf-set-selections: <paket> <frage> <typ> <wert>.
+    Der Installer spielt sie im Ziel ein, bevor er die Zusatzpakete
+    installiert → (Text, [Finding]); Kommentare und Leerzeilen fallen weg."""
+    directory = Path(directory or DEFAULTS_DIR)
+    lines, findings = [], []
+    for path in sorted(directory.glob("*.debconf")) if directory.is_dir() else []:
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split(None, 3)
+            where = f"defaults.d/{path.name}:{number}"
+            if len(fields) < 3:
+                findings.append(Finding(ERROR, where, f"erwartet <paket> <frage> <typ> [<wert>]: {line}"))
+            elif fields[2] not in DEBCONF_TYPES:
+                findings.append(Finding(ERROR, where, f"unbekannter Typ {fields[2]} ({', '.join(DEBCONF_TYPES)})"))
+            elif fields[2] in ("boolean", "seen") and (fields[3:] or [""])[0] not in ("true", "false"):
+                findings.append(Finding(ERROR, where, f"{fields[2]} braucht true oder false: {line}"))
+            else:
+                lines.append(line)
+    return "".join(f"{line}\n" for line in lines), findings
+
+
 def check(data, disks, defaults_dir=None):
     """Gibt (Konfiguration mit Standardwerten, [Finding]) zurück; disks aus
     discover(). Voreinstellungen aus defaults.d gelten, wo data nichts setzt."""
     preset, findings = defaults(defaults_dir)
+    findings += debconf(defaults_dir)[1]
     if findings:
         return None, findings
     data = merge(preset, data)
