@@ -27,7 +27,8 @@
 #       Probe-fähiges ZFSBootMenu auf allen ESPs: normaler Neustart.
 #   bashclub-be reboot [--no-probe]
 #       Neustart nur, wenn der Reboot-Guard zustimmt; --no-probe: diesmal
-#       ohne Probe-Boot
+#       ohne Probe-Boot. Beginnt das Herunterfahren nicht (Auftrag bei einem
+#       daemon-reexec verloren), wird er wiederholt
 #   bashclub-be confirm
 #       beim Start (bashclub-be-confirm.service): Probe bestätigen (bootfs
 #       auf das neue BE, Rückfall-BEs löschen), sobald die Prüfungen aus
@@ -95,6 +96,13 @@ CHECK_WAIT_MAX=300
 # prepare --shutdown: so viele Sekunden nach dem Zustand von systemd fragen,
 # solange es keinen bekannten meldet (daemon-reexec, siehe system_state)
 SHUTDOWN_WAIT=${BASHCLUB_BE_SHUTDOWN_WAIT:-30}
+# Neustart: so viele Sekunden auf den Beginn des Herunterfahrens warten (logind
+# wartet bis InhibitDelayMaxSec, mit unattended-upgrades 30 s), sonst erneut
+# anfordern, höchstens REBOOT_TRIES-mal (siehe request_reboot)
+REBOOT_WAIT=${BASHCLUB_BE_REBOOT_WAIT:-60}
+REBOOT_TRIES=3
+# Kernel und initramfs (Reboot-Guard); anders nur in Tests
+BOOT=${BASHCLUB_BE_BOOT:-/boot}
 
 CHECK_DIRS="/usr/lib/bashclub-be/probe-check.d /etc/bashclub/probe-check.d"
 # Grund einer gescheiterten Prüfung für das Rückfall-BE: /var/log liegt
@@ -173,11 +181,11 @@ check_reboot() {
 		block "kein Kernel installiert"
 	fi
 	for kernel in $kernels; do
-		[ -f "/boot/vmlinuz-$kernel" ] || block "Kernel $kernel: /boot/vmlinuz-$kernel fehlt"
+		[ -f "$BOOT/vmlinuz-$kernel" ] || block "Kernel $kernel: $BOOT/vmlinuz-$kernel fehlt"
 		modinfo -k "$kernel" -F filename zfs >/dev/null 2>&1 || block "Kernel $kernel: kein ZFS-Modul (openzfs-zfs-modules-$kernel; fremder Kernel? entfernen)"
-		if [ ! -f "/boot/initrd.img-$kernel" ]; then
+		if [ ! -f "$BOOT/initrd.img-$kernel" ]; then
 			block "Kernel $kernel: initramfs fehlt"
-		elif ! lsinitramfs "/boot/initrd.img-$kernel" 2>/dev/null | grep -q '/zfs\.ko'; then
+		elif ! lsinitramfs "$BOOT/initrd.img-$kernel" 2>/dev/null | grep -q '/zfs\.ko'; then
 			block "Kernel $kernel: ZFS fehlt im initramfs (update-initramfs -u -k $kernel)"
 		fi
 	done
@@ -331,7 +339,33 @@ reboot_() {
 		mkdir -p "$STATE"
 		: >"$STATE/no-probe"
 	fi
-	systemctl reboot
+	request_reboot || exit 1
+}
+
+# Neustart anfordern und prüfen, ob das Herunterfahren beginnt. logind
+# bestätigt systemctl reboot sofort, wartet auf Verzögerungs-Sperren
+# (InhibitDelayMaxSec) und startet erst dann reboot.target. Führt sich
+# systemd in diesem Moment neu aus (daemon-reexec, etwa durch needrestart
+# aus unattended-upgrades), geht der Auftrag verloren; logind meldet nur
+# „Error during inhibitor-delayed operation (already returned success to
+# client)“. Darum bis REBOOT_WAIT Sekunden auf „stopping“ warten, sonst
+# erneut anfordern. Argumente gehen an systemctl (z. B. --no-block)
+request_reboot() {
+	n=0
+	while [ "$n" -lt "$REBOOT_TRIES" ]; do
+		n=$((n + 1))
+		systemctl "$@" reboot || warn "systemctl reboot gescheitert (Versuch $n)"
+		waited=0
+		while [ "$waited" -lt "$REBOOT_WAIT" ]; do
+			if [ "$(system_state)" = stopping ]; then return 0; fi
+			sleep 2
+			waited=$((waited + 2))
+		done
+		warn "Herunterfahren nach $REBOOT_WAIT s nicht begonnen (Versuch $n von $REBOOT_TRIES)"
+		logger -t bashclub-be -p warning "Neustart angefordert, Herunterfahren nach $REBOOT_WAIT s nicht begonnen (Versuch $n von $REBOOT_TRIES)" 2>/dev/null || true
+	done
+	warn "Neustart nicht begonnen"
+	return 1
 }
 
 # Probe-Fenster in Sekunden: fester Wert aus WATCHDOG_SEC oder (auto) aus
@@ -432,7 +466,7 @@ LINE
 			printf '%s\n' "$msg" >"$CHECK_FAILED"
 			warn "$msg; Neustart ins Rückfall-BE $old"
 			logger -t bashclub-be -p err "$msg; Neustart ins Rückfall-BE $old" || true
-			systemctl --no-block reboot
+			request_reboot --no-block || true
 			exit 1
 		fi
 		on_esps clear
