@@ -1,0 +1,2 @@
+# bashclub-boot-env: Verzeichnis für das dauerhafte Journal
+d /var/log/journal 2755 root systemd-journal - -

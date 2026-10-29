@@ -514,6 +514,8 @@ part_probe() {
 	check "Neustart zur Probe (systemctl reboot)" rebooted "$boot"
 	check "Probe beim Herunterfahren vorbereitet: Rückfall-BE geklont" on "grep -q 'Probe-Boot: rpool/ROOT/debian startet einmal zur Probe' /var/lib/bashclub-be/last-prepare"
 	check "Probe-Start: Kernel-Zeile mit bashclub.probe=1, Watchdog-Treiber gesperrt" on "grep -q 'bashclub.probe=1' /proc/cmdline && grep -q 'modprobe.blacklist=i6300esb' /proc/cmdline"
+	# Dauerhaftes Journal: /var/log/journal auf rpool/var/log, flush erst nach zfs-mount
+	check "Journal des vorigen Starts lesbar (journalctl -b -1), auf rpool/var/log, höchstens 1 GiB" on "test -n \"\$(journalctl -b -1 -q -n 1 --no-pager)\" && test \$(findmnt -no SOURCE /var/log) = rpool/var/log && test -d /var/log/journal/\$(cat /etc/machine-id) && systemctl show -P After systemd-journal-flush.service | grep -qw zfs-mount.service && systemd-analyze cat-config systemd/journald.conf | grep -qx 'SystemMaxUse=1G'"
 	check "Probe bestätigt: rpool/ROOT/debian läuft und ist bootfs, Zustand und Rückfall-BE gelöscht, Snapshot vor dem Update bleibt" on "$confirmed systemctl is-active -q bashclub-be-confirm.service && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool get -H -o value bootfs rpool) = rpool/ROOT/debian && bashclub-be status | grep -q 'Probe: keine' && ! zfs list -H -o name -d 1 rpool/ROOT | grep -q '/fallback-' && zfs list -H -t snapshot -o name rpool/ROOT/debian | grep -q '@apt-'"
 	check "Watchdog-Treiber nach der Bestätigung geladen" on "lsmod | grep -q ^i6300esb"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
@@ -526,6 +528,7 @@ part_probe() {
 	# Ruhiger Start: der Rückfall ist immer sichtbar (Hinweis von ZFSBootMenu)
 	check "Rückfall sichtbar: Hinweis in ZFSBootMenu ($work/probe-notice.ppm)" red_notice "$work/probe-notice.ppm" 240
 	check "Rückfall nach Kernel-Panic: fallback-BE läuft, Fehlschlag gemeldet" sh -c "reachable() { for _ in \$(seq 90); do timeout 30 ssh $ssh_opts root@$installed true 2>/dev/null && return 0; sleep 5; done; return 1; }; reachable && timeout 600 ssh $ssh_opts root@$installed '$confirmed findmnt -no SOURCE / | grep -q /fallback- && test \$(zpool get -H -o value bootfs rpool) = \$(findmnt -no SOURCE /) && test -s /var/lib/bashclub-be/probe-failed && systemctl is-failed -q bashclub-be-confirm.service'"
+	check "Journal nach dem Rückfall vollständig: frühere Starts und die Probe lesbar" on "test \$(journalctl --list-boots -q --no-pager | wc -l) -ge 3 && journalctl -b -1 -q --no-pager | grep -q 'Probe-Boot bestätigt'"
 	check "Rückfall gemeldet: motd, Anmeldebildschirm (issue.d), Checkmk CRIT" on "run-parts /etc/update-motd.d | grep -q 'bashclub-be ack' && grep -q 'bashclub-be status' /etc/issue.d/bashclub-be.issue && /usr/lib/check_mk_agent/local/bashclub-be | grep -q '^2 '"
 	on "bashclub-be status; bashclub-be list" | sed 's/^/       /'
 }
