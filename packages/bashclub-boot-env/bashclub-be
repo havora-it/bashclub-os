@@ -92,6 +92,9 @@ WATCHDOG_DEFAULT=600
 # (ein Laptop ohne Netz soll nicht lange warten); ohne Messung das Maximum
 CHECK_WAIT_MIN=120
 CHECK_WAIT_MAX=300
+# prepare --shutdown: so viele Sekunden nach dem Zustand von systemd fragen,
+# solange es keinen bekannten meldet (daemon-reexec, siehe system_state)
+SHUTDOWN_WAIT=${BASHCLUB_BE_SHUTDOWN_WAIT:-30}
 
 CHECK_DIRS="/usr/lib/bashclub-be/probe-check.d /etc/bashclub/probe-check.d"
 # Grund einer gescheiterten Prüfung für das Rückfall-BE: /var/log liegt
@@ -248,8 +251,13 @@ probe_ready() {
 prepare() {
 	# Nur beim Herunterfahren, nicht wenn die Unit bei einem Paket-Update
 	# oder von Hand gestoppt wird
-	if [ "${1:-}" = --shutdown ] && [ "$(systemctl is-system-running 2>/dev/null)" != stopping ]; then
-		return 0
+	if [ "${1:-}" = --shutdown ]; then
+		if ! state=$(system_state); then
+			mkdir -p "$LIB"
+			note "Neustart ohne Probe: Zustand von systemd nach $SHUTDOWN_WAIT s unbekannt ($state)"
+			return 0
+		fi
+		[ "$state" = stopping ] || return 0
 	fi
 	be=$(current) || return 0
 	pool=$(boot_pool)
@@ -283,6 +291,29 @@ prepare() {
 		warn "Zustand auf keiner ESP geschrieben: Neustart ohne Probe"
 		zfs destroy "$fallback"
 	fi
+}
+
+# Zustand von systemd (systemctl is-system-running). Führt systemd sich
+# gerade neu aus (daemon-reexec, etwa needrestart aus unattended-upgrades,
+# das beim Herunterfahren weiterläuft), ist es kurz nicht erreichbar und
+# systemctl meldet „unknown“: dann jede Sekunde erneut, höchstens
+# SHUTDOWN_WAIT-mal. Rückgabe 1, wenn kein bekannter Zustand kam
+system_state() {
+	tries=0
+	while :; do
+		s=$(systemctl is-system-running 2>/dev/null || true)
+		case $s in initializing | starting | running | degraded | maintenance | stopping)
+			say "$s"
+			return 0
+			;;
+		esac
+		tries=$((tries + 1))
+		if [ "$tries" -ge "$SHUTDOWN_WAIT" ]; then
+			say "${s:-keine Antwort}"
+			return 1
+		fi
+		sleep 1
+	done
 }
 
 # Meldung auf stdout, ins Journal und als letzte Vorbereitung (lib/last-prepare,
