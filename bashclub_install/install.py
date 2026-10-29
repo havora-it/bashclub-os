@@ -17,7 +17,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-from bashclub_install import clock, console, network, plan, product, regions, secureboot
+from bashclub_install import clock, config as config_mod, console, network, plan, product, regions, secureboot
 from bashclub_install.i18n import _
 from bashclub_install.system import BOOT_CMDLINE, QUIET_BOOT_VERSION, WIFI_PACKAGES
 
@@ -276,7 +276,7 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
                        *wifi_packages(config),
                        # NetworkManager allein; ifupdown aus debootstrap würde Karten mitverwalten
                        "ifupdown-"])
-        _install_extra(extra, cache, runner, out)
+        _install_extra(extra, cache, runner, out, config_mod.debconf()[0])
         runner.chroot(["systemctl", "enable", "NetworkManager", "ssh"])
         runner.chroot(["locale-gen"])
         out(_("Benutzer anlegen"))
@@ -310,12 +310,17 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
     out(_("Fertig. Nach dem Neustart startet ZFSBootMenu das System."))
 
 
-def _install_extra(files, cache, runner, out):
+def _install_extra(files, cache, runner, out, selections=""):
     """Zusatzpakete eines abgeleiteten Produkts (von der ISO und EXTRA_PACKAGES)
-    nach den eigenen: Sie dürfen bashclub-Pakete ersetzen (z. B. das Branding)."""
+    nach den eigenen: Sie dürfen bashclub-Pakete ersetzen (z. B. das Branding).
+    Vorher die Vorbelegungen für debconf (defaults.d/*.debconf), damit die
+    Maintainer-Skripte sie schon bei der ersten Installation sehen."""
     names = product.EXTRA_PACKAGES
     if not files and not names:
         return
+    if selections:
+        out(_("debconf-Vorbelegungen: {count}").format(count=selections.count("\n")))
+        runner.chroot(["debconf-set-selections"], input=selections)
     out(_("Zusatzpakete: {packages}").format(packages=", ".join([f.name.split("_")[0] for f in files] + names)))
     for f in files:
         shutil.copy(f, cache)

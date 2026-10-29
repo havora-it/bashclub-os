@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-26 10:33+0100\n"
+"POT-Creation-Date: 2026-10-29 10:18+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -48,61 +48,66 @@ msgid ""
 "Signaturprüfungen."
 msgstr ""
 
-#: bashclub_install/install.py:220
+#: bashclub_install/install.py:232
 msgid "Hostid festlegen (gleich für Live-System und Installation)"
 msgstr ""
 
-#: bashclub_install/install.py:236
+#: bashclub_install/install.py:248
 msgid ""
 "bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen"
 msgstr ""
 
-#: bashclub_install/install.py:237 bashclub_install/secureboot.py:78
+#: bashclub_install/install.py:249 bashclub_install/secureboot.py:78
 #: bashclub_install/secureboot.py:100
 msgid "Vormerken fehlgeschlagen:"
 msgstr ""
 
-#: bashclub_install/install.py:238
+#: bashclub_install/install.py:250
 msgid "Uhrzeit per NTP stellen"
 msgstr ""
 
-#: bashclub_install/install.py:240
+#: bashclub_install/install.py:252
 #, python-brace-format
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr ""
 
-#: bashclub_install/install.py
-#, python-brace-format
-msgid "Zusatzpakete: {packages}"
-msgstr ""
-
-#: bashclub_install/install.py:248
+#: bashclub_install/install.py:260
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr ""
 
-#: bashclub_install/install.py:251
+#: bashclub_install/install.py:263
 #, python-brace-format
 msgid "Firmware für diese Hardware: {packages}"
 msgstr ""
 
-#: bashclub_install/install.py:269
+#: bashclub_install/install.py:282
 msgid "Benutzer anlegen"
 msgstr ""
 
-#: bashclub_install/install.py:277
+#: bashclub_install/install.py:292
 msgid "Bootfähig machen: jede ESP des Boot-Pools"
 msgstr ""
 
-#: bashclub_install/install.py:281
+#: bashclub_install/install.py:296
 msgid "Pools in die Cache-Datei, initramfs neu bauen"
 msgstr ""
 
-#: bashclub_install/install.py:291
+#: bashclub_install/install.py:306
 msgid "Pools exportieren"
 msgstr ""
 
-#: bashclub_install/install.py:295
+#: bashclub_install/install.py:310
 msgid "Fertig. Nach dem Neustart startet ZFSBootMenu das System."
+msgstr ""
+
+#: bashclub_install/install.py:322
+#, python-brace-format
+msgid "debconf-Vorbelegungen: {count}"
+msgstr ""
+
+#: bashclub_install/install.py:324
+#, python-brace-format
+msgid "Zusatzpakete: {packages}"
 msgstr ""
 
 #: bashclub_install/network.py:55 bashclub_install/network.py:58
@@ -227,7 +232,7 @@ msgstr ""
 msgid "Diese ISO enthält keinen Schlüssel zum Einschreiben."
 msgstr ""
 
-#: bashclub_install/secureboot.py:96 bashclub_install/system.py:171
+#: bashclub_install/secureboot.py:96 bashclub_install/system.py:202
 msgid "Der bashclub-Schlüssel ist bereits eingeschrieben."
 msgstr ""
 
@@ -237,544 +242,544 @@ msgid ""
 "blauen MokManager:"
 msgstr ""
 
-#: bashclub_install/system.py:65
+#: bashclub_install/system.py:95
 msgid "Netzwerk"
 msgstr ""
 
-#: bashclub_install/system.py:66
+#: bashclub_install/system.py:96
 msgid "UEFI-Setup"
 msgstr ""
 
-#: bashclub_install/system.py:66
+#: bashclub_install/system.py:96
 msgid "ZFSBootMenu: Esc, dann Strg+X → Reboot to UEFI Firmware"
 msgstr ""
 
-#: bashclub_install/system.py:67 bashclub_install/system.py:68
+#: bashclub_install/system.py:97 bashclub_install/system.py:98
 msgid "Speichertest"
 msgstr ""
 
-#: bashclub_install/system.py:67
+#: bashclub_install/system.py:97
 msgid "ZFSBootMenu: Esc, dann Strg+X → Speichertest"
 msgstr ""
 
-#: bashclub_install/system.py:68
+#: bashclub_install/system.py:98
 msgid "beim Start Umschalt halten, dann memtest eintippen"
 msgstr ""
 
-#: bashclub_install/system.py:82
+#: bashclub_install/system.py:112
 msgid "Root auf ZFS mit ZFSBootMenu"
 msgstr ""
 
-#: bashclub_install/system.py:85
+#: bashclub_install/system.py:115
 msgid "Anmeldung per Passwort ist noch erlaubt."
 msgstr ""
 
-#: bashclub_install/system.py:86
+#: bashclub_install/system.py:116
 msgid "Nach ssh-copy-id abschalten:"
 msgstr ""
 
-#: bashclub_install/system.py:90
+#: bashclub_install/system.py:121
 msgid "Secure Boot"
 msgstr ""
 
-#: bashclub_install/system.py:90
+#: bashclub_install/system.py:121
 msgid "Der bashclub-Schlüssel ist nicht eingeschrieben. Wird Secure Boot"
 msgstr ""
 
-#: bashclub_install/system.py:91
+#: bashclub_install/system.py:122
 msgid "eingeschaltet, startet das System nicht mehr:"
 msgstr ""
 
-#: bashclub_install/system.py:96 bashclub_install/wizard.py:232
-#: bashclub_install/wizard.py:639
+#: bashclub_install/system.py:127 bashclub_install/wizard.py:224
+#: bashclub_install/wizard.py:636
 msgid "WLAN"
 msgstr ""
 
-#: bashclub_install/system.py:96
+#: bashclub_install/system.py:127
 msgid "WLAN-Karte erkannt, die Unterstützung fehlt:"
 msgstr ""
 
-#: bashclub_install/system.py:100
+#: bashclub_install/system.py:131
 msgid "Start nach dem Update gescheitert, es läuft der vorige Stand."
 msgstr ""
 
-#: bashclub_install/system.py:101
+#: bashclub_install/system.py:132
 msgid "Details:"
 msgstr ""
 
-#: bashclub_install/system.py:101
+#: bashclub_install/system.py:132
 msgid "Danach quittieren:"
 msgstr ""
 
-#: bashclub_install/system.py:107
+#: bashclub_install/system.py:138
 msgid "Rückfall"
 msgstr ""
 
-#: bashclub_install/system.py:118 bashclub_install/system.py:169
-#: bashclub_install/system.py:200
+#: bashclub_install/system.py:149 bashclub_install/system.py:200
+#: bashclub_install/system.py:231
 msgid "Bitte mit sudo aufrufen."
 msgstr ""
 
-#: bashclub_install/system.py:119
+#: bashclub_install/system.py:150
 msgid "Keine WLAN-Hardware erkannt."
 msgstr ""
 
-#: bashclub_install/system.py:120
+#: bashclub_install/system.py:151
 msgid ""
 "WLAN-Unterstützung installiert. Verbinden: sudo nmtui oder nmcli device wifi "
 "connect <SSID> --ask"
 msgstr ""
 
-#: bashclub_install/system.py:170
+#: bashclub_install/system.py:201
 msgid "Ohne UEFI gibt es kein Secure Boot; nichts zu tun."
 msgstr ""
 
-#: bashclub_install/system.py:172
+#: bashclub_install/system.py:203
 msgid "Vorgemerkt. Beim nächsten Neustart im blauen MokManager:"
 msgstr ""
 
-#: bashclub_install/system.py:201
+#: bashclub_install/system.py:232
 msgid ""
 "Kein SSH-Schlüssel hinterlegt (authorized_keys von root oder einem "
 "Benutzer). Erst ssh-copy-id, dann erneut; ohne Schlüssel sperrt man sich "
 "aus. --force übergeht das."
 msgstr ""
 
-#: bashclub_install/system.py:203
+#: bashclub_install/system.py:234
 msgid ""
 "Passwort-Anmeldung per SSH ist abgeschaltet. Neue Anmeldung mit Schlüssel "
 "testen, bevor diese Sitzung geschlossen wird."
 msgstr ""
 
-#: bashclub_install/system.py:205
+#: bashclub_install/system.py:236
 msgid "Passwort-Anmeldung per SSH ist bereits abgeschaltet."
 msgstr ""
 
-#: bashclub_install/wizard.py:53
+#: bashclub_install/wizard.py:45
 msgid "LÖSCHEN"
 msgstr ""
 
-#: bashclub_install/wizard.py:74
+#: bashclub_install/wizard.py:66
 msgid "Weiter"
 msgstr ""
 
-#: bashclub_install/wizard.py:74 bashclub_install/wizard.py:602
+#: bashclub_install/wizard.py:66 bashclub_install/wizard.py:599
 msgid "Zurück"
 msgstr ""
 
-#: bashclub_install/wizard.py:75
+#: bashclub_install/wizard.py:67
 msgid "Ja"
 msgstr ""
 
-#: bashclub_install/wizard.py:75
+#: bashclub_install/wizard.py:67
 msgid "Nein"
 msgstr ""
 
-#: bashclub_install/wizard.py:91
+#: bashclub_install/wizard.py:83
 msgid "OK"
 msgstr ""
 
-#: bashclub_install/wizard.py:172
+#: bashclub_install/wizard.py:164
 msgid "in Benutzung"
 msgstr ""
 
-#: bashclub_install/wizard.py:172
+#: bashclub_install/wizard.py:164
 msgid "belegt"
 msgstr ""
 
-#: bashclub_install/wizard.py:172
+#: bashclub_install/wizard.py:164
 msgid "leer"
 msgstr ""
 
-#: bashclub_install/wizard.py:177
+#: bashclub_install/wizard.py:169
 msgid "eine Platte"
 msgstr ""
 
-#: bashclub_install/wizard.py:177
+#: bashclub_install/wizard.py:169
 msgid "Spiegel über alle Platten"
 msgstr ""
 
-#: bashclub_install/wizard.py:178
+#: bashclub_install/wizard.py:170
 msgid "gestreifte 2er-Spiegel"
 msgstr ""
 
-#: bashclub_install/wizard.py:182
+#: bashclub_install/wizard.py:174
 msgid "RAIDZ1 (eine Platte darf ausfallen)"
 msgstr ""
 
-#: bashclub_install/wizard.py:183
+#: bashclub_install/wizard.py:175
 msgid "RAIDZ2 (zwei Platten dürfen ausfallen)"
 msgstr ""
 
-#: bashclub_install/wizard.py:184
+#: bashclub_install/wizard.py:176
 msgid "RAIDZ3 (drei Platten dürfen ausfallen)"
 msgstr ""
 
-#: bashclub_install/wizard.py:202
+#: bashclub_install/wizard.py:194
 msgid ""
 "Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
 msgstr ""
 
-#: bashclub_install/wizard.py:208
+#: bashclub_install/wizard.py:200
 #, python-brace-format
 msgid "Layout für {count} Platte(n):"
 msgstr ""
 
-#: bashclub_install/wizard.py:233
+#: bashclub_install/wizard.py:225
 msgid "Link"
 msgstr ""
 
-#: bashclub_install/wizard.py:233
+#: bashclub_install/wizard.py:225
 msgid "kein Link"
 msgstr ""
 
-#: bashclub_install/wizard.py:234
+#: bashclub_install/wizard.py:226
 msgid "keine Adresse"
 msgstr ""
 
-#: bashclub_install/wizard.py:252
+#: bashclub_install/wizard.py:244
 msgid ""
 "Keine Netzwerkkarte gefunden. NetworkManager richtet Karten im installierten "
 "System per DHCP ein."
 msgstr ""
 
-#: bashclub_install/wizard.py:267
+#: bashclub_install/wizard.py:259
 msgid "Netzwerkkarte für das System (die übrigen werden abgeschaltet):"
 msgstr ""
 
-#: bashclub_install/wizard.py:277
+#: bashclub_install/wizard.py:269
 msgid "Suche WLANs …"
 msgstr ""
 
-#: bashclub_install/wizard.py:279
+#: bashclub_install/wizard.py:271
 msgid "offen"
 msgstr ""
 
-#: bashclub_install/wizard.py:280
+#: bashclub_install/wizard.py:272
 msgid "Andere SSID eingeben …"
 msgstr ""
 
-#: bashclub_install/wizard.py:280
+#: bashclub_install/wizard.py:272
 msgid "Erneut suchen"
 msgstr ""
 
-#: bashclub_install/wizard.py:281
+#: bashclub_install/wizard.py:273
 #, python-brace-format
 msgid "WLAN auf {name}:"
 msgstr ""
 
-#: bashclub_install/wizard.py:287
+#: bashclub_install/wizard.py:279
 msgid "SSID:"
 msgstr ""
 
-#: bashclub_install/wizard.py:299
+#: bashclub_install/wizard.py:291
 #, python-brace-format
 msgid "WLAN-Passwort für {ssid} (WPA2-Personal):"
 msgstr ""
 
-#: bashclub_install/wizard.py:301 bashclub_install/wizard.py:484
+#: bashclub_install/wizard.py:293 bashclub_install/wizard.py:479
 msgid "Leer lassen: bisheriges Passwort behalten."
 msgstr ""
 
-#: bashclub_install/wizard.py:319
+#: bashclub_install/wizard.py:311
 #, python-brace-format
 msgid "Verbinde {name} per DHCP …"
 msgstr ""
 
-#: bashclub_install/wizard.py:328
+#: bashclub_install/wizard.py:320
 #, python-brace-format
 msgid "{name} hat per DHCP bekommen:"
 msgstr ""
 
-#: bashclub_install/wizard.py:329
+#: bashclub_install/wizard.py:321
 msgid "Adresse"
 msgstr ""
 
-#: bashclub_install/wizard.py:330 bashclub_install/wizard.py:642
+#: bashclub_install/wizard.py:322 bashclub_install/wizard.py:639
 msgid "Gateway"
 msgstr ""
 
-#: bashclub_install/wizard.py:331
+#: bashclub_install/wizard.py:323
 msgid "DNS"
 msgstr ""
 
-#: bashclub_install/wizard.py:332
+#: bashclub_install/wizard.py:324
 msgid "Übernehmen oder anpassen?"
 msgstr ""
 
-#: bashclub_install/wizard.py:333
+#: bashclub_install/wizard.py:325
 msgid "DHCP behalten"
 msgstr ""
 
-#: bashclub_install/wizard.py:333
+#: bashclub_install/wizard.py:325
 msgid "Feste Adresse einstellen (vorbelegt)"
 msgstr ""
 
-#: bashclub_install/wizard.py:336
+#: bashclub_install/wizard.py:328
 #, python-brace-format
 msgid "{name} hat keine Adresse per DHCP bekommen."
 msgstr ""
 
-#: bashclub_install/wizard.py:338
+#: bashclub_install/wizard.py:330
 msgid "Feste Adresse einstellen oder erneut nach DHCP schauen?"
 msgstr ""
 
-#: bashclub_install/wizard.py:339
+#: bashclub_install/wizard.py:331
 msgid "Feste Adresse einstellen"
 msgstr ""
 
-#: bashclub_install/wizard.py:339
+#: bashclub_install/wizard.py:331
 msgid "Erneut prüfen"
 msgstr ""
 
-#: bashclub_install/wizard.py:360
+#: bashclub_install/wizard.py:352
 msgid "Adresse mit Präfix (z. B. 192.168.10.5/24):"
 msgstr ""
 
-#: bashclub_install/wizard.py:361
+#: bashclub_install/wizard.py:353
 msgid "Gateway (leer: keines):"
 msgstr ""
 
-#: bashclub_install/wizard.py:362
+#: bashclub_install/wizard.py:354
 msgid "DNS-Server (Leerzeichen getrennt):"
 msgstr ""
 
-#: bashclub_install/wizard.py:368
+#: bashclub_install/wizard.py:360
 msgid "Ungültige Eingabe:"
 msgstr ""
 
-#: bashclub_install/wizard.py:371
+#: bashclub_install/wizard.py:363
 msgid "Mindestens ein DNS-Server ist nötig."
 msgstr ""
 
-#: bashclub_install/wizard.py:375
+#: bashclub_install/wizard.py:367
 #, python-brace-format
 msgid "Verbinde {name} mit fester Adresse …"
 msgstr ""
 
-#: bashclub_install/wizard.py:378
+#: bashclub_install/wizard.py:370
 msgid "Verbindung fehlgeschlagen:"
 msgstr ""
 
-#: bashclub_install/wizard.py:385
+#: bashclub_install/wizard.py:377
 msgid "Prüfe Verbindung …"
 msgstr ""
 
-#: bashclub_install/wizard.py:388
+#: bashclub_install/wizard.py:380
 msgid "Ohne Netz scheitert die Installation (Pakete kommen aus dem Internet)."
 msgstr ""
 
-#: bashclub_install/wizard.py:389
+#: bashclub_install/wizard.py:381
 msgid "Netz anders einstellen?"
 msgstr ""
 
-#: bashclub_install/wizard.py:400
+#: bashclub_install/wizard.py:392
 msgid "keine freie Platte gefunden"
 msgstr ""
 
-#: bashclub_install/wizard.py:422
+#: bashclub_install/wizard.py:414
 msgid "Land (bestimmt Vorschläge für Zeitzone und Tastatur):"
 msgstr ""
 
-#: bashclub_install/wizard.py:432
+#: bashclub_install/wizard.py:424
 msgid "Andere …"
 msgstr ""
 
-#: bashclub_install/wizard.py:434 bashclub_install/wizard.py:438
+#: bashclub_install/wizard.py:426 bashclub_install/wizard.py:430
 msgid "Zeitzone:"
 msgstr ""
 
-#: bashclub_install/wizard.py:451
+#: bashclub_install/wizard.py:443
 msgid "Tastatur:"
 msgstr ""
 
-#: bashclub_install/wizard.py:458
+#: bashclub_install/wizard.py:452
 msgid "Rechnername (Hostname):"
 msgstr ""
 
-#: bashclub_install/wizard.py:462
+#: bashclub_install/wizard.py:457
 msgid ""
 "Ungültiger Rechnername: Kleinbuchstaben, Ziffern und -, höchstens 63 Zeichen."
 msgstr ""
 
-#: bashclub_install/wizard.py:470
+#: bashclub_install/wizard.py:465
 msgid "Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"
 msgstr ""
 
-#: bashclub_install/wizard.py:474
+#: bashclub_install/wizard.py:469
 msgid "Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."
 msgstr ""
 
-#: bashclub_install/wizard.py:482
+#: bashclub_install/wizard.py:477
 #, python-brace-format
 msgid "Passwort für {name} (mindestens 8 Zeichen):"
 msgstr ""
 
-#: bashclub_install/wizard.py:490
+#: bashclub_install/wizard.py:485
 msgid "Das Passwort ist zu kurz."
 msgstr ""
 
-#: bashclub_install/wizard.py:491
+#: bashclub_install/wizard.py:486
 msgid "Passwort wiederholen:"
 msgstr ""
 
-#: bashclub_install/wizard.py:492
+#: bashclub_install/wizard.py:487
 msgid "Die Passwörter stimmen nicht überein."
 msgstr ""
 
-#: bashclub_install/wizard.py:502
+#: bashclub_install/wizard.py:499
 msgid ""
 "Automatisch, Neustart nur wenn nötig zu einer festen Uhrzeit (empfohlen)"
 msgstr ""
 
-#: bashclub_install/wizard.py:503
+#: bashclub_install/wizard.py:500
 msgid "Automatisch, Neustart sofort, wenn nötig"
 msgstr ""
 
-#: bashclub_install/wizard.py:504
+#: bashclub_install/wizard.py:501
 msgid "Automatisch, nie automatisch neu starten (nur Hinweis)"
 msgstr ""
 
-#: bashclub_install/wizard.py:505
+#: bashclub_install/wizard.py:502
 msgid "Keine automatischen Updates (nicht empfohlen)"
 msgstr ""
 
-#: bashclub_install/wizard.py:506
+#: bashclub_install/wizard.py:503
 msgid ""
 "Updates: Neu gestartet wird nur, wenn ein Update es verlangt (z. B. neuer "
 "Kernel), immer mit Probe-Boot und Rückfall."
 msgstr ""
 
-#: bashclub_install/wizard.py:511
-msgid "Uhrzeit für Updates (täglich, HH:MM):"
-msgstr ""
-
-#: bashclub_install/wizard.py:513
+#: bashclub_install/wizard.py:510
 msgid "Uhrzeit für den Neustart, falls nötig (täglich, HH:MM):"
 msgstr ""
 
-#: bashclub_install/wizard.py:522
+#: bashclub_install/wizard.py:519
 msgid "Ungültige Uhrzeit: bitte HH:MM, z. B. 04:30."
 msgstr ""
 
-#: bashclub_install/wizard.py:526
+#: bashclub_install/wizard.py:523
 msgid "Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition."
 msgstr ""
 
-#: bashclub_install/wizard.py:527
+#: bashclub_install/wizard.py:524
 msgid ""
 "Layout nach Anzahl: 1 Platte → Single, 2 oder 3 → Mirror (automatisch);\n"
 "ab 4 (gerade Anzahl) Auswahl Mirror oder RAID10."
 msgstr ""
 
-#: bashclub_install/wizard.py:546
+#: bashclub_install/wizard.py:543
 msgid "Weiteren Datenpool aus den übrigen Platten anlegen?"
 msgstr ""
 
-#: bashclub_install/wizard.py:567
+#: bashclub_install/wizard.py:564
 msgid "Name des Pools:"
 msgstr ""
 
-#: bashclub_install/wizard.py:569
+#: bashclub_install/wizard.py:566
 #, python-brace-format
 msgid "Platten für Pool {name}:"
 msgstr ""
 
-#: bashclub_install/wizard.py:570
+#: bashclub_install/wizard.py:567
 msgid ""
 "Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
 "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."
 msgstr ""
 
-#: bashclub_install/wizard.py:574
+#: bashclub_install/wizard.py:571
 #, python-brace-format
 msgid "Mountpoint von {name}:"
 msgstr ""
 
-#: bashclub_install/wizard.py:588
+#: bashclub_install/wizard.py:585
 msgid "Diese Platten sind belegt und werden GELÖSCHT:"
 msgstr ""
 
-#: bashclub_install/wizard.py:589
+#: bashclub_install/wizard.py:586
 #, python-brace-format
 msgid "Zum Bestätigen {word} eintippen:"
 msgstr ""
 
-#: bashclub_install/wizard.py:593
+#: bashclub_install/wizard.py:590
 #, python-brace-format
 msgid "Nicht bestätigt. {word} eintippen oder Zurück wählen."
 msgstr ""
 
-#: bashclub_install/wizard.py:598
+#: bashclub_install/wizard.py:595
 msgid "Die Konfiguration hat Fehler:"
 msgstr ""
 
-#: bashclub_install/wizard.py:600
+#: bashclub_install/wizard.py:597
 msgid "Zusammenfassung"
 msgstr ""
 
-#: bashclub_install/wizard.py:601
+#: bashclub_install/wizard.py:598
 msgid "Jetzt installieren?"
 msgstr ""
 
-#: bashclub_install/wizard.py:601
+#: bashclub_install/wizard.py:598
 msgid "Die gewählten Platten werden GELÖSCHT."
 msgstr ""
 
-#: bashclub_install/wizard.py:602
+#: bashclub_install/wizard.py:599
 msgid "Installieren"
 msgstr ""
 
-#: bashclub_install/wizard.py:637
+#: bashclub_install/wizard.py:634
 msgid "alle Ethernet-Karten"
 msgstr ""
 
-#: bashclub_install/wizard.py:648
+#: bashclub_install/wizard.py:645
 msgid "nicht automatisch"
 msgstr ""
 
-#: bashclub_install/wizard.py:649
+#: bashclub_install/wizard.py:646
 #, python-brace-format
 msgid "Neustart bei Bedarf um {time}"
 msgstr ""
 
-#: bashclub_install/wizard.py:650
+#: bashclub_install/wizard.py:647
 msgid "Neustart bei Bedarf sofort"
 msgstr ""
 
-#: bashclub_install/wizard.py:651
+#: bashclub_install/wizard.py:648
 msgid "kein automatischer Neustart"
 msgstr ""
 
-#: bashclub_install/wizard.py:652
+#: bashclub_install/wizard.py:650
+msgid "stündlich"
+msgstr ""
+
+#: bashclub_install/wizard.py:651
 #, python-brace-format
 msgid "täglich um {time}"
 msgstr ""
 
-#: bashclub_install/wizard.py:661
+#: bashclub_install/wizard.py:660
 msgid "Sprache"
 msgstr ""
 
-#: bashclub_install/wizard.py:661
+#: bashclub_install/wizard.py:660
 msgid "Zeitzone"
 msgstr ""
 
-#: bashclub_install/wizard.py:662
+#: bashclub_install/wizard.py:661
 msgid "Tastatur"
 msgstr ""
 
-#: bashclub_install/wizard.py:663
+#: bashclub_install/wizard.py:662
 msgid "Rechnername"
 msgstr ""
 
-#: bashclub_install/wizard.py:663
+#: bashclub_install/wizard.py:662
 msgid "Benutzer"
 msgstr ""
 
-#: bashclub_install/wizard.py:665
+#: bashclub_install/wizard.py:664
 msgid "Netz"
 msgstr ""
 
-#: bashclub_install/wizard.py:666
+#: bashclub_install/wizard.py:665
 msgid "Updates"
 msgstr ""
