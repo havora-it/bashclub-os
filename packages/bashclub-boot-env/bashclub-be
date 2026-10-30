@@ -702,7 +702,6 @@ factory_mnt=""
 factory_new=""
 factory_cleanup() {
 	if [ -n "$factory_mnt" ]; then
-		for m in var/log run sys dev/pts dev proc; do umount -l "$factory_mnt/$m" 2>/dev/null || true; done
 		umount "$factory_mnt" 2>/dev/null || umount -l "$factory_mnt" 2>/dev/null || true
 		rmdir "$factory_mnt" 2>/dev/null || true
 		factory_mnt=""
@@ -755,8 +754,16 @@ factory_prepare() {
 # apt full-upgrade im chroot des neuen BE: Netz und Namensauflösung des
 # laufenden Systems, Dienste starten nicht (policy-rc.d), Pakete von
 # bashclub lassen ESPs und initramfs in Ruhe wie im Installer
-# (BASHCLUB_INSTALL), danach den Reboot-Guard im neuen BE
+# (BASHCLUB_INSTALL), danach den Reboot-Guard im neuen BE. Die Bind-Mounts
+# (/dev, /sys, /run …) nur in einem eigenen Mount-Namespace: Ein umount -l
+# eines rbind von /sys bzw. /dev nimmt bei geteilter Propagation dem
+# laufenden System dessen Untermounts weg (cgroup, gesehen im E2E-Test:
+# Herunterfahren hing). Der Namespace endet mit dem Lauf, ohne umount
 factory_upgrade() {
+	unshare --mount --propagation private sh "$0" factory-chroot "$1"
+}
+
+factory_chroot() {
 	m=$1
 	for d in proc dev dev/pts sys run var/log; do
 		mkdir -p "$m/$d"
@@ -767,7 +774,8 @@ factory_upgrade() {
 	printf '#!/bin/sh\nexit 101\n' >"$m/usr/sbin/policy-rc.d"
 	chmod 0755 "$m/usr/sbin/policy-rc.d"
 	rc=0
-	run_in() { chroot "$m" env DEBIAN_FRONTEND=noninteractive BASHCLUB_INSTALL=1 LC_ALL=C.UTF-8 "$@"; }
+	# needrestart sähe die Prozesse des laufenden Systems (/proc) und startete sie neu
+	run_in() { chroot "$m" env DEBIAN_FRONTEND=noninteractive BASHCLUB_INSTALL=1 NEEDRESTART_SUSPEND=1 LC_ALL=C.UTF-8 "$@"; }
 	run_in apt-get update -q || rc=1
 	[ $rc = 1 ] || run_in apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade || rc=1
 	[ $rc = 1 ] || run_in apt-get -y -q autoremove --purge || true
@@ -778,7 +786,6 @@ factory_upgrade() {
 		warn "Reboot-Guard im neuen BE: Neustart nicht sicher"
 		rc=1
 	fi
-	for d in var/log run sys dev/pts dev proc; do umount -l "$m/$d" 2>/dev/null || true; done
 	return $rc
 }
 
@@ -918,6 +925,7 @@ ack) ack ;;
 check-probe) check_probe ;;
 apt-check) apt_check ;;
 factory-reset) shift; factory_reset "$@" ;;
+factory-chroot) factory_chroot "$2" ;; # intern, im eigenen Mount-Namespace
 -h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
 *) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | prepare | confirm | status | ack | check-probe | apt-check | factory-reset [--check|--prepare|--activate <be>] [--yes] [--upgrade|--no-upgrade] [--keep-old] [--no-reboot]" >&2; exit 2 ;;
 esac
