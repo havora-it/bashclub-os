@@ -12,3 +12,15 @@ elif [ -s "$blocked" ]; then
 else
 	echo "0 $service - läuft $(findmnt -no SOURCE / 2>/dev/null)"
 fi
+# Werkseinstellung (@werkseinstellung, per zfs hold dauerhaft): wie viel
+# Platz der Snapshot festhält (wächst mit jeder Änderung am System seit der
+# Installation), als Messwert; fehlt der Hold, WARN
+snap=$(zfs list -H -t snapshot -o name -r "$(findmnt -no SOURCE / 2>/dev/null | sed 's|/[^/]*$||')" 2>/dev/null | grep -m1 '@werkseinstellung$')
+if [ -n "$snap" ]; then
+	used=$(zfs get -Hp -o value used "$snap")
+	if zfs holds -H "$snap" 2>/dev/null | grep -q bashclub-werkseinstellung; then
+		echo "0 Werkseinstellung size=$used $snap hält $(zfs get -H -o value used "$snap") fest"
+	else
+		echo "1 Werkseinstellung size=$used $snap ohne Hold (zfs hold bashclub-werkseinstellung $snap)"
+	fi
+fi

@@ -51,12 +51,33 @@
 #   bashclub-be apt-check
 #       APT-Hook (DPkg::Pre-Install-Pkgs): bricht ab, wenn ein Kernel ohne
 #       passendes ZFS-Modul (openzfs-zfs-modules-<abi>) installiert würde
+#   bashclub-be factory-reset [--yes] [--upgrade|--no-upgrade] [--keep-old]
+#                             [--no-reboot]
+#       Werkseinstellung: neues BE <pool>/ROOT/werkseinstellung-<datum> aus
+#       dem Snapshot @werkseinstellung (legt der Installer an, per zfs hold
+#       geschützt), auf Wunsch im chroot auf den aktuellen Stand gebracht
+#       (Standard ja), startet einmal zur Probe, Rückfall auf das laufende
+#       BE. Nach der Bestätigung werden die alten BEs gelöscht (--keep-old:
+#       behalten). Kein zfs rollback. Bricht ab, wenn der Pool Features hat,
+#       die das ZFS der Werkseinstellung nicht kennt (compatibility seitdem
+#       angehoben), oder eine Prüfung aus factory-reset.d widerspricht.
+#       Bestätigung durch Abtippen des Hostnamens, --yes: ohne Rückfrage.
+#       Für abgeleitete Produkte in Schritten:
+#         --check                  nur prüfen
+#         --prepare                BE anlegen (und aktualisieren), Name auf
+#                                  stdout, nicht aktivieren
+#         --activate <be>          vorbereitetes BE aktivieren, neu starten
 #
 # Prüfungen für die Bestätigung: ausführbare Dateien in
 # /usr/lib/bashclub-be/probe-check.d/ und /etc/bashclub/probe-check.d/
 # (gleicher Name in /etc ersetzt den aus /usr/lib, nicht ausführbar oder
 # Link auf /dev/null schaltet ab). Rückgabe 0 = bestanden, sonst letzte
 # Ausgabezeile als Grund.
+#
+# Prüfungen vor der Werkseinstellung: ausführbare Dateien in
+# /usr/lib/bashclub-be/factory-reset.d/ und /etc/bashclub/factory-reset.d/
+# (wie probe-check.d); Rückgabe ungleich 0 bricht ab, die Ausgabe ist der
+# Grund (z. B. ein Produkt mit eigenem Befehl für den Reset).
 #
 # Zurück zu einem Snapshot: im Bootmenü (ZFSBootMenu) das Boot Environment
 # wählen, Strg+S zeigt seine Snapshots; daraus ein neues BE klonen oder
@@ -107,8 +128,14 @@ REBOOT_WAIT=${BASHCLUB_BE_REBOOT_WAIT:-60}
 REBOOT_TRIES=3
 # Kernel und initramfs (Reboot-Guard); anders nur in Tests
 BOOT=${BASHCLUB_BE_BOOT:-/boot}
+# Temporäre Einhängepunkte (ESPs, Werkseinstellung); anders nur in Tests
+RUN=${BASHCLUB_BE_RUN:-/run}
 
 CHECK_DIRS="/usr/lib/bashclub-be/probe-check.d /etc/bashclub/probe-check.d"
+FACTORY_DIRS=${BASHCLUB_BE_FACTORY_DIRS:-/usr/lib/bashclub-be/factory-reset.d /etc/bashclub/factory-reset.d}
+# Werkseinstellung: Snapshot des Root-BE am Ende der Installation, Hold-Tag
+FACTORY_SNAP=werkseinstellung
+FACTORY_HOLD=bashclub-werkseinstellung
 # Grund einer gescheiterten Prüfung für das Rückfall-BE: /var/log liegt
 # außerhalb der Boot Environments, beide sehen dieselbe Datei
 CHECK_FAILED=${BASHCLUB_BE_CHECK_FAILED:-/var/log/bashclub-be/probe-check-failed}
@@ -223,7 +250,7 @@ esps() {
 # Zustand des Probe-Boots auf den ESPs: write <zeile> (alle) | read (erste
 # gefundene) | clear (alle)
 on_esps() {
-	mnt=$(mktemp -d /run/bashclub-be-esp.XXXXXX)
+	mnt=$(mktemp -d "$RUN"/bashclub-be-esp.XXXXXX)
 	ok=0
 	for esp in $(esps); do
 		mount -t vfat "$esp" "$mnt" 2>/dev/null || { warn "$esp lässt sich nicht einhängen"; continue; }
@@ -505,9 +532,7 @@ LINE
 		# Läuft ein früheres Rückfall-BE (nach einem Rückfall weitergearbeitet),
 		# ist es jetzt der Hauptstand: Markierung weg, damit es nie als altes
 		# Rückfall-BE aufgeräumt wird
-		if [ "$(zfs get -H -o value "$PROP" "$new")" = fallback ]; then
-			zfs inherit "$PROP" "$new"
-		fi
+		case $(zfs get -H -o value "$PROP" "$new") in fallback | discard) zfs inherit "$PROP" "$new" ;; esac
 		# Ist es ein Klon (Rückfall-BE), übernimmt es die gemeinsamen Snapshots
 		# (promote): erst dann lassen sich die Stände löschen, aus denen es
 		# entstanden ist
@@ -516,10 +541,19 @@ LINE
 		fi
 		# Rückfall-BEs löschen, auch das eben angelegte: Der neue Stand ist
 		# durchgestartet, zurück geht es weiter über die Snapshots (der Stand
-		# vor dem Update bleibt als Snapshot im BE). Das laufende bleibt immer
-		zfs list -H -o name,"$PROP" -d 1 -t filesystem "${new%/*}" |
-			awk -v running="$new" '$2 == "fallback" && $1 != running {print $1}' |
-			while read -r fs; do zfs destroy -r "$fs" && say "gelöscht: $fs"; done
+		# vor dem Update bleibt als Snapshot im BE). Das laufende bleibt immer.
+		# Ebenso die alten BEs nach einer Werkseinstellung (discard); sie
+		# hängen aneinander (Klone), darum mehrere Durchgänge
+		for _pass in 1 2 3 4 5; do
+			left=$(zfs list -H -o name,"$PROP" -d 1 -t filesystem "${new%/*}" |
+				awk -v running="$new" '($2 == "fallback" || $2 == "discard") && $1 != running {print $1}')
+			[ -n "$left" ] || break
+			gone=0
+			for fs in $left; do
+				if zfs destroy -r "$fs" 2>/dev/null; then say "gelöscht: $fs"; gone=1; fi
+			done
+			[ $gone = 1 ] || { warn "nicht gelöscht (in Gebrauch): $(printf '%s' "$left" | tr '\n' ' ')"; break; }
+		done
 		say "Probe-Boot bestätigt: $new ist bootfs."
 		logger -t bashclub-be -p notice "Probe-Boot bestätigt: $new ist bootfs" || true
 	else
@@ -531,6 +565,9 @@ LINE
 			rm -f "$CHECK_FAILED"
 		fi
 		printf '%s\n' "$msg" >"$LIB/probe-failed"
+		# Gescheiterte Werkseinstellung: die alten BEs bleiben
+		zfs list -H -o name,"$PROP" -d 1 -t filesystem "${new%/*}" 2>/dev/null |
+			awk '$2 == "discard" {print $1}' | while read -r fs; do zfs inherit "$PROP" "$fs" || true; done
 		issue_sync
 		warn "$msg"
 		logger -t bashclub-be -p err "$msg" || true
@@ -606,6 +643,247 @@ apt_check() {
 	return 1
 }
 
+# --- Werkseinstellung -------------------------------------------------------
+
+# Snapshot @werkseinstellung: in welchem BE er liegt, wandert mit zfs promote
+# (nach jeder Bestätigung eines Klons); es gibt genau einen
+factory_snapshot() {
+	pool=$(boot_pool)
+	[ -n "$pool" ] || return 1
+	zfs list -H -t snapshot -o name -r "$pool/ROOT" 2>/dev/null | awk -v n="@$FACTORY_SNAP" 'substr($0, length($0) - length(n) + 1) == n' | head -n 1 | grep .
+}
+
+# Features des Pools (enabled oder active), die das ZFS unter <root> nicht
+# kennt. Bekannt ist, was in dessen Kompatibilitätsdateien steht (OpenZFS
+# liefert je Version eine Datei mit allen Features, die sie kann); ohne
+# Dateien „?“. Auch nur „enabled“ zählt: Das neuere Modul darf es jederzeit
+# aktivieren, und Probe-Boot und Rückfall laufen dann mit verschiedenen Versionen
+unknown_features() {
+	known=$(cat "$1"/usr/share/zfs/compatibility.d/* "$1"/etc/zfs/compatibility.d/* 2>/dev/null |
+		sed -e 's/#.*//' -e 's/[[:space:],]\{1,\}/\n/g' | sed '/^$/d' | sort -u)
+	if [ -z "$known" ]; then
+		say "?"
+		return
+	fi
+	zpool get -H -o property,value all "$(boot_pool)" |
+		awk '$1 ~ /^feature@/ && ($2 == "enabled" || $2 == "active") {sub(/^feature@/, "", $1); print $1}' |
+		sort -u | while read -r f; do
+		printf '%s\n' "$known" | grep -qx "$f" || say "$f"
+	done
+}
+
+# Prüfungen aus factory-reset.d; Rückgabe 1 mit den Gründen auf stderr
+factory_hooks() {
+	names=$(for d in $FACTORY_DIRS; do ls "$d" 2>/dev/null; done | sort -u)
+	bad=0
+	for n in $names; do
+		f=""
+		for d in $FACTORY_DIRS; do
+			if [ -e "$d/$n" ] || [ -L "$d/$n" ]; then f=$d/$n; fi
+		done
+		if [ ! -f "$f" ] || [ ! -x "$f" ]; then continue; fi
+		if ! out=$("$f" 2>&1); then
+			warn "Werkseinstellung abgelehnt ($n): $out"
+			bad=1
+		fi
+	done
+	[ $bad = 0 ]
+}
+
+# Ja/Nein mit Vorgabe ja, ohne Terminal die Vorgabe
+ask_yes() {
+	[ -t 0 ] || return 0
+	printf '%s [J/n] ' "$1" >&2
+	read -r a || return 0
+	case $a in [nN]*) return 1 ;; *) return 0 ;; esac
+}
+
+factory_mnt=""
+factory_new=""
+factory_cleanup() {
+	if [ -n "$factory_mnt" ]; then
+		for m in var/log run sys dev/pts dev proc; do umount -l "$factory_mnt/$m" 2>/dev/null || true; done
+		umount "$factory_mnt" 2>/dev/null || umount -l "$factory_mnt" 2>/dev/null || true
+		rmdir "$factory_mnt" 2>/dev/null || true
+		factory_mnt=""
+	fi
+	if [ -n "$factory_new" ]; then
+		zfs destroy -r "$factory_new" 2>/dev/null && warn "abgebrochen, $factory_new wieder gelöscht"
+		factory_new=""
+	fi
+}
+
+# Neues BE aus @werkseinstellung, optional im chroot aktualisieren, Features
+# prüfen. Gibt den Namen des BE auf stdout aus
+factory_prepare() {
+	upgrade=$1
+	snap=$(factory_snapshot) || { warn "kein Snapshot @$FACTORY_SNAP (Installation vor bashclub-os#31?)"; return 1; }
+	pool=$(boot_pool)
+	new=$pool/ROOT/$FACTORY_SNAP-$(date +%Y%m%d-%H%M%S)
+	trap factory_cleanup EXIT INT TERM
+	factory_new=$new
+	zfs clone -o canmount=noauto -o mountpoint=/ -o "$PROP=factory" "$snap" "$new" >&2
+	factory_mnt=$(mktemp -d "$RUN"/bashclub-be-factory.XXXXXX)
+	mount -t zfs -o zfsutil "$new" "$factory_mnt"
+	if [ "$upgrade" = yes ]; then
+		say "Aktualisieren im chroot ($new) …" >&2
+		factory_upgrade "$factory_mnt" >&2 || { warn "Aktualisierung gescheitert, Werkseinstellung abgebrochen"; return 1; }
+	fi
+	unknown=$(unknown_features "$factory_mnt")
+	if [ -n "$unknown" ]; then
+		if [ "$unknown" = "?" ]; then
+			warn "das ZFS der Werkseinstellung nennt keine Features (compatibility.d fehlt), Pool-Features nicht prüfbar"
+		else
+			warn "der Pool $pool hat Features, die das ZFS der Werkseinstellung nicht kennt: $(printf '%s' "$unknown" | tr '\n' ' ')"
+			warn "(compatibility seit der Installation angehoben). Das BE startete damit nicht."
+		fi
+		if [ "$upgrade" = yes ]; then
+			warn "Auch nach der Aktualisierung zu alt: Pakete aus der Paketquelle prüfen oder neu installieren (aktuelle ISO)."
+		else
+			warn "Mit Aktualisierung (--upgrade) bekommt das neue BE das aktuelle ZFS vor dem ersten Start."
+		fi
+		return 1
+	fi
+	umount "$factory_mnt"
+	rmdir "$factory_mnt"
+	factory_mnt=""
+	factory_new=""
+	trap - EXIT INT TERM
+	say "$new"
+}
+
+# apt full-upgrade im chroot des neuen BE: Netz und Namensauflösung des
+# laufenden Systems, Dienste starten nicht (policy-rc.d), Pakete von
+# bashclub lassen ESPs und initramfs in Ruhe wie im Installer
+# (BASHCLUB_INSTALL), danach den Reboot-Guard im neuen BE
+factory_upgrade() {
+	m=$1
+	for d in proc dev dev/pts sys run var/log; do
+		mkdir -p "$m/$d"
+		case $d in dev | sys) mount --rbind "/$d" "$m/$d" ;; *) mount --bind "/$d" "$m/$d" ;; esac
+	done
+	if [ -e "$m/etc/resolv.conf" ] || [ -L "$m/etc/resolv.conf" ]; then mv "$m/etc/resolv.conf" "$m/etc/resolv.conf.bashclub-be"; fi
+	cp -L /etc/resolv.conf "$m/etc/resolv.conf"
+	printf '#!/bin/sh\nexit 101\n' >"$m/usr/sbin/policy-rc.d"
+	chmod 0755 "$m/usr/sbin/policy-rc.d"
+	rc=0
+	run_in() { chroot "$m" env DEBIAN_FRONTEND=noninteractive BASHCLUB_INSTALL=1 LC_ALL=C.UTF-8 "$@"; }
+	run_in apt-get update -q || rc=1
+	[ $rc = 1 ] || run_in apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade || rc=1
+	[ $rc = 1 ] || run_in apt-get -y -q autoremove --purge || true
+	[ $rc = 1 ] || run_in apt-get clean || true
+	rm -f "$m/usr/sbin/policy-rc.d" "$m/etc/resolv.conf"
+	if [ -e "$m/etc/resolv.conf.bashclub-be" ] || [ -L "$m/etc/resolv.conf.bashclub-be" ]; then mv "$m/etc/resolv.conf.bashclub-be" "$m/etc/resolv.conf"; fi
+	if [ $rc = 0 ] && ! run_in BASHCLUB_BE_STATE=/tmp/bashclub-be-check bashclub-be check-reboot; then
+		warn "Reboot-Guard im neuen BE: Neustart nicht sicher"
+		rc=1
+	fi
+	for d in var/log run sys dev/pts dev proc; do umount -l "$m/$d" 2>/dev/null || true; done
+	return $rc
+}
+
+# Vorbereitetes BE starten: Probe mit Rückfall auf das laufende BE (ohne
+# Probe-fähiges ZFSBootMenu direkt als bootfs); alte BEs zum Löschen nach
+# der Bestätigung markieren
+factory_activate() {
+	new=$1 keep=$2
+	pool=$(boot_pool)
+	be=$(current) || { warn "Root liegt nicht auf ZFS"; return 1; }
+	[ "$(zfs get -H -o value "$PROP" "$new" 2>/dev/null)" = factory ] || { warn "$new ist kein BE aus der Werkseinstellung"; return 1; }
+	if on_esps read >/dev/null 2>&1; then
+		warn "es steht schon ein Probe-Boot an; erst neu starten (bashclub-be status)"
+		return 1
+	fi
+	if [ "$keep" != yes ]; then
+		zfs list -H -o name -d 1 -t filesystem "$pool/ROOT" | sed 1d | while read -r fs; do
+			[ "$fs" = "$new" ] || [ "$(zfs get -H -o value "$PROP" "$fs")" = fallback ] || zfs set "$PROP=discard" "$fs"
+		done
+	fi
+	mkdir -p "$STATE"
+	if probe_ready && on_esps write "$new|$be|0|$(watchdog_sec)"; then
+		zpool set bootfs="$be" "$pool"
+		note "Werkseinstellung: $new startet zur Probe, Rückfall auf $be."
+	else
+		zpool set bootfs="$new" "$pool"
+		: >"$STATE/no-probe"
+		note "Werkseinstellung: $new ist bootfs (ohne Probe-Boot)."
+	fi
+}
+
+factory_reset() {
+	mode=all upgrade="" yes=no keep=no reboot=yes target=""
+	while [ $# -gt 0 ]; do
+		case $1 in
+		--yes) yes=yes ;;
+		--upgrade) upgrade=yes ;;
+		--no-upgrade) upgrade=no ;;
+		--keep-old) keep=yes ;;
+		--no-reboot) reboot=no ;;
+		--check) mode=check ;;
+		--prepare) mode=prepare ;;
+		--activate) mode=activate; target=${2:-}; shift ;;
+		*) warn "unbekannte Option $1"; exit 2 ;;
+		esac
+		shift
+	done
+	[ "$(id -u)" = 0 ] || { warn "nur als root"; exit 1; }
+	current >/dev/null || { warn "Root liegt nicht auf ZFS"; exit 1; }
+	if [ $mode = activate ]; then
+		[ -n "$target" ] || { warn "--activate <be>"; exit 2; }
+		factory_activate "$target" "$keep" || exit 1
+		[ $reboot = no ] || request_reboot || exit 1
+		return 0
+	fi
+	snap=$(factory_snapshot) || { warn "kein Snapshot @$FACTORY_SNAP: Werkseinstellung nicht möglich"; exit 1; }
+	factory_hooks || exit 1
+	if [ $mode = check ]; then
+		# Features gegen den Snapshot selbst (nur lesen)
+		m=$(mktemp -d "$RUN"/bashclub-be-factory.XXXXXX)
+		mount -t zfs -o ro "$snap" "$m" || { rmdir "$m"; exit 1; }
+		unknown=$(unknown_features "$m")
+		umount "$m"
+		rmdir "$m"
+		say "Werkseinstellung: $snap (hält $(zfs get -H -o value used "$snap") fest)"
+		zfs holds -H "$snap" 2>/dev/null | grep -q "$FACTORY_HOLD" || say "Warnung: $snap ohne Hold (zfs hold $FACTORY_HOLD $snap)"
+		if [ -n "$unknown" ]; then
+			say "Features, die das ZFS der Werkseinstellung nicht kennt: $(printf '%s' "$unknown" | tr '\n' ' ')(nur mit Aktualisierung möglich)"
+		fi
+		return 0
+	fi
+	if [ $mode = all ] && [ $yes != yes ]; then
+		[ -t 0 ] || { warn "Bestätigung nötig: im Terminal aufrufen oder --yes"; exit 1; }
+		host=$(hostname)
+		cat >&2 <<W
+
+  !!! WERKSEINSTELLUNG !!!
+  Das System wird auf den Stand direkt nach der Installation zurückgesetzt
+  ($snap). Alle Änderungen seitdem gehen verloren: installierte
+  Pakete, Einstellungen in /etc, Dienste, Daten im Boot Environment.
+  Außerhalb der Boot Environments bleiben /home, /root, /var/log und
+  /var/lib/containers sowie Datenpools unverändert.
+
+W
+		printf 'Zum Bestätigen den Hostnamen (%s) eingeben: ' "$host" >&2
+		read -r answer || answer=""
+		[ "$answer" = "$host" ] || { warn "nicht bestätigt, nichts geändert"; exit 1; }
+	fi
+	if [ -z "$upgrade" ]; then
+		if ask_yes "System auf aktuellen Stand bringen?"; then upgrade=yes; else upgrade=no; fi
+	fi
+	new=$(factory_prepare "$upgrade") || exit 1
+	if [ $mode = prepare ]; then
+		say "$new"
+		return 0
+	fi
+	factory_activate "$new" "$keep" || { zfs destroy -r "$new"; exit 1; }
+	if [ $reboot = yes ]; then
+		say "Neustart in die Werkseinstellung …"
+		request_reboot || exit 1
+	else
+		say "Beim nächsten Neustart startet $new."
+	fi
+}
+
 status() {
 	pool=$(boot_pool)
 	say "läuft: $(current || echo '-')"
@@ -620,6 +898,11 @@ status() {
 		say "Prüfungen vor der Bestätigung: aus (PROBE_CHECKS=$PROBE_CHECKS)"
 	fi
 	if [ -s "$LIB/probe-failed" ]; then say "Rückfall: $(cat "$LIB/probe-failed") (quittieren: bashclub-be ack)"; fi
+	if snap=$(factory_snapshot); then
+		say "Werkseinstellung: $snap, hält $(zfs get -H -o value used "$snap") fest (Hold: $(zfs holds -H "$snap" 2>/dev/null | awk '{printf "%s%s", s, $2; s = " "}'))"
+	else
+		say "Werkseinstellung: kein Snapshot @$FACTORY_SNAP"
+	fi
 }
 
 case "${1:-}" in
@@ -634,6 +917,7 @@ status) status ;;
 ack) ack ;;
 check-probe) check_probe ;;
 apt-check) apt_check ;;
+factory-reset) shift; factory_reset "$@" ;;
 -h | --help) sed -n '3,/^set -eu/{/^set -eu/d;s/^# \{0,1\}//;p}' "$0" ;;
-*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | prepare | confirm | status | ack | check-probe | apt-check" >&2; exit 2 ;;
+*) echo "Aufruf: bashclub-be snapshot [--apt] [<name>] | list | prune | check-reboot | reboot [--no-probe] | prepare | confirm | status | ack | check-probe | apt-check | factory-reset [--check|--prepare|--activate <be>] [--yes] [--upgrade|--no-upgrade] [--keep-old] [--no-reboot]" >&2; exit 2 ;;
 esac
