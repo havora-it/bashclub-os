@@ -114,6 +114,7 @@ Recommends: bashclub-zfsbootmenu
  Rückfall auf den vorigen Stand, vorbereitet bei jedem Herunterfahren;
  bestätigt erst, wenn das Netz da ist (Prüfungen in probe-check.d);
  Rückfall-Meldung in motd, Anmeldebildschirm und als Checkmk-Local-Check;
+ Werkseinstellung (bashclub-be factory-reset) aus dem Snapshot des Installers;
  dauerhaftes Journal auf <pool>/var/log außerhalb der Boot Environments."
 	r=/tmp/roots/bashclub-updates
 	install -D -m 0755 packages/bashclub-updates/bashclub-updates "$r/usr/sbin/bashclub-updates"

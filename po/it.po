@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-29 10:18+0000\n"
+"POT-Creation-Date: 2026-10-30 17:48+0100\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -46,64 +46,69 @@ msgstr ""
 "Ora non impostata via NTP, ora attuale: {now}. Se è molto sbagliata, i "
 "controlli delle firme falliscono."
 
-#: bashclub_install/install.py:232
+#: bashclub_install/install.py:235
 msgid "Hostid festlegen (gleich für Live-System und Installation)"
 msgstr "Impostare l'hostid (uguale per sistema live e installazione)"
 
-#: bashclub_install/install.py:248
+#: bashclub_install/install.py:251
 msgid ""
 "bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen"
 msgstr "Chiave bashclub in attesa: confermarla in MokManager al primo avvio"
 
-#: bashclub_install/install.py:249 bashclub_install/secureboot.py:78
+#: bashclub_install/install.py:252 bashclub_install/secureboot.py:78
 #: bashclub_install/secureboot.py:100
 msgid "Vormerken fehlgeschlagen:"
 msgstr "Richiesta di registrazione non riuscita:"
 
-#: bashclub_install/install.py:250
+#: bashclub_install/install.py:253
 msgid "Uhrzeit per NTP stellen"
 msgstr "Impostazione dell'ora via NTP"
 
-#: bashclub_install/install.py:252
+#: bashclub_install/install.py:255
 #, python-brace-format
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr "Debian {suite} in {target} (debootstrap)"
 
-#: bashclub_install/install.py:260
+#: bashclub_install/install.py:263
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr "Pacchetti: kernel con OpenZFS, shim, SSH"
 
-#: bashclub_install/install.py:263
+#: bashclub_install/install.py:266
 #, python-brace-format
 msgid "Firmware für diese Hardware: {packages}"
 msgstr "Firmware per questo hardware: {packages}"
 
-#: bashclub_install/install.py:282
+#: bashclub_install/install.py:285
 msgid "Benutzer anlegen"
 msgstr "Creare gli utenti"
 
-#: bashclub_install/install.py:292
+#: bashclub_install/install.py:295
 msgid "Bootfähig machen: jede ESP des Boot-Pools"
 msgstr "Rendere avviabile: ogni ESP del pool di avvio"
 
-#: bashclub_install/install.py:296
+#: bashclub_install/install.py:299
 msgid "Pools in die Cache-Datei, initramfs neu bauen"
 msgstr "Pool nel file di cache, ricostruire l'initramfs"
 
-#: bashclub_install/install.py:306
+#: bashclub_install/install.py:313
+#, python-brace-format
+msgid "Werkseinstellung sichern: {snapshot}"
+msgstr "Salvare lo stato di fabbrica: {snapshot}"
+
+#: bashclub_install/install.py:317
 msgid "Pools exportieren"
 msgstr "Esportare i pool"
 
-#: bashclub_install/install.py:310
+#: bashclub_install/install.py:321
 msgid "Fertig. Nach dem Neustart startet ZFSBootMenu das System."
 msgstr "Fatto. Dopo il riavvio ZFSBootMenu avvia il sistema."
 
-#: bashclub_install/install.py:322
+#: bashclub_install/install.py:333
 #, python-brace-format
 msgid "debconf-Vorbelegungen: {count}"
 msgstr "Preimpostazioni debconf: {count}"
 
-#: bashclub_install/install.py:324
+#: bashclub_install/install.py:335
 #, python-brace-format
 msgid "Zusatzpakete: {packages}"
 msgstr "Pacchetti aggiuntivi: {packages}"
