@@ -43,6 +43,9 @@ TOOLS = ["bash-completion", "vim", "htop", "net-tools", "bind9-dnsutils", "sudo"
 
 
 BASHCLUB_KEYRING = "/usr/share/keyrings/bashclub-archive-keyring.gpg"
+# Werkseinstellung: Snapshot des Root-BE am Ende, mit Hold (bashclub-be factory-reset)
+FACTORY_SNAPSHOT = "werkseinstellung"
+FACTORY_HOLD = "bashclub-werkseinstellung"
 SHARE = Path(__file__).resolve().parent.parent
 # Pakete eines abgeleiteten Produkts von der ISO (ISO-Bau: EXTRA_DEBS); der
 # Installer installiert sie nach den eigenen, mit EXTRA_PACKAGES aus product.env
@@ -302,6 +305,14 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
     finally:
         for target in reversed(mounts):
             runner.run(["umount", "-l", target])
+
+    # Werkseinstellung (bashclub-os#31): Stand direkt nach der Installation,
+    # dauerhaft; zfs hold schützt ihn vor jeder Aufräumregel (bashclub-be
+    # prune, Probe-Boot, zfs destroy -r), bashclub-be factory-reset startet daraus
+    factory = f"{boot['name']}/ROOT/debian@{FACTORY_SNAPSHOT}"
+    out(_("Werkseinstellung sichern: {snapshot}").format(snapshot=factory))
+    runner.run(["zfs", "snapshot", "-o", "org.bashclub:be=factory", factory])
+    runner.run(["zfs", "hold", FACTORY_HOLD, factory])
 
     out(_("Pools exportieren"))
     runner.run(["zfs", "umount", "-a"])
