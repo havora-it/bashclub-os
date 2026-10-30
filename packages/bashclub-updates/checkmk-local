@@ -1,7 +1,9 @@
 #!/bin/sh
 # Checkmk-Local-Check (bashclub-updates): WARN ohne automatische Updates, wenn
 # ein nötiger Neustart nicht automatisch kommt (REBOOT=never) oder die Frist
-# (REBOOT_DEADLINE) überschritten ist, der Neustart also trotzdem ausblieb
+# (REBOOT_DEADLINE) überschritten ist, der Neustart also trotzdem ausblieb,
+# oder wenn dpkg --audit halb installierte bzw. konfigurierte Pakete meldet und
+# gerade kein dpkg/apt/unattended-upgrades läuft (dann ist das nur ein Zwischenstand)
 service='"OS-Updates"'
 AUTO=yes REBOOT=window REBOOT_DEADLINE=7d
 # shellcheck source=/dev/null
@@ -16,7 +18,17 @@ esac
 # Eine Stunde Spielraum für Fenster und laufendes apt
 overdue=no
 if [ -n "$needed" ] && [ -n "$since" ] && [ "$(date +%s)" -gt $((since + limit + 3600)) ]; then overdue=yes; fi
-if [ "$AUTO" != yes ]; then
+# Paketnamen aus dpkg --audit: eingerückte Zeilen unter den Überschriften
+audit=$(dpkg --audit 2>/dev/null | sed -n 's/^ \([a-z0-9][^ ]*\).*/\1/p' | LC_ALL=C sort -u)
+busy=no
+if [ -n "$audit" ] && pgrep -x 'dpkg|apt|apt-get|unattended-upgr' >/dev/null 2>&1; then busy=yes; fi
+if [ -n "$audit" ] && [ "$busy" = no ]; then
+	count=$(printf '%s\n' "$audit" | wc -l)
+	first=$(printf '%s\n' "$audit" | head -n 3 | tr '\n' ' ')
+	first=${first% }
+	[ "$count" -gt 3 ] && first="$first …"
+	echo "1 $service - dpkg unvollständig: $count Paket(e): $first – Abhilfe: dpkg --configure -a"
+elif [ "$AUTO" != yes ]; then
 	echo "1 $service - Updates nicht automatisch (AUTO=$AUTO)"
 elif [ -n "$needed" ] && [ "$REBOOT" = never ]; then
 	echo "1 $service - Neustart nötig: $needed (REBOOT=never)"
@@ -24,6 +36,8 @@ elif [ "$overdue" = yes ]; then
 	echo "1 $service - Neustart überfällig (Frist $REBOOT_DEADLINE): $needed"
 elif [ -n "$needed" ]; then
 	echo "0 $service - automatisch, Neustart steht an: $needed"
+elif [ "$busy" = yes ]; then
+	echo "0 $service - automatisch, Paketinstallation läuft"
 else
 	echo "0 $service - automatisch, REBOOT=$REBOOT"
 fi

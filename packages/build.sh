@@ -131,7 +131,7 @@ Recommends: bashclub-zfsbootmenu
 	# unattended-upgrade-shutdown nur ab und wartet beim Herunterfahren nicht
 	# auf einen laufenden Lauf (Abfrageschleife endet beim ersten Durchgang),
 	# dann bereitete bashclub-be-prepare den Probe-Boot parallel zu dpkg vor
-	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, python3-gi, needrestart, util-linux, systemd, init-system-helpers
+	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, python3-gi, needrestart, util-linux, procps, systemd, init-system-helpers
 " "Description: Automatische Updates für $PRODUCT_NAME
  unattended-upgrades für Debian und apt.bashclub.org, standardmäßig
  stündlich; Dienste startet needrestart neu. Neustart nur, wenn er nötig ist
