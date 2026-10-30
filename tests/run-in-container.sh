@@ -12,6 +12,7 @@ exec podman run --rm -v "$PWD:/src:ro,z" "docker.io/library/debian:$SUITE" sh -e
 	sh po/build.sh
 	sh tests/lint.sh
 	sh tests/test-bashclub-updates.sh
+	sh tests/test-bashclub-updates-checkmk.sh
 	sh tests/test-bashclub-be.sh
 	python3 -m pytest -q -p no:cacheprovider tests
 '
