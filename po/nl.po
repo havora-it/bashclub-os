@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-10-30 17:48+0100\n"
+"POT-Creation-Date: 2026-11-05 22:56+0100\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -122,16 +122,16 @@ msgstr "prefix ontbreekt (bijv. /24)"
 msgid "Das WLAN-Passwort hat 8 bis 63 Zeichen."
 msgstr "Het wifi-wachtwoord heeft 8 tot 63 tekens."
 
-#: bashclub_install/network.py:196
+#: bashclub_install/network.py:204
 msgid "WLAN-Passwort falsch?"
 msgstr "Verkeerd wifi-wachtwoord?"
 
-#: bashclub_install/network.py:216
+#: bashclub_install/network.py:224
 #, python-brace-format
 msgid "Gateway {gateway} antwortet nicht auf ping."
 msgstr "Gateway {gateway} reageert niet op ping."
 
-#: bashclub_install/network.py:218
+#: bashclub_install/network.py:226
 #, python-brace-format
 msgid "{url} ist nicht erreichbar (DNS oder Internet)."
 msgstr "{url} is niet bereikbaar (DNS of internet)."
@@ -304,8 +304,8 @@ msgstr "De bashclub-sleutel is niet ingeschreven. Wordt Secure Boot"
 msgid "eingeschaltet, startet das System nicht mehr:"
 msgstr "ingeschakeld, dan start het systeem niet meer:"
 
-#: bashclub_install/system.py:127 bashclub_install/wizard.py:224
-#: bashclub_install/wizard.py:636
+#: bashclub_install/system.py:127 bashclub_install/wizard.py:227
+#: bashclub_install/wizard.py:672
 msgid "WLAN"
 msgstr "Wifi"
 
@@ -376,89 +376,89 @@ msgstr ""
 msgid "Passwort-Anmeldung per SSH ist bereits abgeschaltet."
 msgstr "Aanmelden via SSH met wachtwoord is al uitgeschakeld."
 
-#: bashclub_install/wizard.py:45
+#: bashclub_install/wizard.py:48
 msgid "LÖSCHEN"
 msgstr "WISSEN"
 
-#: bashclub_install/wizard.py:66
+#: bashclub_install/wizard.py:69
 msgid "Weiter"
 msgstr "Volgende"
 
-#: bashclub_install/wizard.py:66 bashclub_install/wizard.py:599
+#: bashclub_install/wizard.py:69 bashclub_install/wizard.py:624
 msgid "Zurück"
 msgstr "Terug"
 
-#: bashclub_install/wizard.py:67
+#: bashclub_install/wizard.py:70
 msgid "Ja"
 msgstr "Ja"
 
-#: bashclub_install/wizard.py:67
+#: bashclub_install/wizard.py:70
 msgid "Nein"
 msgstr "Nee"
 
-#: bashclub_install/wizard.py:83
+#: bashclub_install/wizard.py:86
 msgid "OK"
 msgstr "OK"
 
-#: bashclub_install/wizard.py:164
+#: bashclub_install/wizard.py:167
 msgid "in Benutzung"
 msgstr "in gebruik"
 
-#: bashclub_install/wizard.py:164
+#: bashclub_install/wizard.py:167
 msgid "belegt"
 msgstr "bevat gegevens"
 
-#: bashclub_install/wizard.py:164
+#: bashclub_install/wizard.py:167
 msgid "leer"
 msgstr "leeg"
 
-#: bashclub_install/wizard.py:169
+#: bashclub_install/wizard.py:172
 msgid "eine Platte"
 msgstr "één schijf"
 
-#: bashclub_install/wizard.py:169
+#: bashclub_install/wizard.py:172
 msgid "Spiegel über alle Platten"
 msgstr "spiegel over alle schijven"
 
-#: bashclub_install/wizard.py:170
+#: bashclub_install/wizard.py:173
 msgid "gestreifte 2er-Spiegel"
 msgstr "gestripte 2-voudige spiegels"
 
-#: bashclub_install/wizard.py:174
+#: bashclub_install/wizard.py:177
 msgid "RAIDZ1 (eine Platte darf ausfallen)"
 msgstr "RAIDZ1 (één schijf mag uitvallen)"
 
-#: bashclub_install/wizard.py:175
+#: bashclub_install/wizard.py:178
 msgid "RAIDZ2 (zwei Platten dürfen ausfallen)"
 msgstr "RAIDZ2 (twee schijven mogen uitvallen)"
 
-#: bashclub_install/wizard.py:176
+#: bashclub_install/wizard.py:179
 msgid "RAIDZ3 (drei Platten dürfen ausfallen)"
 msgstr "RAIDZ3 (drie schijven mogen uitvallen)"
 
-#: bashclub_install/wizard.py:194
+#: bashclub_install/wizard.py:197
 msgid ""
 "Für diese Auswahl gibt es kein passendes Layout. Bitte andere Platten wählen."
 msgstr "Er is geen passende indeling voor deze keuze. Kies andere schijven."
 
-#: bashclub_install/wizard.py:200
+#: bashclub_install/wizard.py:203
 #, python-brace-format
 msgid "Layout für {count} Platte(n):"
 msgstr "Indeling voor {count} schijf/schijven:"
 
-#: bashclub_install/wizard.py:225
+#: bashclub_install/wizard.py:228
 msgid "Link"
 msgstr "link"
 
-#: bashclub_install/wizard.py:225
+#: bashclub_install/wizard.py:228
 msgid "kein Link"
 msgstr "geen link"
 
-#: bashclub_install/wizard.py:226
+#: bashclub_install/wizard.py:229
 msgid "keine Adresse"
 msgstr "geen adres"
 
-#: bashclub_install/wizard.py:244
+#: bashclub_install/wizard.py:247
 msgid ""
 "Keine Netzwerkkarte gefunden. NetworkManager richtet Karten im installierten "
 "System per DHCP ein."
@@ -466,210 +466,221 @@ msgstr ""
 "Geen netwerkkaart gevonden. NetworkManager configureert kaarten via DHCP in "
 "het geïnstalleerde systeem."
 
-#: bashclub_install/wizard.py:259
+#: bashclub_install/wizard.py:262
 msgid "Netzwerkkarte für das System (die übrigen werden abgeschaltet):"
 msgstr "Netwerkkaart voor het systeem (de andere worden uitgeschakeld):"
 
-#: bashclub_install/wizard.py:269
+#: bashclub_install/wizard.py:272
 msgid "Suche WLANs …"
 msgstr "Wifi-netwerken zoeken …"
 
-#: bashclub_install/wizard.py:271
+#: bashclub_install/wizard.py:274
 msgid "offen"
 msgstr "open"
 
-#: bashclub_install/wizard.py:272
+#: bashclub_install/wizard.py:275
 msgid "Andere SSID eingeben …"
 msgstr "Andere SSID invoeren …"
 
-#: bashclub_install/wizard.py:272
+#: bashclub_install/wizard.py:275
 msgid "Erneut suchen"
 msgstr "Opnieuw zoeken"
 
-#: bashclub_install/wizard.py:273
+#: bashclub_install/wizard.py:276
 #, python-brace-format
 msgid "WLAN auf {name}:"
 msgstr "Wifi op {name}:"
 
-#: bashclub_install/wizard.py:279
+#: bashclub_install/wizard.py:282
 msgid "SSID:"
 msgstr "SSID:"
 
-#: bashclub_install/wizard.py:291
+#: bashclub_install/wizard.py:294
 #, python-brace-format
 msgid "WLAN-Passwort für {ssid} (WPA2-Personal):"
 msgstr "Wifi-wachtwoord voor {ssid} (WPA2 Personal):"
 
-#: bashclub_install/wizard.py:293 bashclub_install/wizard.py:479
+#: bashclub_install/wizard.py:296 bashclub_install/wizard.py:504
 msgid "Leer lassen: bisheriges Passwort behalten."
 msgstr "Leeg laten: vorige wachtwoord behouden."
 
-#: bashclub_install/wizard.py:311
+#: bashclub_install/wizard.py:314
 #, python-brace-format
 msgid "Verbinde {name} per DHCP …"
 msgstr "{name} verbinden via DHCP …"
 
-#: bashclub_install/wizard.py:320
+#: bashclub_install/wizard.py:323
 #, python-brace-format
 msgid "{name} hat per DHCP bekommen:"
 msgstr "{name} kreeg via DHCP:"
 
-#: bashclub_install/wizard.py:321
+#: bashclub_install/wizard.py:324
 msgid "Adresse"
 msgstr "Adres"
 
-#: bashclub_install/wizard.py:322 bashclub_install/wizard.py:639
+#: bashclub_install/wizard.py:325 bashclub_install/wizard.py:675
 msgid "Gateway"
 msgstr "Gateway"
 
-#: bashclub_install/wizard.py:323
+#: bashclub_install/wizard.py:326
 msgid "DNS"
 msgstr "DNS"
 
-#: bashclub_install/wizard.py:324
+#: bashclub_install/wizard.py:327
 msgid "Übernehmen oder anpassen?"
 msgstr "Behouden of aanpassen?"
 
-#: bashclub_install/wizard.py:325
+#: bashclub_install/wizard.py:328
 msgid "DHCP behalten"
 msgstr "DHCP behouden"
 
-#: bashclub_install/wizard.py:325
+#: bashclub_install/wizard.py:328
 msgid "Feste Adresse einstellen (vorbelegt)"
 msgstr "Vast adres instellen (vooraf ingevuld)"
 
-#: bashclub_install/wizard.py:328
+#: bashclub_install/wizard.py:331
 #, python-brace-format
 msgid "{name} hat keine Adresse per DHCP bekommen."
 msgstr "{name} kreeg geen adres via DHCP."
 
-#: bashclub_install/wizard.py:330
+#: bashclub_install/wizard.py:333
 msgid "Feste Adresse einstellen oder erneut nach DHCP schauen?"
 msgstr "Vast adres instellen of DHCP opnieuw proberen?"
 
-#: bashclub_install/wizard.py:331
+#: bashclub_install/wizard.py:334
 msgid "Feste Adresse einstellen"
 msgstr "Vast adres instellen"
 
-#: bashclub_install/wizard.py:331
+#: bashclub_install/wizard.py:334
 msgid "Erneut prüfen"
 msgstr "Opnieuw controleren"
 
-#: bashclub_install/wizard.py:352
+#: bashclub_install/wizard.py:355
 msgid "Adresse mit Präfix (z. B. 192.168.10.5/24):"
 msgstr "Adres met prefix (bijv. 192.168.10.5/24):"
 
-#: bashclub_install/wizard.py:353
+#: bashclub_install/wizard.py:356
 msgid "Gateway (leer: keines):"
 msgstr "Gateway (leeg: geen):"
 
-#: bashclub_install/wizard.py:354
+#: bashclub_install/wizard.py:357
 msgid "DNS-Server (Leerzeichen getrennt):"
 msgstr "DNS-servers (gescheiden door spaties):"
 
-#: bashclub_install/wizard.py:360
+#: bashclub_install/wizard.py:363
 msgid "Ungültige Eingabe:"
 msgstr "Ongeldige invoer:"
 
-#: bashclub_install/wizard.py:363
+#: bashclub_install/wizard.py:366
 msgid "Mindestens ein DNS-Server ist nötig."
 msgstr "Er is minstens één DNS-server nodig."
 
-#: bashclub_install/wizard.py:367
+#: bashclub_install/wizard.py:370
 #, python-brace-format
 msgid "Verbinde {name} mit fester Adresse …"
 msgstr "{name} verbinden met vast adres …"
 
-#: bashclub_install/wizard.py:370
+#: bashclub_install/wizard.py:373
 msgid "Verbindung fehlgeschlagen:"
 msgstr "Verbinding mislukt:"
 
-#: bashclub_install/wizard.py:377
+#: bashclub_install/wizard.py:380
 msgid "Prüfe Verbindung …"
 msgstr "Verbinding controleren …"
 
-#: bashclub_install/wizard.py:380
+#: bashclub_install/wizard.py:383
 msgid "Ohne Netz scheitert die Installation (Pakete kommen aus dem Internet)."
 msgstr "Zonder netwerk mislukt de installatie (pakketten komen van internet)."
 
-#: bashclub_install/wizard.py:381
+#: bashclub_install/wizard.py:384
 msgid "Netz anders einstellen?"
 msgstr "Netwerk anders instellen?"
 
-#: bashclub_install/wizard.py:392
+#: bashclub_install/wizard.py:395
 msgid "keine freie Platte gefunden"
 msgstr "geen vrije schijf gevonden"
 
-#: bashclub_install/wizard.py:414
+#: bashclub_install/wizard.py:417
 msgid "Land (bestimmt Vorschläge für Zeitzone und Tastatur):"
 msgstr "Land (bepaalt de voorstellen voor tijdzone en toetsenbord):"
 
-#: bashclub_install/wizard.py:424
+#: bashclub_install/wizard.py:427
 msgid "Andere …"
 msgstr "Andere …"
 
-#: bashclub_install/wizard.py:426 bashclub_install/wizard.py:430
+#: bashclub_install/wizard.py:429 bashclub_install/wizard.py:433
 msgid "Zeitzone:"
 msgstr "Tijdzone:"
 
-#: bashclub_install/wizard.py:443
+#: bashclub_install/wizard.py:446
 msgid "Tastatur:"
 msgstr "Toetsenbord:"
 
-#: bashclub_install/wizard.py:452
-msgid "Rechnername (Hostname):"
-msgstr "Computernaam (hostname):"
+#: bashclub_install/wizard.py:455
+msgid ""
+"Rechnername (Hostname), auch mit Domain (z. B. srv1 oder srv1.firma.de):"
+msgstr "Computernaam (hostname), ook met domein (bijv. srv1 of srv1.bedrijf.nl):"
 
-#: bashclub_install/wizard.py:457
+#: bashclub_install/wizard.py:464
 msgid ""
 "Ungültiger Rechnername: Kleinbuchstaben, Ziffern und -, höchstens 63 Zeichen."
 msgstr "Ongeldige hostnaam: kleine letters, cijfers en -, hoogstens 63 tekens."
 
-#: bashclub_install/wizard.py:465
+#: bashclub_install/wizard.py:476
+#, python-brace-format
+msgid "Domain des Servers (vollständiger Name {host}.<Domain>, leer: keine):"
+msgstr "Domein van de server (volledige naam {host}.<domein>, leeg: geen):"
+
+#: bashclub_install/wizard.py:481
+msgid ""
+"Ungültige Domain: Kleinbuchstaben, Ziffern, - und Punkte, z. B. firma.de."
+msgstr "Ongeldig domein: kleine letters, cijfers, - en punten, bijv. bedrijf.nl."
+
+#: bashclub_install/wizard.py:490
 msgid "Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"
 msgstr ""
 "Gebruiker met sudo-rechten (root meldt zich niet aan met een wachtwoord):"
 
-#: bashclub_install/wizard.py:469
+#: bashclub_install/wizard.py:494
 msgid "Ungültiger Name: Kleinbuchstaben, Ziffern, - und _, nicht root."
 msgstr "Ongeldige naam: kleine letters, cijfers, - en _, niet root."
 
-#: bashclub_install/wizard.py:477
+#: bashclub_install/wizard.py:502
 #, python-brace-format
 msgid "Passwort für {name} (mindestens 8 Zeichen):"
 msgstr "Wachtwoord voor {name} (minstens 8 tekens):"
 
-#: bashclub_install/wizard.py:485
+#: bashclub_install/wizard.py:510
 msgid "Das Passwort ist zu kurz."
 msgstr "Het wachtwoord is te kort."
 
-#: bashclub_install/wizard.py:486
+#: bashclub_install/wizard.py:511
 msgid "Passwort wiederholen:"
 msgstr "Wachtwoord herhalen:"
 
-#: bashclub_install/wizard.py:487
+#: bashclub_install/wizard.py:512
 msgid "Die Passwörter stimmen nicht überein."
 msgstr "De wachtwoorden komen niet overeen."
 
-#: bashclub_install/wizard.py:499
+#: bashclub_install/wizard.py:524
 msgid ""
 "Automatisch, Neustart nur wenn nötig zu einer festen Uhrzeit (empfohlen)"
 msgstr ""
 "Automatisch, alleen herstarten indien nodig op een vast tijdstip (aanbevolen)"
 
-#: bashclub_install/wizard.py:500
+#: bashclub_install/wizard.py:525
 msgid "Automatisch, Neustart sofort, wenn nötig"
 msgstr "Automatisch, direct herstarten indien nodig"
 
-#: bashclub_install/wizard.py:501
+#: bashclub_install/wizard.py:526
 msgid "Automatisch, nie automatisch neu starten (nur Hinweis)"
 msgstr "Automatisch, nooit automatisch herstarten (alleen melding)"
 
-#: bashclub_install/wizard.py:502
+#: bashclub_install/wizard.py:527
 msgid "Keine automatischen Updates (nicht empfohlen)"
 msgstr "Geen automatische updates (niet aanbevolen)"
 
-#: bashclub_install/wizard.py:503
+#: bashclub_install/wizard.py:528
 msgid ""
 "Updates: Neu gestartet wird nur, wenn ein Update es verlangt (z. B. neuer "
 "Kernel), immer mit Probe-Boot und Rückfall."
@@ -677,20 +688,20 @@ msgstr ""
 "Updates: er wordt alleen herstart als een update dat vereist (bijv. een "
 "nieuwe kernel), altijd met proefstart en terugval."
 
-#: bashclub_install/wizard.py:510
+#: bashclub_install/wizard.py:535
 msgid "Uhrzeit für den Neustart, falls nötig (täglich, HH:MM):"
 msgstr "Tijdstip voor de herstart, indien nodig (dagelijks, HH:MM):"
 
-#: bashclub_install/wizard.py:519
+#: bashclub_install/wizard.py:544
 msgid "Ungültige Uhrzeit: bitte HH:MM, z. B. 04:30."
 msgstr "Ongeldig tijdstip: gebruik HH:MM, bijv. 04:30."
 
-#: bashclub_install/wizard.py:523
+#: bashclub_install/wizard.py:548
 msgid "Boot-Pool (System): Platten wählen. Jede bekommt eine EFI-Partition."
 msgstr ""
 "Bootpool (systeem): kies schijven. Elke schijf krijgt een EFI-partitie."
 
-#: bashclub_install/wizard.py:524
+#: bashclub_install/wizard.py:549
 msgid ""
 "Layout nach Anzahl: 1 Platte → Single, 2 oder 3 → Mirror (automatisch);\n"
 "ab 4 (gerade Anzahl) Auswahl Mirror oder RAID10."
@@ -698,20 +709,20 @@ msgstr ""
 "Indeling naar aantal: 1 schijf → single, 2 of 3 → mirror (automatisch);\n"
 "vanaf 4 (even aantal) keuze tussen mirror en RAID10."
 
-#: bashclub_install/wizard.py:543
+#: bashclub_install/wizard.py:568
 msgid "Weiteren Datenpool aus den übrigen Platten anlegen?"
 msgstr "Nog een datapool maken van de overige schijven?"
 
-#: bashclub_install/wizard.py:564
+#: bashclub_install/wizard.py:589
 msgid "Name des Pools:"
 msgstr "Naam van de pool:"
 
-#: bashclub_install/wizard.py:566
+#: bashclub_install/wizard.py:591
 #, python-brace-format
 msgid "Platten für Pool {name}:"
 msgstr "Schijven voor pool {name}:"
 
-#: bashclub_install/wizard.py:567
+#: bashclub_install/wizard.py:592
 msgid ""
 "Layout nach Anzahl: 1 → Single, 2 → Mirror (automatisch); ab 3 Auswahl,\n"
 "u. a. RAIDZ1 (ab 3), RAIDZ2 (ab 4), RAIDZ3 (ab 5), RAID10 (ab 4, gerade)."
@@ -721,102 +732,105 @@ msgstr ""
 "bijv. RAIDZ1 (vanaf 3), RAIDZ2 (vanaf 4), RAIDZ3 (vanaf 5), RAID10 (vanaf 4, "
 "even)."
 
-#: bashclub_install/wizard.py:571
+#: bashclub_install/wizard.py:596
 #, python-brace-format
 msgid "Mountpoint von {name}:"
 msgstr "Koppelpunt van {name}:"
 
-#: bashclub_install/wizard.py:585
+#: bashclub_install/wizard.py:610
 msgid "Diese Platten sind belegt und werden GELÖSCHT:"
 msgstr "Deze schijven bevatten gegevens en worden GEWIST:"
 
-#: bashclub_install/wizard.py:586
+#: bashclub_install/wizard.py:611
 #, python-brace-format
 msgid "Zum Bestätigen {word} eintippen:"
 msgstr "Typ {word} om te bevestigen:"
 
-#: bashclub_install/wizard.py:590
+#: bashclub_install/wizard.py:615
 #, python-brace-format
 msgid "Nicht bestätigt. {word} eintippen oder Zurück wählen."
 msgstr "Niet bevestigd. Typ {word} of kies Terug."
 
-#: bashclub_install/wizard.py:595
+#: bashclub_install/wizard.py:620
 msgid "Die Konfiguration hat Fehler:"
 msgstr "De configuratie bevat fouten:"
 
-#: bashclub_install/wizard.py:597
+#: bashclub_install/wizard.py:622
 msgid "Zusammenfassung"
 msgstr "Samenvatting"
 
-#: bashclub_install/wizard.py:598
+#: bashclub_install/wizard.py:623
 msgid "Jetzt installieren?"
 msgstr "Nu installeren?"
 
-#: bashclub_install/wizard.py:598
+#: bashclub_install/wizard.py:623
 msgid "Die gewählten Platten werden GELÖSCHT."
 msgstr "De gekozen schijven worden GEWIST."
 
-#: bashclub_install/wizard.py:599
+#: bashclub_install/wizard.py:624
 msgid "Installieren"
 msgstr "Installeren"
 
-#: bashclub_install/wizard.py:634
+#: bashclub_install/wizard.py:670
 msgid "alle Ethernet-Karten"
 msgstr "alle ethernetkaarten"
 
-#: bashclub_install/wizard.py:645
+#: bashclub_install/wizard.py:681
 msgid "nicht automatisch"
 msgstr "niet automatisch"
 
-#: bashclub_install/wizard.py:646
+#: bashclub_install/wizard.py:682
 #, python-brace-format
 msgid "Neustart bei Bedarf um {time}"
 msgstr "herstart indien nodig om {time}"
 
-#: bashclub_install/wizard.py:647
+#: bashclub_install/wizard.py:683
 msgid "Neustart bei Bedarf sofort"
 msgstr "direct herstarten indien nodig"
 
-#: bashclub_install/wizard.py:648
+#: bashclub_install/wizard.py:684
 msgid "kein automatischer Neustart"
 msgstr "geen automatische herstart"
 
-#: bashclub_install/wizard.py:650
+#: bashclub_install/wizard.py:686
 msgid "stündlich"
 msgstr ""
 
-#: bashclub_install/wizard.py:651
+#: bashclub_install/wizard.py:687
 #, python-brace-format
 msgid "täglich um {time}"
 msgstr "dagelijks om {time}"
 
-#: bashclub_install/wizard.py:660
+#: bashclub_install/wizard.py:696
 msgid "Sprache"
 msgstr "Taal"
 
-#: bashclub_install/wizard.py:660
+#: bashclub_install/wizard.py:696
 msgid "Zeitzone"
 msgstr "Tijdzone"
 
-#: bashclub_install/wizard.py:661
+#: bashclub_install/wizard.py:697
 msgid "Tastatur"
 msgstr "Toetsenbord"
 
-#: bashclub_install/wizard.py:662
+#: bashclub_install/wizard.py:698
 msgid "Rechnername"
 msgstr "Computernaam"
 
-#: bashclub_install/wizard.py:662
+#: bashclub_install/wizard.py:699
 msgid "Benutzer"
 msgstr "Gebruikers"
 
-#: bashclub_install/wizard.py:664
+#: bashclub_install/wizard.py:701
 msgid "Netz"
 msgstr "Netwerk"
 
-#: bashclub_install/wizard.py:665
+#: bashclub_install/wizard.py:702
 msgid "Updates"
 msgstr "Updates"
+
+#~ msgid "Rechnername (Hostname):"
+#~ msgstr "Computernaam (hostname):"
 
 #~ msgid "Uhrzeit für Updates (täglich, HH:MM):"
 #~ msgstr "Tijdstip voor updates (dagelijks, HH:MM):"
