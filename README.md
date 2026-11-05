@@ -17,11 +17,12 @@ bashclub-install install install.yaml --packages DIR
 
 `--packages`: unsere Pakete (bashclub-zfs-kernel und OpenZFS, bashclub-zfsbootmenu, bashclub-base, bashclub-branding-default, bashclub-archive-keyring, bashclub-boot-env, Metapaket bashclub-os), auf der ISO unter `/usr/share/bashclub-install/packages`. Danach hält apt sie aus `apt.bashclub.org` aktuell, siehe „Pakete“.
 
-- **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Netz, Benutzer und Partitionierung ab, zeigt am Ende die Zusammenfassung („Installieren“ oder „Zurück“) und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
+- **Assistent:** Er fragt in dieser Reihenfolge Sprache, Land, Zeitzone, Tastatur, Rechnername, Domain, Netz, Benutzer und Partitionierung ab, zeigt am Ende die Zusammenfassung („Installieren“ oder „Zurück“) und schreibt dieselbe YAML-Datei wie für die unbeaufsichtigte Installation.
   - **Vor und Zurück:** Jeder Schritt hat „Zurück“ (Knopf oder Esc). Eingaben bleiben erhalten, auch wenn der Assistent nach einem Abbruch oder einer gescheiterten Installation neu beginnt; ein leeres Passwortfeld behält das bisherige Passwort.
   - **Schrift:** Bei hoher Auflösung wählt der Installer die größte Terminus-Schrift, bei der der Assistent noch passt (bei 4K verdoppelt); das installierte System bekommt die passende Größe in `/etc/default/console-setup` (`console_font`, Standard `auto`).
   - **Sprachen:** Deutsch (Standard) und Englisch; Französisch, Italienisch, Spanisch, Niederländisch und Polnisch als Entwurf. Übersetzungen in `po/<sprache>.po` (gettext); `po/update.sh` zieht neue Texte nach, `po/build.sh` erzeugt die `.mo`-Dateien.
   - **Land:** EU-27, EFTA und Vereinigtes Königreich; es belegt Zeitzone, Tastatur und Locale vor. Länder- und Tastaturnamen kommen übersetzt aus Debian (`iso-codes`, `xkb-data`). Über „Andere …“ sind alle europäischen Zeitzonen erreichbar.
+  - **Rechnername und Domain:** Der Rechnername darf die Domain gleich mitbringen (`srv1.firma.de` → Rechnername `srv1`, Domain `firma.de`); Großbuchstaben werden zu Kleinbuchstaben. Die Domain ist optional und vorbelegt mit der bisherigen Eingabe, sonst `domain` aus `defaults.d`, sonst der Domain aus DHCP (`IP4.DOMAIN` von NetworkManager, nicht `.local`). Mit Domain steht in `/etc/hosts` `127.0.1.1 srv1.firma.de srv1` (wie beim Debian-Installer), `hostname -f` liefert den FQDN; `/etc/hostname` bleibt der Kurzname. Leer: nur der Kurzname wie bisher.
   - **Netz (NetworkManager):** Liste der Karten (Ethernet und WLAN, mit MAC, Treiber, Link, Adresse); bei nur einer Karte keine Frage. Die übrigen Karten werden abgeschaltet, fremde Default-Routen entfernt. Bei WLAN: Suche (stärkstes Signal zuerst, „Andere SSID“ für versteckte Netze) und WPA2-Personal-Passwort; gespeichert wird nur der PSK-Hash. Der Assistent zeigt die per DHCP bezogenen Werte (Adresse, Gateway, DNS) und fragt, ob sie bleiben oder fest eingestellt werden (vorbelegt). Alles gilt sofort im Live-System; danach prüft er Gateway (`ping`) und `deb.debian.org`, bei Problemen fragt er nach. Das installierte System bekommt die Verbindung als Keyfile (`/etc/NetworkManager/system-connections/bashclub.nmconnection`, an die MAC gebunden) und keine automatischen Verbindungen für andere Karten. Später ändern: `nmtui` oder `nmcli`.
   - **Benutzer:** Name und Passwort (mindestens 8 Zeichen, gespeichert nur als SHA-512-Hash), mit sudo. Ohne SSH-Schlüssel darf sich der Benutzer per Passwort anmelden, bis es abgeschaltet wird (siehe „Nach der Installation“). root meldet sich nie per Passwort an.
   - **Platten:** Jede Platte erscheint einmal (lesbarster by-id-Name), Platten in Benutzung gar nicht; Pool-Namen und Labels vorhandener Inhalte sind sichtbar. Über der Auswahl steht, welches Layout bei welcher Anzahl entsteht; gibt es nur eines, wählt der Assistent es selbst, für den Boot-Pool nie RAIDZ. Belegte Platten löscht er nur nach Eintippen des Bestätigungsworts (z. B. `LÖSCHEN`, auch ohne Umlaut). Am Ende stehen Zusammenfassung und Plan.
@@ -104,6 +105,7 @@ Beispiel: Boot-Pool als Mirror auf zwei NVMe, Datenpool RAIDZ2 auf sechs Festpla
 ```yaml
 version: 1
 hostname: server
+domain: firma.de     # optional; auch hostname: server.firma.de
 updates:
   auto: true          # täglich automatisch installieren (Pflichtangabe)
   time: "04:00"
