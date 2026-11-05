@@ -152,6 +152,14 @@ class Live:
         result = self._out(["nmcli", "-g", "IP4.DNS", "device", "show", name])
         return [d for d in result.stdout.replace("|", " ").split() if d]
 
+    def domain(self):
+        """Erste Domain aus DHCP (Optionen 15/119) der verbundenen Karten, sonst ''."""
+        try:
+            result = self._out(["nmcli", "-g", "IP4.DOMAIN", "device", "show"])
+        except OSError:
+            return ""
+        return next((d.lower().rstrip(".") for d in result.stdout.replace("|", " ").split() if d.rstrip(".")), "")
+
     def scan(self, name):
         """WLANs in Reichweite, je SSID das stärkste Signal, stärkste zuerst."""
         self._out(["nmcli", "radio", "wifi", "on"])

@@ -65,8 +65,8 @@ class ScriptedUI:
 
 PW = "geheim123"
 REAL_HASH = wizard.hash_password
-# Sprache, Land, Zeitzone, Tastatur jeweils mit der Vorauswahl; Rechnername
-REGION = [None, None, None, None, "h"]
+# Sprache, Land, Zeitzone, Tastatur jeweils mit der Vorauswahl; Rechnername, Domain (Vorschlag: keine)
+REGION = [None, None, None, None, "h", None]
 # Netz: DHCP behalten (Vorauswahl), Benutzer admin mit Passwort
 # Updates: Vorschlag (automatisch, Neustart bei Bedarf), Uhrzeit des Neustarts übernommen (Updates stündlich)
 UPDATES = [None, None]
@@ -82,6 +82,10 @@ class FakeNet:
             network.Interface("enp1s0", MAC, "virtio_net", True, ["10.0.0.7/24"], "10.0.0.1")]
         self.problems, self.errors, self.networks = list(problems), list(errors), list(networks)
         self.connected = []
+        self.dhcp_domain = ""
+
+    def domain(self):
+        return self.dhcp_domain
 
     def interfaces(self):
         return self.nics
@@ -131,7 +135,7 @@ def test_full_run_defaults_german(disks, tmp_path):
     # Reihenfolge: Sprache, Land, Zeitzone, Tastatur, Netz, Boot-Platten, Datenpool-Platten
     assert ui.defaults[:4] == ["de", "DE", "Europe/Berlin", "de"]
     assert ui.choices[4] == ["dhcp", "static"]                        # DHCP-Werte gezeigt, Vorauswahl behalten
-    assert "10.0.0.7/24" in ui.texts[5] and "10.0.0.1" in ui.texts[5]
+    assert "10.0.0.7/24" in ui.texts[6] and "10.0.0.1" in ui.texts[6]
     assert ui.choices[5] == ["window", "asap", "never", "off"] and ui.defaults[5] == "window"   # Updates
     assert cfg["updates"] == {"auto": True, "reboot": "window", "time": "hourly", "reboot_time": "04:30"}
     assert "/dev/disk/by-id/usb-Stick" not in ui.choices[6]          # Installationsmedium nie angeboten
@@ -149,7 +153,7 @@ def test_full_run_defaults_german(disks, tmp_path):
 
 def test_country_sets_suggestions(disks):
     applied = []
-    ui = ScriptedUI(["fr", "LU", None, None, "h", *ACCESS, ids("nvme-A"), False])
+    ui = ScriptedUI(["fr", "LU", None, None, "h", None, *ACCESS, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, keyboard=applied.append)
     assert cfg["timezone"] == "Europe/Luxembourg" and cfg["keyboard"] == "ch(fr)" and applied == ["ch(fr)"]
     assert ui.defaults[1] == "FR"                                     # Land passend zur Sprache vorgeschlagen
@@ -159,7 +163,7 @@ def test_country_sets_suggestions(disks):
 
 def test_timezone_other(disks):
     # In der Liste „Andere“ zurück → wieder die Zeitzonen des Landes
-    ui = ScriptedUI([None, "PT", wizard.OTHER, BACK, wizard.OTHER, "Europe/Dublin", None, "h", *ACCESS,
+    ui = ScriptedUI([None, "PT", wizard.OTHER, BACK, wizard.OTHER, "Europe/Dublin", None, "h", None, *ACCESS,
                      ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["timezone"] == "Europe/Dublin"
@@ -170,7 +174,7 @@ def test_language_switches_texts(disks):
     if not shutil.which("msgfmt"):
         pytest.skip("msgfmt fehlt")
     subprocess.run(["sh", str(ROOT / "po" / "build.sh")], check=True)
-    ui = ScriptedUI(["en", None, None, None, "h", *ACCESS, ids("nvme-A"), False])
+    ui = ScriptedUI(["en", None, None, None, "h", None, *ACCESS, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks)
     assert cfg["language"] == "en" and cfg["country"] == "GB" and cfg["keyboard"] == "gb"
     assert any(t.startswith("Country") for t in ui.texts)
@@ -178,9 +182,38 @@ def test_language_switches_texts(disks):
 
 
 def test_hostname_checked(disks):
-    ui = ScriptedUI([None, None, None, None, "Mein_Server", "srv-1", *ACCESS, ids("nvme-A"), False])
+    ui = ScriptedUI([None, None, None, None, "Mein_Server", "srv-1", None, *ACCESS, ids("nvme-A"), False])
     assert wizard.run(ui, disks)["hostname"] == "srv-1"
     assert "Ungültiger Rechnername" in ui.messages[0]
+
+
+def test_hostname_with_domain(disks):
+    # srv1.firma.de im Rechnernamen: aufgeteilt, Domain im nächsten Schritt vorbelegt
+    ui = ScriptedUI([None, None, None, None, "Srv1.Firma.de", None, *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks)
+    assert (cfg["hostname"], cfg["domain"]) == ("srv1", "firma.de")
+    assert "srv1.<Domain>" in ui.texts[5]
+    ok, text = wizard.summary(cfg, disks)
+    assert ok and "Rechnername: srv1.firma.de ·" in text
+
+
+def test_domain_checked_and_optional(disks):
+    ui = ScriptedUI([None, None, None, None, "srv1", "firma..de", "Firma.DE.", *ACCESS, ids("nvme-A"), False])
+    assert wizard.run(ui, disks)["domain"] == "firma.de"
+    assert "Ungültige Domain" in ui.messages[0]
+    # Leer: keine Domain, Zusammenfassung nur mit dem Kurznamen
+    cfg = wizard.run(ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False]), disks)
+    assert cfg["domain"] == "" and "Rechnername: h ·" in wizard.summary(cfg, disks)[1]
+
+
+@pytest.mark.parametrize("dhcp,suggested", [("firma.lan", "firma.lan"), ("fritz.box", "fritz.box"),
+                                            ("local", ""), ("büro.local", ""), ("", "")])
+def test_domain_suggested_from_dhcp(disks, dhcp, suggested):
+    net = FakeNet()
+    net.dhcp_domain = dhcp
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, net=net)
+    assert cfg["domain"] == suggested
 
 
 def test_single_layout_chosen_automatically(disks):
@@ -208,7 +241,7 @@ def test_back_keeps_values(disks):
     # Land FR, bei der Zeitzone zurück zum Land (Vorauswahl bleibt); beim
     # Benutzer zurück zum Netz; beim Layout zurück zur Plattenauswahl (vorausgewählt)
     hdds = ids(*(f"ata-HDD{i}" for i in range(1, 5)))
-    ui = ScriptedUI([None, "FR", BACK, None, None, None, "h", None, BACK, None, "bob", PW, PW, *UPDATES,
+    ui = ScriptedUI([None, "FR", BACK, None, None, None, "h", None, None, BACK, None, "bob", PW, PW, *UPDATES,
                      hdds, BACK, None, "raid10", False])
     cfg = wizard.run(ui, disks)
     assert ui.defaults[2] == "Europe/Paris" and ui.defaults[3] == "FR"
@@ -225,10 +258,10 @@ def test_back_on_first_step_cancels(disks):
 def test_state_survives_restart(disks):
     state = {}
     with pytest.raises(wizard.Cancelled):
-        wizard.run(ScriptedUI(["fr", "BE", None, None, "srv", None, "bob", PW, PW, *UPDATES, ids("nvme-A"), *[BACK] * 11]),
+        wizard.run(ScriptedUI(["fr", "BE", None, None, "srv", None, None, "bob", PW, PW, *UPDATES, ids("nvme-A"), *[BACK] * 12]),
                    disks, state=state)
     # Neuer Durchlauf: alles vorbelegt, leeres Passwort behält das bisherige
-    ui = ScriptedUI([None] * 6 + [None, "", *UPDATES, None, False])
+    ui = ScriptedUI([None] * 7 + [None, "", *UPDATES, None, False])
     cfg = wizard.run(ui, disks, state=state)
     assert (cfg["language"], cfg["country"], cfg["hostname"]) == ("fr", "BE", "srv")
     assert cfg["users"] == [{"name": "bob", "password_hash": f"$6$test${PW}", "sudo": True}]
@@ -300,7 +333,7 @@ def test_network_choose_card_and_no_lease(disks):
                      None, PW, PW, *UPDATES, ids("nvme-A"), False])
     cfg = wizard.run(ui, disks, net=net)
     assert ui.choices[4] == ["eno1", "eno2"] and ui.defaults[4] == "eno2"     # Karte mit Link vorgewählt
-    assert ui.choices[5] == ["static", wizard.RETRY] and "Zeitüberschreitung" in ui.texts[6]
+    assert ui.choices[5] == ["static", wizard.RETRY] and "Zeitüberschreitung" in ui.texts[7]
     assert cfg["network"] == {"dhcp": False, "mac": "aa:aa:aa:aa:aa:02", "address": "192.168.1.9/24",
                               "gateway": "", "dns": ["1.1.1.1"]}
     assert [c[0] for c in net.connected] == ["eno2", "eno2", "eno2"]
@@ -417,7 +450,7 @@ def test_tui_cancel_gives_shell_or_keeps_values(disks, tmp_path, monkeypatch):
     monkeypatch.setattr(cli.install, "install", lambda cfg, *a, **kw: installed.append(cfg))
     args = cli.parser().parse_args(["tui", "--packages", "p", "--log", str(tmp_path / "log"),
                                     "--output", str(tmp_path / "i.yaml")])
-    ui = ScriptedUI(["fr", BACK, BACK, True, None, *([None] * 3), "h", *ACCESS, ids("nvme-A"), False, True])
+    ui = ScriptedUI(["fr", BACK, BACK, True, None, *([None] * 3), "h", None, *ACCESS, ids("nvme-A"), False, True])
     assert cli.tui(args, lambda: disks, ui, runner_factory=FakeRunner, language="de", sb_check=READY) == OK
     assert installed[0]["language"] == "fr" and ui.defaults[2] == "fr"
 

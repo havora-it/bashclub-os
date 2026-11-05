@@ -26,7 +26,14 @@
     "hostname": {
       "type": "string",
       "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
-      "default": "debian"
+      "default": "debian",
+      "description": "Kurzname; mit Domain (srv1.firma.de) teilt der Installer in hostname und domain auf"
+    },
+    "domain": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^(([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z]([a-z0-9-]{0,61}[a-z0-9])?)?$",
+      "description": "DNS-Domain des Servers (firma.de): /etc/hosts bekommt 127.0.1.1 <hostname>.<domain> <hostname>, damit hostname -f den FQDN liefert. Leer oder fehlend: nur der Kurzname"
     },
     "suite": {
       "type": "string",

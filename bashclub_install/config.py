@@ -114,11 +114,29 @@ def debconf(directory=None):
     return "".join(f"{line}\n" for line in lines), findings
 
 
+def split_hostname(data, where="hostname"):
+    """hostname mit Domain (srv1.firma.de) → hostname srv1, domain firma.de;
+    → (data, [Finding]). Eine abweichende domain daneben ist ein Fehler."""
+    host = data.get("hostname")
+    if not isinstance(host, str) or "." not in host.rstrip("."):
+        return data, []
+    short, _dot, domain = host.rstrip(".").partition(".")
+    if isinstance(data.get("domain"), str) and data["domain"] not in ("", domain):
+        return data, [Finding(ERROR, where, f"{host} passt nicht zu domain {data['domain']}")]
+    return {**data, "hostname": short, "domain": domain}, []
+
+
 def check(data, disks, defaults_dir=None):
     """Gibt (Konfiguration mit Standardwerten, [Finding]) zurück; disks aus
     discover(). Voreinstellungen aus defaults.d gelten, wo data nichts setzt."""
     preset, findings = defaults(defaults_dir)
     findings += debconf(defaults_dir)[1]
+    # Vor dem Zusammenführen: hostname mit Domain bringt seine Domain mit,
+    # auch gegen eine domain aus defaults.d
+    preset, more = split_hostname(preset, "defaults.d/hostname")
+    findings += more
+    data, more = split_hostname(data)
+    findings += more
     if findings:
         return None, findings
     data = merge(preset, data)
@@ -136,6 +154,8 @@ def check(data, disks, defaults_dir=None):
     zoneinfo = Path("/usr/share/zoneinfo")
     if zoneinfo.is_dir() and not (zoneinfo / config["timezone"]).is_file():
         findings.append(Finding(ERROR, "timezone", f"unbekannte Zeitzone {config['timezone']}"))
+    if config.get("domain") and len(f"{config['hostname']}.{config['domain']}") > 253:
+        findings.append(Finding(ERROR, "domain", f"{config['hostname']}.{config['domain']} ist länger als 253 Zeichen"))
     for user in config["users"]:
         if user["name"] == "root":
             findings.append(Finding(ERROR, "users", "root ist kein zusätzlicher Benutzer (Schlüssel für root: ssh_authorized_keys)"))

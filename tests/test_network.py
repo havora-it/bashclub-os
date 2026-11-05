@@ -136,3 +136,14 @@ def test_parse_address(text, expected):
 def test_parse_address_invalid(text):
     with pytest.raises(ValueError):
         network.parse_address(text)
+
+
+def test_live_domain_from_nmcli():
+    class Done:
+        stdout = "fritz.box\n\n\n"
+
+    assert network.Live(run=lambda argv, **kw: Done()).domain() == "fritz.box"
+
+    def missing(argv, **kw):
+        raise FileNotFoundError("nmcli")
+    assert network.Live(run=missing).domain() == ""
