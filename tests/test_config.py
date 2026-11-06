@@ -16,6 +16,56 @@ def test_valid_with_defaults(config, disks):
     assert cfg["pools"][1]["mountpoint"] == "/tank" and cfg["pools"][0]["ashift"] == 12
 
 
+def test_domain_optional(config, disks):
+    # Ohne domain wie bisher: nur der Kurzname in /etc/hosts
+    from bashclub_install.install import hosts
+    cfg, findings = check(config, disks)
+    assert findings == [] and "domain" not in cfg
+    assert "127.0.1.1 debian\n" in hosts(cfg)
+    config["domain"] = ""
+    assert "127.0.1.1 debian\n" in hosts(check(config, disks)[0])
+
+
+def test_domain_in_hosts(config, disks):
+    from bashclub_install.install import hosts
+    config.update(hostname="srv1", domain="firma.de")
+    cfg, findings = check(config, disks)
+    assert findings == [] and (cfg["hostname"], cfg["domain"]) == ("srv1", "firma.de")
+    assert hosts(cfg) == ("127.0.0.1 localhost\n127.0.1.1 srv1.firma.de srv1\n"
+                          "::1 localhost ip6-localhost ip6-loopback\n")
+
+
+def test_hostname_with_domain_split(config, disks):
+    config["hostname"] = "srv1.firma.de."
+    cfg, findings = check(config, disks)
+    assert findings == [] and (cfg["hostname"], cfg["domain"]) == ("srv1", "firma.de")
+    config["domain"] = "firma.de"                                     # gleiche Domain daneben: in Ordnung
+    assert check(config, disks)[1] == []
+    config["domain"] = "andere.de"
+    assert any("passt nicht zu domain andere.de" in e for e in errors(check(config, disks)[1]))
+
+
+def test_hostname_with_domain_beats_defaults_d(config, disks, tmp_path):
+    (tmp_path / "10-produkt.yaml").write_text("hostname: server\ndomain: example.org\n")
+    assert check(config, disks, defaults_dir=tmp_path)[0]["domain"] == "example.org"
+    config["hostname"] = "srv1.firma.de"
+    cfg = check(config, disks, defaults_dir=tmp_path)[0]
+    assert (cfg["hostname"], cfg["domain"]) == ("srv1", "firma.de")
+
+
+@pytest.mark.parametrize("domain", ["Firma.de", "firma..de", "-firma.de", "firma.de-", "10.0", "firma_x.de",
+                                    "a" * 64 + ".de"])
+def test_domain_invalid(config, disks, domain):
+    config["domain"] = domain
+    cfg, findings = check(config, disks)
+    assert cfg is None and findings[0].path == "domain"
+
+
+def test_fqdn_too_long(config, disks):
+    config.update(hostname="h" * 63, domain=".".join(["d" * 60] * 4) + ".de")
+    assert any("länger als 253" in e for e in errors(check(config, disks)[1]))
+
+
 def test_exactly_one_boot_pool(config, disks):
     config["pools"][1]["boot"] = True
     config["pools"][1]["layout"] = "mirror"

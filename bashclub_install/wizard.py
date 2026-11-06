@@ -2,7 +2,7 @@
 unbeaufsichtigte Installation (ein Weg, jede Installation wiederholbar).
 
 Ablauf wie bei einem Betriebssystem üblich: Sprache, Land, Zeitzone,
-Tastatur, Rechnername, Netz, Benutzer, Partitionierung, Zusammenfassung.
+Tastatur, Rechnername, Domain, Netz, Benutzer, Partitionierung, Zusammenfassung.
 Jeder Schritt hat „Zurück“ (Knopf oder Esc); Eingaben bleiben im Zustand
 erhalten, auch wenn der Assistent nach einem Abbruch neu beginnt. Die
 Oberfläche ist austauschbar: WhiptailUI im Betrieb, in Tests eine Attrappe
@@ -31,6 +31,9 @@ BACKTITLE = product.BACKTITLE
 NEWT_COLORS = product.NEWT_COLORS
 USER_NAME = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+# Wie schema/install.schema.json (domain): Labels wie beim Rechnernamen, die
+# letzte beginnt mit einem Buchstaben
+DOMAIN = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z]([a-z0-9-]{0,61}[a-z0-9])?")
 TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 OTHER, HIDDEN, RESCAN, RETRY = "__other__", "__hidden__", "__rescan__", "__retry__"
 
@@ -393,7 +396,7 @@ class _Wizard:
 
     def steps(self):
         return [self.language_step, self.country, self.timezone, self.keyboard_step, self.hostname,
-                self.network_step, self.user_name, self.user_password, self.updates, self.boot_pool, self.data_pools,
+                self.domain, self.network_step, self.user_name, self.user_password, self.updates, self.boot_pool, self.data_pools,
                 self.wipe, *([self.summary_step] if self.confirm else [])]
 
     def language_step(self):
@@ -449,12 +452,34 @@ class _Wizard:
         while True:
             # Vorschlag: bisherige Eingabe, sonst Voreinstellung (defaults.d), sonst debian
             preset = config_mod.defaults()[0].get("hostname")
-            name = self.ui.ask(_("Rechnername (Hostname):"),
-                               self.state.get("hostname", preset if isinstance(preset, str) else "debian")).strip()
-            if HOSTNAME.fullmatch(name):
-                self.state["hostname"] = name
+            name = self.ui.ask(_("Rechnername (Hostname), auch mit Domain (z. B. srv1 oder srv1.firma.de):"),
+                               self.state.get("hostname", preset if isinstance(preset, str) else "debian"))
+            # Mit Domain eingegeben: aufteilen, die Domain belegt den nächsten Schritt vor
+            short, dot, domain = name.strip().lower().rstrip(".").partition(".")
+            if HOSTNAME.fullmatch(short) and (not dot or DOMAIN.fullmatch(f"{short}.{domain}")):
+                self.state["hostname"] = short
+                if dot:
+                    self.state["domain"] = domain
                 return
             self.ui.message(_("Ungültiger Rechnername: Kleinbuchstaben, Ziffern und -, höchstens 63 Zeichen."))
+
+    def domain(self):
+        """Domain für den FQDN (hostname -f); leer: nur der Kurzname wie bisher.
+        Vorschlag: bisherige Eingabe, sonst Voreinstellung, sonst DHCP."""
+        if "domain" in self.state:
+            suggested = self.state["domain"]
+        else:
+            preset = config_mod.defaults()[0].get("domain")
+            suggested = preset if isinstance(preset, str) else dhcp_domain(self.net or network.Live())
+        host = self.state["hostname"]
+        while True:
+            domain = self.ui.ask(_("Domain des Servers (vollständiger Name {host}.<Domain>, leer: keine):")
+                                 .format(host=host), suggested).strip().lower().rstrip(".")
+            if not domain or DOMAIN.fullmatch(f"{host}.{domain}"):
+                self.state["domain"] = domain
+                return
+            self.ui.message(_("Ungültige Domain: Kleinbuchstaben, Ziffern, - und Punkte, z. B. firma.de."))
+            suggested = domain
 
     def network_step(self):
         _NetworkStep(self.ui, self.net or network.Live(), self.state).run()
@@ -608,9 +633,20 @@ class _Restart(Exception):
         self.draft = draft
 
 
+def dhcp_domain(net):
+    """Domain aus DHCP als Vorschlag; .local (mDNS) und Ungültiges nicht."""
+    try:
+        domain = net.domain()
+    except (AttributeError, OSError):
+        return ""
+    if not DOMAIN.fullmatch(domain) or domain == "local" or domain.endswith(".local"):
+        return ""
+    return domain
+
+
 def config(state):
     """Konfiguration aus dem Zustand des Assistenten (Reihenfolge wie in der YAML)."""
-    keys = ("language", "country", "timezone", "keyboard", "locale", "hostname", "network", "users", "updates",
+    keys = ("language", "country", "timezone", "keyboard", "locale", "hostname", "domain", "network", "users", "updates",
             "pools", "wipe")
     return {"version": 1, **{k: state[k] for k in keys if k in state}}
 
@@ -659,7 +695,8 @@ def summary(cfg, disks):
     if ok:
         lines += [f"{_('Sprache')}: {regions.LANGUAGES[checked['language']][0]} · {_('Zeitzone')}: "
                   f"{checked['timezone']} · {_('Tastatur')}: {checked['keyboard']}",
-                  f"{_('Rechnername')}: {checked['hostname']} · {_('Benutzer')}: "
+                  f"{_('Rechnername')}: {checked['hostname']}"
+                  + (f".{checked['domain']}" if checked.get("domain") else "") + f" · {_('Benutzer')}: "
                   + ", ".join(u["name"] for u in checked["users"]),
                   f"{_('Netz')}: {network_text(checked['network'])}",
                   f"{_('Updates')}: {updates_text(checked['updates'])}", ""]

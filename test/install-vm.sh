@@ -59,7 +59,7 @@ key=$(cat /root/.ssh/id_ed25519.pub)
 on "$live" "cat > /root/install.yaml" <<Y
 version: 1
 updates: {auto: true, reboot: window}
-hostname: bashclub-test
+hostname: bashclub-test.example.org
 ssh_authorized_keys: ["$key"]
 mirror: ${MIRROR:-http://10.91.0.20:3142/deb.debian.org/debian}
 network: {dhcp: false, address: $installed/24, gateway: 10.91.0.1, dns: [9.9.9.9]}
@@ -82,6 +82,7 @@ check "Root auf rpool/ROOT/debian" on "$installed" "test \$(findmnt -no SOURCE /
 check "Kernel und ZFS 2.4.4" on "$installed" "uname -r | grep -q deb13 && zfs version | head -1 | grep -q zfs-2.4.4 && cat /sys/module/zfs/version | grep -q ^2.4.4"
 check "rpool Mirror ONLINE" on "$installed" "test \$(zpool list -H -o health rpool) = ONLINE && zpool status rpool | grep -q mirror-0"
 check "tank RAIDZ1 beim Start importiert und eingehängt" on "$installed" "test \$(zpool list -H -o health tank) = ONLINE && zpool status tank | grep -q raidz1-0 && findmnt -no SOURCE /tank | grep -qx tank"
+check "Rechnername mit Domain" on "$installed" "test \$(hostname) = bashclub-test && test \$(hostname -f) = bashclub-test.example.org"
 check "SSH nur mit Schlüssel" on "$installed" "sshd -T | grep -qx 'passwordauthentication no'"
 check "Booteinträge je Platte" on "$installed" "test \$(efibootmgr | grep -c 'bashclub [12]') = 2"
 

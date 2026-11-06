@@ -361,10 +361,18 @@ def _write(path, text, mode=0o644):
     os.chmod(path, mode)
 
 
+def hosts(config):
+    """/etc/hosts wie beim Debian-Installer: mit Domain der FQDN zuerst, damit
+    hostname -f ihn liefert; /etc/hostname bleibt der Kurzname."""
+    host = config["hostname"]
+    names = f"{host}.{config['domain']} {host}" if config.get("domain") else host
+    return f"127.0.0.1 localhost\n127.0.1.1 {names}\n::1 localhost ip6-localhost ip6-loopback\n"
+
+
 def _write_system_files(config):
     host = config["hostname"]
     _write("/etc/hostname", host + "\n")
-    _write("/etc/hosts", f"127.0.0.1 localhost\n127.0.1.1 {host}\n::1 localhost ip6-localhost ip6-loopback\n")
+    _write("/etc/hosts", hosts(config))
     Path(T, "etc/apt/sources.list").unlink(missing_ok=True)
     for name, text in sources(config).items():
         _write(f"/etc/apt/sources.list.d/{name}", text)
