@@ -451,15 +451,17 @@ part_sbprobe() {
 	qm sendkey "$vmid" ret
 	check "MokManager bedient" wait "$enroll"
 	# Der erste Versuch nach MokManager scheiterte in den Läufen 28 und 29:
-	# nach dem Eintippen kein Editor mehr (Bild 8x32, Neustart), danach lief
-	# Memtest (Hotkey m im neuen Menü). grub_config prüft deshalb den Editor
-	# nach dem Tippen; scheitert das oder holt niemand install-sb.yaml ab,
-	# VM zurücksetzen (shim kommt dann direkt ins GRUB-Menü)
+	# nach dem Eintippen kein Editor mehr (Neustart). Ursache: der TCO-
+	# Watchdog (q35), den das Live-System des Menüwegs k am Laufen hielt,
+	# überstand den Neustart und setzte die VM ~60 s später zurück; die ISO
+	# lädt iTCO_wdt deshalb nicht mehr (grub.cfg). Der erste Versuch muss
+	# klappen; die Wiederholungen bleiben, damit der Rest weiterläuft
 	: >"$work/grub-spot.log"
+	try1=no
 	for try in 1 2 3; do
 		if grub_config "http://$web:$port/install-sb.yaml"; then
 			fetched
-			[ "$fetched" = yes ] && break
+			[ "$fetched" = yes ] && { [ "$try" = 1 ] && try1=yes; break; }
 			why="nicht abgeholt"
 		else
 			why="Editor nach dem Tippen weg"
@@ -468,6 +470,7 @@ part_sbprobe() {
 		echo "       Antwortdatei nicht übergeben (Versuch $try: $why), VM zurückgesetzt"
 		qm reset "$vmid"
 	done
+	check "Antwortdatei im ersten GRUB-Versuch nach MokManager übergeben" test "$try1" = yes
 	check "Installation unter Secure Boot endet mit Ausschalten" stopped 600
 	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"

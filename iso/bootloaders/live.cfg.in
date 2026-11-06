@@ -3,18 +3,18 @@ label live-de
 	menu default
 	linux @LINUX@
 	initrd @INITRD@
-	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0
+	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de modprobe.blacklist=iTCO_wdt console=ttyS0,115200 console=tty0
 
 label live-en
 	menu label ^Install @PRODUCT_NAME@ (English, US keyboard)
 	linux @LINUX@
 	initrd @INITRD@
-	append boot=live components noprompt timezone=Europe/Berlin locales=en_US.UTF-8 keyboard-layouts=us console=ttyS0,115200 console=tty0
+	append boot=live components noprompt timezone=Europe/Berlin locales=en_US.UTF-8 keyboard-layouts=us modprobe.blacklist=iTCO_wdt console=ttyS0,115200 console=tty0
 
 label live-safe
 	menu label Installieren, ^Grafik-Kompatibilitätsmodus (nomodeset)
 	linux @LINUX@
 	initrd @INITRD@
-	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de nomodeset vga=788 console=ttyS0,115200 console=tty0
+	append boot=live components noprompt timezone=Europe/Berlin locales=de_DE.UTF-8 keyboard-layouts=de nomodeset vga=788 modprobe.blacklist=iTCO_wdt console=ttyS0,115200 console=tty0
 
 include memtest.cfg
