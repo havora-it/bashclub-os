@@ -132,12 +132,17 @@ Recommends: bashclub-zfsbootmenu
 	# unattended-upgrade-shutdown nur ab und wartet beim Herunterfahren nicht
 	# auf einen laufenden Lauf (Abfrageschleife endet beim ersten Durchgang),
 	# dann bereitete bashclub-be-prepare den Probe-Boot parallel zu dpkg vor
-	control bashclub-updates all "Depends: bashclub-boot-env, unattended-upgrades, python3-gi, needrestart, util-linux, procps, systemd, init-system-helpers
+	# bashclub-boot-env nur Suggests: Das Metapaket zieht es auf bashclub OS;
+	# ohne (Debian auf ext4 als VM, z. B. Havora ADR 0043) startet
+	# bashclub-updates mit systemctl reboot neu und zieht kein ZFS nach
+	control bashclub-updates all "Depends: unattended-upgrades, python3-gi, needrestart, util-linux, procps, systemd, init-system-helpers
+Suggests: bashclub-boot-env
 " "Description: Automatische Updates für $PRODUCT_NAME
  unattended-upgrades für Debian und apt.bashclub.org, standardmäßig
  stündlich; Dienste startet needrestart neu. Neustart nur, wenn er nötig ist
  (neuer Kernel, /run/reboot-required): in einem Zeitfenster, sofort oder nie,
- immer über den Reboot-Guard und mit Probe-Boot (bashclub-boot-env).
+ auf bashclub OS immer über den Reboot-Guard und mit Probe-Boot
+ (bashclub-boot-env), ohne Boot Environments mit systemctl reboot.
  Erweiterbar über busy.d (Aktivität hält den Neustart auf) und notify.d
  (Ankündigungen), Verschieben bis zu einer Frist.
  Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."

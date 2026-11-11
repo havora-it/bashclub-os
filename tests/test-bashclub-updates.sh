@@ -20,7 +20,7 @@ printf '#!/bin/sh\necho "$1|$BASHCLUB_UPDATES_REASONS" >>"%s/notes"\n' "$w" >"$w
 printf '#!/bin/sh\necho "1 Call läuft"\nexit 1\n' >"$w/call"
 chmod +x "$w"/stub/* "$w/usr/notify.d/10-log" "$w/call"
 PATH=$w/stub:$PATH
-export BASHCLUB_UPDATES_CONF="$w/u.conf" BASHCLUB_UPDATES_STATE="$w/st" BASHCLUB_UPDATES_LIB="$w/lib" \
+export BASHCLUB_UPDATES_ROOTFS=zfs BASHCLUB_UPDATES_CONF="$w/u.conf" BASHCLUB_UPDATES_STATE="$w/st" BASHCLUB_UPDATES_LIB="$w/lib" \
 	BASHCLUB_UPDATES_HOOKS="$w/usr $w/etc" BASHCLUB_UPDATES_REQUIRED="$w/rr"
 u() { sh packages/bashclub-updates/bashclub-updates "$@" 2>&1; }
 
@@ -74,6 +74,15 @@ has "Ankündigung deadline" "^deadline|" "$(notes)"
 window 180
 has "auch nach der Frist nur im Fenster" "!BASHCLUB-BE" "$(u reboot-check)"
 has "now startet sofort neu" "BASHCLUB-BE reboot" "$(u now)"
+# Ohne Boot Environments (Root ext4 bzw. bashclub-be fehlt): systemctl reboot
+mkdir -p "$w/stub2"
+# shellcheck disable=SC2016 # erst die Attrappe wertet aus
+printf '#!/bin/sh\n[ "$1" = reboot ] && echo "SYSTEMCTL reboot" && exit 0\nexit 3\n' >"$w/stub2/systemctl"
+chmod +x "$w/stub2/systemctl"
+has "Root ext4: systemctl reboot statt bashclub-be" "SYSTEMCTL reboot" "$(PATH=$w/stub2:$PATH BASHCLUB_UPDATES_ROOTFS=ext4 u now)"
+mv "$w/stub/bashclub-be" "$w/bashclub-be.weg"
+has "ohne bashclub-be: systemctl reboot" "SYSTEMCTL reboot" "$(PATH=$w/stub2:$PATH u now)"
+mv "$w/bashclub-be.weg" "$w/stub/bashclub-be"
 echo REBOOT=never >"$w/u.conf"
 has "never meldet nur" "REBOOT=never: nur gemeldet" "$(u reboot-check)"
 rm "$w/need"
