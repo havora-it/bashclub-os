@@ -2,7 +2,7 @@
 
 **bashclub OS:** Debian mit Root auf ZFS, ZFSBootMenu, Boot Environments, Secure Boot. Installer und Live-/Recovery-ISO; Paketquelle `apt.bashclub.org`. Baut auf `bashclub-zfs-kernel` (Kernel mit signierten OpenZFS-Modulen) und `bashclub-zfsbootmenu` (signiertes ZBM-Image).
 
-Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, geführtem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. ISO „bashclub OS“ (Live-System mit Installer). Boot-Environment-Werkzeug mit Probe-Boot, Offline-Installation und Recovery folgen.
+Stand: Installer `bashclub-install` mit Konfiguration, Prüfungen, Trockenlauf, geführtem Assistenten und Installation (UEFI und BIOS, Mirror als Boot-Pool und Datenpools auf VM geprüft). Secure Boot mit MOK-Schlüssel auf VM geprüft. ISO „bashclub OS“ (Live-System mit Installer und Wiederherstellung). Boot Environments mit Probe-Boot (`bashclub-be`); Offline-Installation folgt.
 
 ## bashclub-install
 
@@ -172,12 +172,30 @@ CHANNEL=testing MOK_CERT=<mok.der> APT_PROXY=http://10.91.0.20:3142 iso/build.sh
 
 live-build im Container `debian:<suite>`; `<debs>`: alle unsere Pakete (Kernel und OpenZFS, bashclub-zfsbootmenu bzw. das Paket aus `ZBM_PACKAGE`, die aus `packages/build.sh`). Name, Branding und Zusätze aus `product.env`, für abgeleitete Produkte siehe „Ableiten“. Ergebnis `bashclub-os-<suite>-<kanal>-<version>-<datum>-<uhrzeit UTC>-amd64.iso` (UEFI und BIOS, Secure Boot über Debians shim).
 
-- **Bootmenü** im bashclub-Design: Installieren (Deutsch, Standard nach 5 s), Install (English), Grafik-Kompatibilitätsmodus (`nomodeset`), Speichertest (memtest86+), unter UEFI Firmware-Einstellungen.
+- **Bootmenü** im bashclub-Design: Installieren (Deutsch, Standard nach 5 s), Install (English), Wiederherstellung / Recovery (siehe unten), Grafik-Kompatibilitätsmodus (`nomodeset`), Speichertest (memtest86+), unter UEFI Firmware-Einstellungen.
 - **Live-System:** unser Kernel mit OpenZFS, Netz per DHCP; auf tty1 startet der Assistent in den Markenfarben, auf tty2–6 eine Konsole (`user`/`live`). Vorhandene Pools werden nicht importiert oder eingehängt, bis die Installation bestätigt ist.
 - **Unbeaufsichtigt:** `bashclub.config=<URL>` auf der Kernel-Befehlszeile lädt die Antwortdatei, installiert und schaltet aus.
 - **Secure Boot:** Unser ZFS-Modul lädt erst, wenn der bashclub-Schlüssel eingeschrieben ist. Ist Secure Boot an und der Schlüssel fehlt, bietet der Installer vor dem Assistenten an, ihn vorzumerken (`mokutil --import`). Danach startet der Rechner in den MokManager: Enroll MOK → Continue → Yes → Passwort `bashclub` → Reboot. Das Zertifikat (`MOK_CERT` beim Build) liegt unter `/usr/share/bashclub-install/mok.der`; MokManager (`mmx64.efi`) ergänzt der Hook `9100-mokmanager`, live-build legt ihn nicht ab.
 - **Konsolen:** tty1 Installer, tty2–6 und seriell (`ttyS0`, 115200) Anmeldung als `user` / `live` mit sudo.
 - **Uhrzeit und Paketquellen:** Die Installation stellt die Uhr per NTP (`systemd-timesyncd`) und schreibt sie in die Hardware-Uhr (`hwclock --systohc`). Mit falscher Uhr (leere CMOS-Batterie) lehnt apt die Signaturen ab; der Assistent warnt deshalb schon bei der Netzprüfung, wenn die Uhr nicht gestellt werden kann. Den Schlüssel des bashclub-Repos lädt der Installer per HTTPS von `https://apt.bashclub.org/gpg/bashclub.pub`, ohne Netz nimmt er den von der ISO.
+
+### Wiederherstellung (`bashclub-recovery`)
+
+Eintrag „Wiederherstellung / Recovery“ im Bootmenü der ISO (GRUB unter UEFI, auch mit Secure Boot, Taste `r`; isolinux unter BIOS, Taste `w`): Statt des Installers startet auf tty1 ein geführtes Menü, unabhängig vom Rettungssystem des Providers. Ausführlich mit Abläufen und Testprotokoll: [docs/wiederherstellung.md](docs/wiederherstellung.md).
+
+- **Sprache und Tastatur** zuerst (alle Sprachen des Installers, gilt sofort, auch für Shells).
+- **Platten und Pools anzeigen**; **Pool importieren** schreibbar oder nur lesend, immer `-N -R /mnt`; das Live-System übernimmt die Hostid des Pools (aus dem Label), deshalb kein `-f` und kein Hostid-Wechsel für das installierte System. Danach hängt das Boot Environment (`bootfs`, wählbar) unter `/mnt`, dazu `/home`, `/var/log` usw.
+- **Daten entsperren:** Wiederherstellungsschlüssel vom Ausdruck zeilenweise mit Prüfzeichen (sichtbar, Tippfehler sofort gemeldet, Format ADR 0025), Passphrase verdeckt, oder Clevis/Tang über eine Bindung im System (`RECOVERY_KEY_JWE` in `product.env`). Ist etwas verschlüsselt, weist das Menü darauf hin, dass ohne Schlüssel nichts lesbar ist.
+- **Boot Environments:** anzeigen, anderes als Standard (`bootfs`), zurück auf einen Snapshot als **neues BE (Klon, empfohlen)** oder per `zfs rollback` (nur nach Abtippen des Snapshot-Namens). Der Probe-Zustand auf den ESPs wird dabei gelöscht, damit ZFSBootMenu das gewählte BE startet.
+- **chroot** ins System mit Netz (`/dev`, `/proc`, `/sys`, `/run`, `resolv.conf` des Live-Systems), z. B. für `apt`.
+- **Bootloader neu schreiben:** `bashclub-zbm-update --install` aus dem System (shim, ZFSBootMenu, Speichertest, UEFI-Einträge), für BIOS syslinux und GPT-MBR; ESPs neu formatieren nur nach Abtippen des Bestätigungsworts.
+- **Pool prüfen:** Status, Scrub. **Diagnose:** `tar.gz` mit Platten, Pools, Journal von Live-System und installiertem System, Zustand von `bashclub-be` und Inhalt der ESPs (keine Schlüssel), auf einen USB-Stick, per `scp` oder zum Abholen per SSH.
+- **Netz** (`nmtui`, Prüfung von Gateway und `deb.debian.org`) und **SSH-Zugang** für die Fernwartung über die Konsole des Providers: öffentlicher Schlüssel per Eingabe oder Adresse (z. B. `https://…/user.keys`) für root, oder Einmal-Passwort für den Nutzer `recovery` (sudo). Host-Schlüssel entstehen je Start neu (auf der ISO liegen keine), der Fingerabdruck steht auf dem Schirm; alles liegt im RAM und ist nach dem Neustart weg. Ohne die Wiederherstellung läuft kein sshd, und `user`/`live` kommt nie per SSH herein. `bashclub.recovery.keys=<URL>` auf der Kernel-Zeile öffnet SSH beim Start.
+- **Shell**, **Pools exportieren und neu starten** (unter UEFI per `BootNext` auf die Platte, die ISO darf eingelegt bleiben) bzw. ausschalten.
+
+Dieselben Schritte ohne Rückfrage, per SSH oder in Skripten: `bashclub-recovery status | import [--readonly] POOL | unlock [--recovery-key|--clevis JWE] DATASET` (Schlüssel auf stdin, nie als Argument) `| be list|activate|clone|rollback | boot | scrub | diagnose | ssh on|off | export | reboot | poweroff`. Destruktives braucht `--yes`.
+
+**Abgeleitete Produkte** bekommen die Wiederherstellung mit `iso/build.sh` ohne Änderung (Name, Farben aus `product.env`). Eigene Menüpunkte: `RECOVERY_D=<verzeichnis>` beim Bau, ausführbare Dateien mit `# label: …` bzw. `# label[en]: …`, aufgerufen mit `BASHCLUB_RECOVERY_ROOT=/mnt`, `BASHCLUB_RECOVERY_POOLS` und `BASHCLUB_RECOVERY_LANGUAGE` (z. B. Havora: `chroot "$BASHCLUB_RECOVERY_ROOT" havora unlock --recovery`).
 
 ### Secure Boot: bashclub-Schlüssel einschreiben
 
@@ -211,6 +229,7 @@ PRODUCT_ENV=<produkt>/product.env EXTRA_DEBS=<produkt>/debs INSTALL_DEFAULTS=<pr
 | `ISO_SPLASH`, `ACCENT_COLOR` | Splash des Bootmenüs (SVG 640×480, Platzhalter `@PRODUCT_NAME@` und die von live-build), Akzentfarbe für Auswahl und Fortschritt (GRUB, isolinux) |
 | `INSTALLER_LOGO`, `INSTALLER_BACKTITLE`, `INSTALLER_NEWT_COLORS`, `CONSOLE_PALETTE` | Kopf des Assistenten: Bildmarke als Textgrafik (`\n` trennt Zeilen, `@PRODUCT_NAME@`), Zeile oben links, whiptail-Farben und die Konsolenpalette, die die Markenfarben auf die Farbnamen von whiptail legt (`<index>=<rrggbb>`) |
 | `/usr/share/bashclub/branding.sh` (Branding-Paket, ersetzt `bashclub-branding-default`) | Begrüßung im installierten System: `BRAND_NAME`, `BRAND_ACCENT` und `BRAND_ERROR` (SGR-Parameter, z. B. `38;5;222`), Bildmarke `BRAND_LOGO_1`–`3` (`@A@` Akzent, `@R@` zurücksetzen), `BRAND_SSH_HINT=no` (kein Kasten „sudo bashclub-ssh-keyonly“, wenn das Produkt SSH selbst regelt). Ohne Angabe gelten die bashclub-Werte. |
+| `RECOVERY_D` (Bau), `RECOVERY_KEY_CHECK`, `RECOVERY_KEY_JWE` | Menüpunkte der Wiederherstellung (ausführbare Dateien), Präfix der Prüfzeichen des Ausdrucks, Clevis-Bindungen im System (siehe „Wiederherstellung“) |
 | `ISO_PUBLISHER`, `SOURCES_URL` | Herausgeber im ISO-Kopf, Adresse des Quellcode-Manifests in `SOURCES.txt` (`@CHANNEL@`, `@ISO@`) |
 
 Was bleibt: Paketquelle `apt.bashclub.org` und ihr Schlüssel, der MOK-Schlüssel (ein abgeleitetes ZBM-Image wird mit demselben signiert, ein Wechsel braucht keine neue MOK-Bestätigung), die Pakete `bashclub-*` und `/etc/bashclub/`.
@@ -227,6 +246,8 @@ tests/run-in-container.sh        # pyflakes, shellcheck, pytest in debian:$SUITE
 ```
 
 Geprüft auf einer Proxmox-VM mit sieben Platten (Sandbox, 2026-10-23): Erkennung mit by-id, Plan für Mirror + RAIDZ2; die laufende Systemplatte (`/`, `/boot/efi`) und eine Platte in einem importierten Pool werden auch mit `wipe: true` abgelehnt. Der erste Versuch hatte die Systemplatte nur als „belegt“ erkannt: `lsblk -J` liefert ohne die Spalte NAME eine flache Liste, die Zuordnung läuft jetzt über `PKNAME`.
+
+`test/recovery-vm.sh <iso>` (Proxmox der Sandbox, VMIDs `VMIDS`, Speicher `STORAGE`): Wiederherstellung unter UEFI (über das echte GRUB-Menü) und BIOS (Kernel-Zeile mit `bashclub.recovery.keys`) an einem installierten System mit verschlüsselten Daten und gelöschtem ZFSBootMenu; Ablauf und Ergebnisse in [docs/wiederherstellung.md](docs/wiederherstellung.md).
 
 `test/secureboot-vm.sh` (frische VM, OVMF mit Microsoft-Schlüsseln, Secure Boot an): Der Testschlüssel wird per MokManager eingeschrieben, `test/mokenroll.py` bedient ihn über die serielle Konsole. Danach lädt das signierte OpenZFS-Modul im Live-System, und die Installation läuft durch (Mirror). Das installierte System startet über shim → ZFSBootMenu (MOK) → kexec Debian-Kernel → ZFS-Modul (MOK), mit Lockdown. Ohne NVRAM-Einträge startet es über `EFI/BOOT/BOOTX64.EFI`. Stand 2026-10-23: alle 13 Prüfungen grün. Hinweis: Ein zusätzlich installiertes `zfs-dkms` überdeckt die signierten Module (`updates/dkms` hat Vorrang); das Metapaket `bashclub-zfs-kernel` schließt es deshalb aus.
 
