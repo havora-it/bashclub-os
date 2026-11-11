@@ -14,8 +14,11 @@
 #       bashclub-reboot.timer (alle 15 min, bei window wirksam nur im
 #       Fenster REBOOT_CALENDAR + REBOOT_WINDOW). Neu gestartet wird über
 #       bashclub-be reboot (Reboot-Guard), das Herunterfahren bereitet den
-#       Probe-Boot vor. Läuft gerade apt oder meldet ein Skript aus busy.d
-#       Aktivität, wird es beim nächsten Lauf versucht.
+#       Probe-Boot vor. Ohne Boot Environments (bashclub-be fehlt oder Root
+#       nicht auf ZFS, z. B. Debian auf ext4 als VM) mit systemctl reboot;
+#       Rückweg ist dort der Snapshot des Hypervisors. Läuft gerade apt
+#       oder meldet ein Skript aus busy.d Aktivität, wird es beim nächsten
+#       Lauf versucht.
 #   bashclub-updates postpone <dauer>
 #       Neustart verschieben (z. B. 2h, 1d), höchstens bis zur Frist
 #   bashclub-updates now
@@ -287,11 +290,22 @@ reboot_check() {
 	do_reboot
 }
 
+# Dateisystem von / (BASHCLUB_UPDATES_ROOTFS nur für Tests)
+rootfs() {
+	printf '%s' "${BASHCLUB_UPDATES_ROOTFS:-$(findmnt -n -o FSTYPE / 2>/dev/null || echo unbekannt)}"
+}
+
 do_reboot() {
 	# Zustand in LIB räumt der erste Lauf nach dem Neustart weg; lehnt der
 	# Reboot-Guard ab, bleiben Frist und Ankündigung bestehen
 	notify reboot "Neustart jetzt: $reasons"
-	exec bashclub-be reboot
+	if command -v bashclub-be >/dev/null 2>&1 && [ "$(rootfs)" = zfs ]; then
+		exec bashclub-be reboot
+	fi
+	# Ohne Boot Environments kein Reboot-Guard und kein Probe-Boot: Kernel
+	# und Module kommen von Debian, Rückweg ist der Snapshot des Hypervisors
+	log "Neustart ohne Boot Environments (Root: $(rootfs)): systemctl reboot"
+	exec systemctl reboot
 }
 
 postpone() {
