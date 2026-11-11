@@ -55,3 +55,6 @@ LOGO = _text(_values["INSTALLER_LOGO"], NAME)
 BACKTITLE = _text(_values["INSTALLER_BACKTITLE"], NAME)
 NEWT_COLORS = _values["INSTALLER_NEWT_COLORS"]
 PALETTE = palette(_values["CONSOLE_PALETTE"])
+# Wiederherstellung: Prüfzeichen des Ausdrucks, Clevis-Bindungen im System
+RECOVERY_KEY_CHECK = _values.get("RECOVERY_KEY_CHECK", "havora-recovery")
+RECOVERY_KEY_JWE = _values.get("RECOVERY_KEY_JWE", "").split()
