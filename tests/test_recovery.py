@@ -466,3 +466,17 @@ def test_live_system_has_no_ssh_by_default():
     assert "systemctl mask ssh.service" in hook and "rm -f /etc/ssh/ssh_host_*" in hook
     live = (ROOT / "iso/config/includes.chroot/etc/ssh/sshd_config.d/90-bashclub-live.conf").read_text()
     assert "PasswordAuthentication no" in live and "DenyUsers user" in live
+
+
+def test_bind_mounts_are_slaves_and_unbind_reverses(monkeypatch, tmp_path):
+    """umount nach dem chroot darf nicht ins Live-System zurücklaufen (/dev/pts, /run)."""
+    (tmp_path / "etc").mkdir()
+    system = FakeSystem({("mountpoint", "-q"): (1, "", "")})
+    recovery.bind(system, str(tmp_path), writable=False)
+    for name in ("dev", "proc", "sys", "run"):
+        assert system.ran("mount", "--rbind", f"/{name}", f"{tmp_path}/{name}")
+        assert system.ran("mount", "--make-rslave", f"{tmp_path}/{name}")
+    assert not any("--bind" in c for c in system.calls)
+    system = FakeSystem()
+    recovery.unbind(system, str(tmp_path))
+    assert [c[-1] for c in system.calls if c[0] == "umount"] == [f"{tmp_path}/{n}" for n in ("run", "sys", "proc", "dev")]

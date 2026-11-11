@@ -374,7 +374,10 @@ def rollback(system, snapshot):
 
 # --- chroot -------------------------------------------------------------------------
 
-BINDS = ("dev", "dev/pts", "proc", "sys", "run")
+# rbind und als Sklave: Ein Aus- bzw. Einhängen unter altroot darf nicht zum
+# Live-System zurücklaufen (/ ist „shared“; sonst hängt das umount nach dem
+# chroot /dev/pts und /run des Live-Systems mit aus, gesehen im VM-Test)
+BINDS = ("dev", "proc", "sys", "run")
 
 
 def bind(system, altroot=ALTROOT, writable=True):
@@ -384,7 +387,8 @@ def bind(system, altroot=ALTROOT, writable=True):
         target = f"{altroot}/{name}"
         if system.ok(["mountpoint", "-q", target]):
             continue
-        system.capture(["mount", "--rbind" if name in ("dev", "sys") else "--bind", f"/{name}", target])
+        system.capture(["mount", "--rbind", f"/{name}", target])
+        system.capture(["mount", "--make-rslave", target])
     resolv = Path(f"{altroot}/etc/resolv.conf")
     saved = Path(f"{altroot}/etc/resolv.conf.bashclub-recovery")
     if writable and not saved.exists() and not saved.is_symlink():
@@ -506,7 +510,8 @@ def collect(system, target=STATE, altroot=ALTROOT):
         for boot in ("-1", "0"):
             code, out, err = system.call(["journalctl", "-D", journal, "-b", boot, "--no-pager", "-n", "20000"])
             (work / f"journal-system-boot{boot}.txt").write_text(out or err)
-        system.call(["sh", "-c", 'cp -r "$1"/var/lib/bashclub-be "$1"/var/log/bashclub-be "$2"/ 2>/dev/null; '
+        system.call(["sh", "-c", 'cp -r "$1"/var/lib/bashclub-be "$2"/var-lib-bashclub-be 2>/dev/null; '
+                     'cp -r "$1"/var/log/bashclub-be "$2"/var-log-bashclub-be 2>/dev/null; '
                      'cp "$1"/var/log/apt/history.log "$1"/etc/os-release "$2"/ 2>/dev/null; true', "sh", altroot, str(work)])
         (work / "system.txt").write_text(f"{root}\n")
     mnt = STATE / "esp"

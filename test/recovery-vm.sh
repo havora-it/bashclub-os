@@ -181,7 +181,8 @@ part() { # $1: ovmf|seabios
 		qm start "$vmid"
 		check "Wiederherstellung per Kernel-Zeile: Menü in Markenfarben ($work/recovery-$fw.ppm)" branded "$work/recovery-$fw.ppm"
 	fi
-	live=$(serial "ip -4 -o addr show scope global | awk '{print \$4}' | cut -d/ -f1 | head -n 1" 300 | grep -E '^10\.' | head -n 1)
+	# -color=never: ip kann im Terminal einfärben (Steuerzeichen um die Adresse)
+	live=$(serial "ip -color=never -4 -o addr show scope global" 300 | grep -oE 'inet 10\.[0-9.]+' | cut -d' ' -f2 | head -n 1)
 	echo "       Live-System: $live"
 	check "SSH in die Wiederherstellung von außen ($fw)" reachable "$live"
 	check "Status: kein Pool importiert, Host-Schlüssel nicht die der ISO ($fw)" rec "bashclub-recovery status | grep -q 'Kein Pool importiert' && test \$(ls /etc/ssh/ssh_host_*_key | wc -l) -ge 2 && systemctl is-active -q ssh"
