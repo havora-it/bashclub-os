@@ -75,4 +75,11 @@ Je Firmware: unbeaufsichtigt installieren (Mirror) → `rpool/hv` verschlüsselt
 
 ### Testprotokoll
 
-(folgt)
+**2026-11-11, Lauf 1** (ISO …-20261111-2036, pvebuild, VMs 9520/9521 auf `e2e`):
+- UEFI: Installation, verschlüsselte Daten, Snapshot, ZFSBootMenu gelöscht – OK. Wiederherstellung über das echte GRUB-Menü (Taste `r`): Menü in den Markenfarben, `bashclub.mode=recovery`, SSH per Befehl über die serielle Konsole – OK. Weitere Prüfungen scheiterten am Testskript (Adresse des Live-Systems farbig ausgegeben, behoben).
+- BIOS (Kernel-Zeile mit `bashclub.recovery.keys`): Installation bis Menü in Markenfarben OK, SSH öffnete sich selbst. Von Hand weiter: Status, nur lesend importieren (System unter `/mnt`, Datei da), exportieren, schreibbar importieren (Daten gesperrt gemeldet), falsche Eingabe abgewiesen, BE aus `@vorher` geklont (bootfs), Bootloader mit syslinux auf beiden ESPs neu geschrieben, Diagnose-Archiv vollständig – OK.
+- **Gefunden:** Nach dem chroot hängte das `umount` über die Mount-Propagation `/dev/pts` und `/run` des Live-Systems mit aus (danach `sudo` ohne PTY, sshd startete nicht mehr). Behoben: Bind-Mounts mit `--make-rslave`; Unit-Test dazu.
+
+**Lauf 2** (ISO …-20261111-2140 mit der Korrektur): gestartet, wartet auf die gemeinsame VM-Sperre; Ergebnis folgt.
+
+Nicht getestet: Secure Boot mit der Wiederherstellung (gleicher Kernel und Startweg wie der Installer), Clevis/Tang-Entsperren, Diagnose auf USB-Stick bzw. per scp, Übersetzungen außer Deutsch am Bildschirm.
