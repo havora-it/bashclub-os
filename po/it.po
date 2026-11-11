@@ -191,203 +191,197 @@ msgstr "montato su {path}"
 #: bashclub_install/recovery.py:89
 #, python-brace-format
 msgid "Programm fehlt: {name}"
-msgstr ""
+msgstr "Programma mancante: {name}"
 
 #: bashclub_install/recovery.py:205
 #, python-brace-format
 msgid "Pool {pool} hat kein bootfs (kein Boot-Pool?)"
-msgstr ""
+msgstr "Il pool {pool} non ha bootfs (non è un pool di avvio?)"
 
 #: bashclub_install/recovery.py:208
 #, python-brace-format
 msgid "Unter {path} hängt schon {be}"
-msgstr ""
+msgstr "{be} è già montato in {path}"
 
 #: bashclub_install/recovery.py:254
 #, python-brace-format
 msgid "Zeile {n}: nur 0–9 und a–f, nicht {chars}"
-msgstr ""
+msgstr "Riga {n}: solo 0–9 e a–f, non {chars}"
 
 #: bashclub_install/recovery.py:256
 #, python-brace-format
 msgid "Zeile {n}: {count} Zeichen statt 16 und 2 Prüfzeichen"
-msgstr ""
+msgstr "Riga {n}: {count} caratteri invece di 16 più 2 caratteri di controllo"
 
 #: bashclub_install/recovery.py:258
 #, python-brace-format
 msgid ""
 "Zeile {n}: Prüfzeichen stimmen nicht, bitte mit dem Ausdruck vergleichen"
-msgstr ""
+msgstr "Riga {n}: i caratteri di controllo non corrispondono, confrontare con la stampa"
 
 #: bashclub_install/recovery.py:270
 #, python-brace-format
 msgid ""
 "{count} Zeichen: erwartet 64 (nur Schlüssel) oder 72 (4 Zeilen mit "
 "Prüfzeichen)"
-msgstr ""
+msgstr "{count} caratteri: attesi 64 (solo chiave) o 72 (4 righe con caratteri di controllo)"
 
 #: bashclub_install/recovery.py:278
 msgid "Schlüssel passt nicht"
-msgstr ""
+msgstr "La chiave non corrisponde"
 
 #: bashclub_install/recovery.py:288
 #, python-brace-format
 msgid "{path} nicht lesbar: {error}"
-msgstr ""
+msgstr "{path} non leggibile: {error}"
 
 #: bashclub_install/recovery.py:291
 #, python-brace-format
 msgid "clevis decrypt gescheitert (Tang erreichbar?): {error}"
-msgstr ""
+msgstr "clevis decrypt non riuscito (Tang raggiungibile?): {error}"
 
 #: bashclub_install/recovery.py:360
 #, python-brace-format
 msgid "{be} gibt es schon"
-msgstr ""
+msgstr "{be} esiste già"
 
 #: bashclub_install/recovery.py:428
 #, python-brace-format
 msgid "Keine ESP auf den Platten von {pool}"
-msgstr ""
+msgstr "Nessuna ESP sui dischi di {pool}"
 
 #: bashclub_install/recovery.py:430
 msgid "Erst den Pool schreibbar importieren und das System einhängen"
-msgstr ""
+msgstr "Prima importare il pool in scrittura e montare il sistema"
 
 #: bashclub_install/recovery.py:433
 #, python-brace-format
 msgid "{esp}: FAT32 neu anlegen"
-msgstr ""
+msgstr "{esp}: creazione nuovo FAT32"
 
 #: bashclub_install/recovery.py:437
 #, python-brace-format
 msgid "ZFSBootMenu auf {esps}"
-msgstr ""
+msgstr "ZFSBootMenu su {esps}"
 
 #: bashclub_install/recovery.py:444
 #, python-brace-format
 msgid "{esp}: syslinux für BIOS"
-msgstr ""
+msgstr "{esp}: syslinux per BIOS"
 
 #: bashclub_install/recovery.py:577
 #, python-brace-format
 msgid "{url} nicht ladbar: {error}"
-msgstr ""
+msgstr "Impossibile caricare {url}: {error}"
 
 #: bashclub_install/recovery.py:580
 #, python-brace-format
 msgid "Unter {url} steht kein gültiger SSH-Schlüssel"
-msgstr ""
+msgstr "Nessuna chiave SSH valida in {url}"
 
 #: bashclub_install/recovery.py:693
 msgid "nur lesen"
-msgstr ""
+msgstr "sola lettura"
 
 #: bashclub_install/recovery.py:693
 msgid "schreibbar"
-msgstr ""
+msgstr "scrivibile"
 
 #: bashclub_install/recovery.py:694
 #, python-brace-format
 msgid "Pool {pool}: importiert ({mode}), {health}"
-msgstr ""
+msgstr "Pool {pool}: importato ({mode}), {health}"
 
 #: bashclub_install/recovery.py:697 bashclub_install/recovery.py:781
-#, fuzzy
 msgid "Kein Pool importiert."
-msgstr "Esportare i pool"
+msgstr "Nessun pool importato."
 
 #: bashclub_install/recovery.py:700
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "System {be} unter {path}"
-msgstr "montato su {path}"
+msgstr "Sistema {be} in {path}"
 
 #: bashclub_install/recovery.py:702
 #, python-brace-format
 msgid "Gesperrt: {dataset} (Schlüssel nötig)"
-msgstr ""
+msgstr "Bloccato: {dataset} (chiave necessaria)"
 
 #: bashclub_install/recovery.py:704
 #, python-brace-format
 msgid "SSH offen: {addresses}"
-msgstr ""
+msgstr "SSH aperto: {addresses}"
 
 #: bashclub_install/recovery.py:713
-#, fuzzy
 msgid "Platten und Pools anzeigen"
-msgstr "Dischi per il pool {name}:"
+msgstr "Mostra dischi e pool"
 
 #: bashclub_install/recovery.py:714
-#, fuzzy
 msgid "Pool importieren"
-msgstr "Esportare i pool"
+msgstr "Importa pool"
 
 #: bashclub_install/recovery.py:714
 msgid "Pool exportieren / anderen importieren"
-msgstr ""
+msgstr "Esporta pool / importane un altro"
 
 #: bashclub_install/recovery.py:716
 msgid "Verschlüsselte Daten entsperren"
-msgstr ""
+msgstr "Sblocca dati cifrati"
 
 #: bashclub_install/recovery.py:718
 msgid "Boot Environments: anzeigen, Standard, zurückrollen"
-msgstr ""
+msgstr "Boot Environments: mostra, predefinito, ripristina"
 
 #: bashclub_install/recovery.py:719
 msgid "Shell im installierten System (chroot, mit Netz)"
-msgstr ""
+msgstr "Shell nel sistema installato (chroot, con rete)"
 
 #: bashclub_install/recovery.py:721
 msgid "Bootloader neu schreiben (ESP, ZFSBootMenu, syslinux)"
-msgstr ""
+msgstr "Riscrivi boot loader (ESP, ZFSBootMenu, syslinux)"
 
 #: bashclub_install/recovery.py:723
 msgid "Pool prüfen (Status, Scrub)"
-msgstr ""
+msgstr "Controlla pool (stato, scrub)"
 
 #: bashclub_install/recovery.py:724
 msgid "Diagnose sammeln (USB-Stick, scp)"
-msgstr ""
+msgstr "Raccogli diagnostica (chiavetta USB, scp)"
 
 #: bashclub_install/recovery.py:725
-#, fuzzy
 msgid "Netzwerk einrichten"
-msgstr "Modificare le impostazioni di rete?"
+msgstr "Configura rete"
 
 #: bashclub_install/recovery.py:726
 msgid "SSH-Zugang schließen"
-msgstr ""
+msgstr "Chiudi accesso SSH"
 
 #: bashclub_install/recovery.py:727
 msgid "SSH-Zugang für Fernwartung öffnen"
-msgstr ""
+msgstr "Apri accesso SSH per assistenza remota"
 
 #: bashclub_install/recovery.py:730
 msgid "Shell (Live-System, zurück mit exit)"
-msgstr ""
+msgstr "Shell (sistema live, ritorno con exit)"
 
 #: bashclub_install/recovery.py:731
 msgid "Sprache und Tastatur"
-msgstr ""
+msgstr "Lingua e tastiera"
 
 #: bashclub_install/recovery.py:732
-#, fuzzy
 msgid "Pools exportieren und neu starten"
-msgstr "Esportare i pool"
+msgstr "Esporta pool e riavvia"
 
 #: bashclub_install/recovery.py:733
-#, fuzzy
 msgid "Pools exportieren und ausschalten"
-msgstr "Esportare i pool"
+msgstr "Esporta pool e spegni"
 
 #: bashclub_install/recovery.py:735
 msgid "Wiederherstellung"
-msgstr ""
+msgstr "Ripristino"
 
 #: bashclub_install/recovery.py:752
 msgid "Fehler:"
-msgstr ""
+msgstr "Errore:"
 
 #: bashclub_install/recovery.py:768 bashclub_install/wizard.py:446
 msgid "Tastatur:"
@@ -395,60 +389,56 @@ msgstr "Tastiera:"
 
 #: bashclub_install/recovery.py:783
 msgid "Importierbar:"
-msgstr ""
+msgstr "Importabili:"
 
 #: bashclub_install/recovery.py:790
 #, python-brace-format
 msgid "Importierte Pools ({names}) exportieren?"
-msgstr ""
+msgstr "Esportare i pool importati ({names})?"
 
 #: bashclub_install/recovery.py:799
-#, fuzzy
 msgid "Kein importierbarer Pool gefunden."
-msgstr "nessun disco libero trovato"
+msgstr "Nessun pool importabile trovato."
 
 #: bashclub_install/recovery.py:801
-#, fuzzy
 msgid "Welchen Pool importieren?"
-msgstr "Esportare i pool"
+msgstr "Quale pool importare?"
 
 #: bashclub_install/recovery.py:803
-#, fuzzy
 msgid "Wie importieren?"
-msgstr "Esportare i pool"
+msgstr "Come importare?"
 
 #: bashclub_install/recovery.py:804
 msgid "schreibbar: zurückrollen, Bootloader, chroot mit apt"
-msgstr ""
+msgstr "scrivibile: ripristino, boot loader, chroot con apt"
 
 #: bashclub_install/recovery.py:805
 msgid "nur lesen: nur ansehen und sichern, ändert nichts am Pool"
-msgstr ""
+msgstr "sola lettura: solo consultare e salvare, non modifica il pool"
 
 #: bashclub_install/recovery.py:811
 msgid "Der Pool scheint von einem anderen System benutzt zu werden:"
-msgstr ""
+msgstr "Il pool sembra in uso da un altro sistema:"
 
 #: bashclub_install/recovery.py:812
 msgid ""
 "Nur fortfahren, wenn das installierte System sicher nicht läuft (sonst wird "
 "der Pool beschädigt). Trotzdem importieren (-f)?"
-msgstr ""
+msgstr "Continuare solo se il sistema installato sicuramente non è in esecuzione (altrimenti il pool si danneggia). Importare comunque (-f)?"
 
 #: bashclub_install/recovery.py:816
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Pool {pool} importiert."
-msgstr "Esportare i pool"
+msgstr "Pool {pool} importato."
 
 #: bashclub_install/recovery.py:821
-#, fuzzy
 msgid "Welches Boot Environment einhängen?"
-msgstr "Ambienti di avvio"
+msgstr "Quale Boot Environment montare?"
 
 #: bashclub_install/recovery.py:823
 #, python-brace-format
 msgid "System {be} unter {path} eingehängt."
-msgstr ""
+msgstr "Sistema {be} montato in {path}."
 
 #: bashclub_install/recovery.py:827
 #, python-brace-format
@@ -456,372 +446,365 @@ msgid ""
 "Verschlüsselte Daten: {datasets}. Zum Entsperren braucht es die Passphrase "
 "bzw. den Wiederherstellungsschlüssel (Ausdruck) oder eine erreichbare Tang-"
 "Bindung."
-msgstr ""
+msgstr "Dati cifrati: {datasets}. Per sbloccarli serve la passphrase o la chiave di ripristino (stampa) oppure un binding Tang raggiungibile."
 
 #: bashclub_install/recovery.py:835
 msgid "Nichts gesperrt."
-msgstr ""
+msgstr "Niente di bloccato."
 
 #: bashclub_install/recovery.py:838
 msgid "Welche Daten entsperren?"
-msgstr ""
+msgstr "Quali dati sbloccare?"
 
 #: bashclub_install/recovery.py:839
 msgid "Wiederherstellungsschlüssel (Ausdruck, zeilenweise mit Prüfzeichen)"
-msgstr ""
+msgstr "Chiave di ripristino (stampa, riga per riga con caratteri di controllo)"
 
 #: bashclub_install/recovery.py:840
 msgid "Passphrase bzw. Schlüssel ohne Prüfzeichen (Eingabe verdeckt)"
-msgstr ""
+msgstr "Passphrase o chiave senza caratteri di controllo (input nascosto)"
 
 #: bashclub_install/recovery.py:842
 #, python-brace-format
 msgid "Clevis/Tang: {path} (Netz zum Tang nötig)"
-msgstr ""
+msgstr "Clevis/Tang: {path} (serve la rete verso Tang)"
 
 #: bashclub_install/recovery.py:844
 msgid "Wie entsperren?"
-msgstr ""
+msgstr "Come sbloccare?"
 
 #: bashclub_install/recovery.py:845
 msgid ""
 "Ohne Schlüssel lassen sich verschlüsselte Daten nicht lesen; der "
 "Wiederherstellungsschlüssel steht auf dem Ausdruck."
-msgstr ""
+msgstr "Senza chiave i dati cifrati non sono leggibili; la chiave di ripristino è sulla stampa."
 
 #: bashclub_install/recovery.py:850
 #, python-brace-format
 msgid "Passphrase für {dataset}:"
-msgstr ""
+msgstr "Passphrase per {dataset}:"
 
 #: bashclub_install/recovery.py:854
 msgid "Frage den Tang-Server …"
-msgstr ""
+msgstr "Interrogo il server Tang …"
 
 #: bashclub_install/recovery.py:857
 #, python-brace-format
 msgid "{dataset} entsperrt."
-msgstr ""
+msgstr "{dataset} sbloccato."
 
 #: bashclub_install/recovery.py:862
 #, python-brace-format
 msgid ""
 "Wiederherstellungsschlüssel, Zeile {n} von 4 (16 Zeichen und die 2 "
 "Prüfzeichen dahinter; Leerzeichen egal):"
-msgstr ""
+msgstr "Chiave di ripristino, riga {n} di 4 (16 caratteri e i 2 caratteri di controllo dopo; gli spazi non contano):"
 
 #: bashclub_install/recovery.py:872 bashclub_install/recovery.py:1106
 msgid "Kein Boot-Pool importiert."
-msgstr ""
+msgstr "Nessun pool di avvio importato."
 
 #: bashclub_install/recovery.py:879
-#, fuzzy
 msgid "nur anzeigen"
-msgstr "Creare gli utenti"
+msgstr "solo mostrare"
 
 #: bashclub_install/recovery.py:881
 msgid "anderes Boot Environment als Standard (bootfs)"
-msgstr ""
+msgstr "un altro Boot Environment come predefinito (bootfs)"
 
 #: bashclub_install/recovery.py:882
 msgid "auf einen Snapshot zurück: als neues Boot Environment (empfohlen)"
-msgstr ""
+msgstr "torna a uno Snapshot: come nuovo Boot Environment (consigliato)"
 
 #: bashclub_install/recovery.py:883
 msgid "auf einen Snapshot zurück: zfs rollback (verwirft alles danach)"
-msgstr ""
+msgstr "torna a uno Snapshot: zfs rollback (scarta tutto ciò che segue)"
 
 #: bashclub_install/recovery.py:888
 msgid "Standard beim nächsten Start:"
-msgstr ""
+msgstr "Predefinito al prossimo avvio:"
 
 #: bashclub_install/recovery.py:890
 #, python-brace-format
 msgid "bootfs auf {be} setzen?"
-msgstr ""
+msgstr "Impostare bootfs su {be}?"
 
 #: bashclub_install/recovery.py:892
 #, python-brace-format
 msgid "Beim nächsten Start: {be}"
-msgstr ""
+msgstr "Al prossimo avvio: {be}"
 
 #: bashclub_install/recovery.py:897
 msgid "Keine Snapshots vorhanden."
-msgstr ""
+msgstr "Nessuno Snapshot presente."
 
 #: bashclub_install/recovery.py:898
 msgid "Zurück auf welchen Stand?"
-msgstr ""
+msgstr "Tornare a quale stato?"
 
 #: bashclub_install/recovery.py:900
 #, python-brace-format
 msgid ""
 "{snapshot} als neues Boot Environment klonen und als Standard setzen? Das "
 "bisherige bleibt unverändert."
-msgstr ""
+msgstr "Clonare {snapshot} come nuovo Boot Environment e impostarlo come predefinito? Quello attuale resta invariato."
 
 #: bashclub_install/recovery.py:903
 #, python-brace-format
 msgid "Neues Boot Environment {be}, startet beim nächsten Mal."
-msgstr ""
+msgstr "Nuovo Boot Environment {be}, si avvia la prossima volta."
 
 #: bashclub_install/recovery.py:906
 #, python-brace-format
 msgid ""
 "zfs rollback verwirft alle Änderungen und Snapshots nach {snapshot}.\n"
 "Zum Bestätigen den Namen des Snapshots ({word}) eintippen:"
-msgstr ""
+msgstr "zfs rollback scarta tutte le modifiche e gli Snapshot dopo {snapshot}.\nPer confermare digitare il nome dello Snapshot ({word}):"
 
 #: bashclub_install/recovery.py:910
 msgid "Nicht bestätigt, nichts geändert."
-msgstr ""
+msgstr "Non confermato, nulla modificato."
 
 #: bashclub_install/recovery.py:913
 #, python-brace-format
 msgid "Zurückgerollt auf {snapshot}."
-msgstr ""
+msgstr "Ripristinato a {snapshot}."
 
 #: bashclub_install/recovery.py:917
 msgid "Kein System eingehängt (Pool mit bootfs importieren)."
-msgstr ""
+msgstr "Nessun sistema montato (importare un pool con bootfs)."
 
 #: bashclub_install/recovery.py:919
 #, python-brace-format
 msgid "chroot in {be}; zurück ins Menü mit exit."
-msgstr ""
+msgstr "chroot in {be}; ritorno al menu con exit."
 
 #: bashclub_install/recovery.py:926
 msgid "Erst den Boot-Pool schreibbar importieren."
-msgstr ""
+msgstr "Prima importare il pool di avvio in scrittura."
 
 #: bashclub_install/recovery.py:929
 msgid ""
 "Auch für Legacy-BIOS einrichten (syslinux)? Standard bei Installationen mit "
 "uefi+bios."
-msgstr ""
+msgstr "Configurare anche per BIOS legacy (syslinux)? Predefinito per installazioni con uefi+bios."
 
 #: bashclub_install/recovery.py:932
 msgid "ESPs vorher neu formatieren (nur bei beschädigtem Dateisystem nötig)?"
-msgstr ""
+msgstr "Riformattare prima le ESP (necessario solo con file system danneggiato)?"
 
 #: bashclub_install/recovery.py:934
 #, python-brace-format
 msgid ""
 "Alles auf {esps} wird gelöscht und neu geschrieben. Zum Bestätigen {word} "
 "eintippen:"
-msgstr ""
+msgstr "Tutto su {esps} verrà cancellato e riscritto. Per confermare digitare {word}:"
 
 #: bashclub_install/recovery.py:938
 msgid "Nicht bestätigt, ESPs werden nicht formatiert."
-msgstr ""
+msgstr "Non confermato, le ESP non verranno formattate."
 
 #: bashclub_install/recovery.py:939
 #, python-brace-format
 msgid "ZFSBootMenu auf {esps} neu schreiben?"
-msgstr ""
+msgstr "Riscrivere ZFSBootMenu su {esps}?"
 
 #: bashclub_install/recovery.py:944
 msgid "Bootloader neu geschrieben."
-msgstr ""
+msgstr "Boot loader riscritto."
 
 #: bashclub_install/recovery.py:947
 msgid "Welcher Pool?"
-msgstr ""
+msgstr "Quale pool?"
 
 #: bashclub_install/recovery.py:953
 msgid "Scrub starten (liest alle Daten, läuft im Hintergrund)?"
-msgstr ""
+msgstr "Avviare scrub (legge tutti i dati, gira in background)?"
 
 #: bashclub_install/recovery.py:958
 msgid "Sammle Diagnose …"
-msgstr ""
+msgstr "Raccolgo la diagnostica …"
 
 #: bashclub_install/recovery.py:962
 msgid "per scp auf einen anderen Rechner"
-msgstr ""
+msgstr "via scp su un altro computer"
 
 #: bashclub_install/recovery.py:963
 #, python-brace-format
 msgid "hier lassen ({path}, per SSH abholbar)"
-msgstr ""
+msgstr "lascia qui ({path}, prelevabile via SSH)"
 
 #: bashclub_install/recovery.py:964
 #, python-brace-format
 msgid "Diagnose {name}: wohin?"
-msgstr ""
+msgstr "Diagnostica {name}: dove?"
 
 #: bashclub_install/recovery.py:966
 msgid "Ziel für scp (benutzer@rechner:pfad):"
-msgstr ""
+msgstr "Destinazione per scp (utente@host:percorso):"
 
 #: bashclub_install/recovery.py:969
 msgid "scp gescheitert"
-msgstr ""
+msgstr "scp non riuscito"
 
 #: bashclub_install/recovery.py:970 bashclub_install/recovery.py:972
 #, python-brace-format
 msgid "Kopiert nach {target}."
-msgstr ""
+msgstr "Copiato in {target}."
 
 #: bashclub_install/recovery.py:974
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Liegt unter {path}."
-msgstr "montato su {path}"
+msgstr "Si trova in {path}."
 
 #: bashclub_install/recovery.py:977 bashclub_install/wizard.py:229
 msgid "keine Adresse"
 msgstr "nessun indirizzo"
 
 #: bashclub_install/recovery.py:978
-#, fuzzy
 msgid "keine Default-Route"
-msgstr "un disco"
+msgstr "nessuna route predefinita"
 
 #: bashclub_install/recovery.py:979
-#, fuzzy
 msgid "Netz:"
-msgstr "Rete"
+msgstr "Rete:"
 
 #: bashclub_install/recovery.py:980
 msgid "Verbindung bearbeiten (nmtui: DHCP, feste Adresse, WLAN)"
-msgstr ""
+msgstr "Modifica connessione (nmtui: DHCP, indirizzo statico, Wi-Fi)"
 
 #: bashclub_install/recovery.py:981
 msgid "Verbindung prüfen (Gateway, deb.debian.org)"
-msgstr ""
+msgstr "Verifica connessione (Gateway, deb.debian.org)"
 
 #: bashclub_install/recovery.py:986
 #, python-brace-format
 msgid "Gateway {gw}: erreichbar"
-msgstr ""
+msgstr "Gateway {gw}: raggiungibile"
 
 #: bashclub_install/recovery.py:987
 #, python-brace-format
 msgid "Gateway {gw}: nicht erreichbar"
-msgstr ""
+msgstr "Gateway {gw}: non raggiungibile"
 
 #: bashclub_install/recovery.py:988
 msgid "deb.debian.org: erreichbar"
-msgstr ""
+msgstr "deb.debian.org: raggiungibile"
 
 #: bashclub_install/recovery.py:990
 msgid "deb.debian.org: nicht erreichbar"
-msgstr ""
+msgstr "deb.debian.org: non raggiungibile"
 
 #: bashclub_install/recovery.py:995
 msgid "SSH-Zugang schließen (Schlüssel und Einmal-Passwort entfernen)?"
-msgstr ""
+msgstr "Chiudere l'accesso SSH (rimuovere chiavi e password monouso)?"
 
 #: bashclub_install/recovery.py:999
 msgid "Keine Netzadresse: erst das Netz einrichten."
-msgstr ""
+msgstr "Nessun indirizzo di rete: configurare prima la rete."
 
 #: bashclub_install/recovery.py:1001
 msgid ""
 "Zugang per SSH, nur solange die Wiederherstellung läuft (alles liegt im RAM "
 "und ist nach dem Neustart weg):"
-msgstr ""
+msgstr "Accesso SSH solo finché il ripristino è in esecuzione (tutto è in RAM e sparisce al riavvio):"
 
 #: bashclub_install/recovery.py:1003
 msgid ""
 "öffentlichen Schlüssel von einer Adresse laden (z. B. https://…/user.keys)"
-msgstr ""
+msgstr "carica chiave pubblica da un indirizzo (es. https://…/user.keys)"
 
 #: bashclub_install/recovery.py:1004
 msgid "öffentlichen Schlüssel eintippen bzw. einfügen"
-msgstr ""
+msgstr "digita o incolla una chiave pubblica"
 
 #: bashclub_install/recovery.py:1005
 msgid "Einmal-Passwort für den Nutzer recovery (sudo)"
-msgstr ""
+msgstr "password monouso per l'utente recovery (sudo)"
 
 #: bashclub_install/recovery.py:1008
 msgid "Adresse der Schlüssel:"
-msgstr ""
+msgstr "Indirizzo delle chiavi:"
 
 #: bashclub_install/recovery.py:1009
 #, python-brace-format
 msgid "Lade {url} …"
-msgstr ""
+msgstr "Carico {url} …"
 
 #: bashclub_install/recovery.py:1012
 msgid "Öffentlicher Schlüssel (ssh-ed25519 AAAA…):"
-msgstr ""
+msgstr "Chiave pubblica (ssh-ed25519 AAAA…):"
 
 #: bashclub_install/recovery.py:1014
 msgid "Kein gültiger öffentlicher Schlüssel."
-msgstr ""
+msgstr "Chiave pubblica non valida."
 
 #: bashclub_install/recovery.py:1020
-#, fuzzy
 msgid "SSH offen:"
-msgstr "aperta"
+msgstr "SSH aperto:"
 
 #: bashclub_install/recovery.py:1022
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "Einmal-Passwort für {user}: {password}"
-msgstr "password {password}"
+msgstr "Password monouso per {user}: {password}"
 
 #: bashclub_install/recovery.py:1023
 msgid "Fingerabdrücke des Servers (beim ersten Verbinden vergleichen):"
-msgstr ""
+msgstr "Impronte del server (confrontare alla prima connessione):"
 
 #: bashclub_install/recovery.py:1024
 msgid "Dort weiter mit: sudo bashclub-recovery"
-msgstr ""
+msgstr "Proseguire lì con: sudo bashclub-recovery"
 
 #: bashclub_install/recovery.py:1028
 #, python-brace-format
 msgid ""
 "Shell des Live-Systems; zurück ins Menü mit exit. Pools liegen unter {path}."
-msgstr ""
+msgstr "Shell del sistema live; ritorno al menu con exit. I pool sono in {path}."
 
 #: bashclub_install/recovery.py:1038
 msgid "Weiter mit Enter …"
-msgstr ""
+msgstr "Premere Invio per continuare …"
 
 #: bashclub_install/recovery.py:1041
-#, fuzzy
 msgid "Pools exportieren und neu starten?"
-msgstr "Esportare i pool"
+msgstr "Esportare i pool e riavviare?"
 
 #: bashclub_install/recovery.py:1041
-#, fuzzy
 msgid "Pools exportieren und ausschalten?"
-msgstr "Esportare i pool"
+msgstr "Esportare i pool e spegnere?"
 
 #: bashclub_install/recovery.py:1045
 msgid "Export gescheitert:"
-msgstr ""
+msgstr "Esportazione non riuscita:"
 
 #: bashclub_install/recovery.py:1046
 msgid "Erzwingen (-f)?"
-msgstr ""
+msgstr "Forzare (-f)?"
 
 #: bashclub_install/recovery.py:1049
 msgid "Pools nicht exportiert, bitte in der Shell prüfen."
-msgstr ""
+msgstr "Pool non esportati, controllare nella shell."
 
 #: bashclub_install/recovery.py:1055
-#, fuzzy
 msgid ""
 "Installationsmedium entfernen bzw. im Bootmenü die Platte wählen; mit OK "
 "wird neu gestartet."
-msgstr "Rimuovere il supporto di installazione; OK riavvia il computer."
+msgstr "Rimuovere il supporto di installazione o scegliere il disco nel menu di avvio; OK riavvia."
 
 #: bashclub_install/recovery.py:1063
 msgid "Wiederherstellung von der ISO"
-msgstr ""
+msgstr "Ripristino dalla ISO"
 
 #: bashclub_install/recovery.py:1131
 #, python-brace-format
 msgid "SSH-Schlüssel von {url} nicht ladbar."
-msgstr ""
+msgstr "Impossibile caricare le chiavi SSH da {url}."
 
 #: bashclub_install/recovery.py:1142
 #, python-brace-format
 msgid "Öffne SSH mit den Schlüsseln von {url} …"
-msgstr ""
+msgstr "Apro SSH con le chiavi da {url} …"
 
 #: bashclub_install/secureboot.py:42
 #, python-brace-format
@@ -1423,7 +1406,7 @@ msgstr "nessun riavvio automatico"
 
 #: bashclub_install/wizard.py:686
 msgid "stündlich"
-msgstr ""
+msgstr "ogni ora"
 
 #: bashclub_install/wizard.py:687
 #, python-brace-format
