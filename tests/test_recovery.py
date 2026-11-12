@@ -104,8 +104,9 @@ def test_importable_reads_name_state_status():
 
 def test_import_adopts_hostid_of_pool_instead_of_force():
     system = FakeSystem({
-        ("lsblk", "-Pnpo", "NAME,FSTYPE,LABEL"): 'NAME="/dev/sda1" FSTYPE="vfat" LABEL="ESP"\n'
-                                                  'NAME="/dev/sda2" FSTYPE="zfs_member" LABEL="rpool"\n',
+        ("lsblk", "-Pnpo", "NAME,FSTYPE"): 'NAME="/dev/sda1" FSTYPE="vfat"\nNAME="/dev/sda2" FSTYPE="zfs_member"\n',
+        ("blkid",): "/dev/sdc1\n/dev/sda2\n",
+        ("zdb", "-l", "/dev/sdc1"): "    name: 'tank'\n    hostid: 1\n",
         ("zdb", "-l", "/dev/sda2"): "    name: 'rpool'\n    hostid: 2882400001\n    hostname: 'server'\n"})
     recovery.import_pool(system, "rpool", readonly=True)
     assert system.ran("zgenhostid", "-f", "abcdef01")
@@ -486,3 +487,12 @@ def test_system_survives_output_that_is_not_utf8(tmp_path):
     """Journal und zpool history können ungültiges UTF-8 enthalten (VM-Test: Diagnose brach ab)."""
     code, out, _err = recovery.System(log=str(tmp_path / "log")).call(["sh", "-c", r"printf 'a\337b'"])
     assert code == 0 and out.startswith("a") and out.endswith("b")
+
+
+def test_export_retries_after_unmounting_rest_and_names_holders():
+    system = FakeSystem({("zpool", "list", "-H", "-o", "name,health"): "rpool\tONLINE\n",
+                         ("zpool", "export", "rpool"): (1, "", "cannot export 'rpool': pool is busy"),
+                         ("fuser",): (0, "/mnt: root 123 ..c.. bash", "")})
+    failed = recovery.export_pools(system)
+    assert system.ran("umount", "--recursive", "/mnt")
+    assert failed and "pool is busy" in failed[0][1] and "bash" in failed[0][1]

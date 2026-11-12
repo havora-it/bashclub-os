@@ -155,9 +155,14 @@ def pool_hostid(system, name):
     """Hostid, mit der der Pool zuletzt benutzt wurde (zdb -l einer Partition),
     oder None. Übernimmt das Live-System sie, ist kein -f nötig, und das
     installierte System importiert den Pool danach wie gewohnt."""
-    for dev in block_devices(system, "NAME,FSTYPE,LABEL"):
-        if dev.get("FSTYPE") == "zfs_member" and dev.get("LABEL") == name:
-            found = re.search(r"^\s*hostid:\s*(\d+)\s*$", system.capture(["zdb", "-l", dev["NAME"]], check=False), re.M)
+    # Kandidaten: lsblk (udev) und blkid (liest selbst); im Live-System fehlte
+    # bei lsblk das Label (VM-Test Lauf 3), deshalb zählt der Name im Label von zdb
+    devices = [d["NAME"] for d in block_devices(system, "NAME,FSTYPE") if d.get("FSTYPE") == "zfs_member"]
+    devices += system.capture(["blkid", "-o", "device", "-t", "TYPE=zfs_member"], check=False).split()
+    for dev in dict.fromkeys(devices):
+        label = system.capture(["zdb", "-l", dev], check=False)
+        if re.search(rf"^\s*name:\s*'{re.escape(name)}'\s*$", label, re.M):
+            found = re.search(r"^\s*hostid:\s*(\d+)\s*$", label, re.M)
             if found:
                 return int(found.group(1))
     return None
@@ -175,6 +180,7 @@ def import_pool(system, name, readonly=False, force=False, altroot=ALTROOT):
     hostid = pool_hostid(system, name)
     if hostid:
         adopt_hostid(system, hostid)
+    system.hostid = hostid
     argv = ["zpool", "import", "-N", "-R", altroot, *(["-o", "readonly=on"] if readonly else []),
             *(["-f"] if force else []), name]
     code, _out, err = system.call(argv)
@@ -219,9 +225,16 @@ def export_pools(system, force=False):
     unbind(system)
     failed = []
     for pool in imported(system):
-        code, _out, err = system.call(["zpool", "export", *(["-f"] if force else []), pool.name])
+        argv = ["zpool", "export", *(["-f"] if force else []), pool.name]
+        code, _out, err = system.call(argv)
+        if code != 0 and system.ok(["mountpoint", "-q", ALTROOT]):
+            # Reste unter altroot (Bind-Mounts, Untermounts) zuerst aushängen
+            system.call(["umount", "--recursive", ALTROOT])
+            code, _out, err = system.call(argv)
         if code != 0:
-            failed.append((pool.name, err.strip()))
+            _c, holders, _e = system.call(["fuser", "-vm", ALTROOT])
+            mounts = system.capture(["findmnt", "-R", "-n", "-o", "TARGET,SOURCE", ALTROOT], check=False)
+            failed.append((pool.name, "\n".join(x for x in (err.strip(), holders.strip(), mounts.strip()) if x)))
     return failed
 
 
@@ -407,7 +420,7 @@ def unbind(system, altroot=ALTROOT):
         saved.rename(resolv)
     for name in reversed(BINDS):
         target = f"{altroot}/{name}"
-        if system.ok(["mountpoint", "-q", target]):
+        if system.ok(["mountpoint", "-q", target]) and system.call(["umount", "--recursive", target])[0] != 0:
             system.call(["umount", "--recursive", "--lazy", target])
 
 
@@ -1168,6 +1181,8 @@ def _command(args, system):
     elif args.command == "import":
         import_pool(system, args.pool, args.readonly, args.force)
         print(f"importiert: {args.pool}")
+        hostid = getattr(system, "hostid", None)
+        print(f"Hostid des Pools übernommen: {hostid:08x}" if hostid else "Hostid des Pools unbekannt (Live-System ohne)")
         if not args.no_mount and bootfs(system, args.pool):
             print(f"eingehängt: {mount_system(system, args.pool, args.be)} unter {ALTROOT}")
         for dataset, _fmt in locked(system):

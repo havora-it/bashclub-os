@@ -46,6 +46,8 @@ openssh-server
 clevis
 clevis-tpm2
 tar
+# fuser: wer hält /mnt, wenn der Export scheitert
+psmisc
 nvme-cli
 # Länder- und Tastaturnamen in der Sprache des Assistenten
 iso-codes
