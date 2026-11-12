@@ -176,7 +176,19 @@ def adopt_hostid(system, hostid, sysfs=Path("/sys/module/spl/parameters/spl_host
         pass                        # ältere spl lesen /etc/hostid beim Import
 
 
+def private_altroot(system, altroot=ALTROOT):
+    """altroot als eigenes, privates Dateisystem: Mounts des Pools darunter
+    gelangen nicht in die Mount-Namensräume von Diensten (systemd-udevd,
+    logind, NetworkManager …). Sonst hielten deren Kopien den Pool fest, und
+    zpool export meldete „pool is busy“ (VM-Test Lauf 5)."""
+    if not system.ok(["mountpoint", "-q", altroot]):
+        Path(altroot).mkdir(parents=True, exist_ok=True)
+        system.capture(["mount", "-t", "tmpfs", "-o", "mode=0755,size=1m", "bashclub-recovery", altroot])
+    system.capture(["mount", "--make-private", altroot])
+
+
 def import_pool(system, name, readonly=False, force=False, altroot=ALTROOT):
+    private_altroot(system, altroot)
     hostid = pool_hostid(system, name)
     if hostid:
         adopt_hostid(system, hostid)
@@ -201,8 +213,13 @@ def bootfs(system, pool):
 
 def mounted_root(system, altroot=ALTROOT):
     """Dataset, das unter altroot hängt (das eingehängte Boot Environment)."""
-    out = system.capture(["findmnt", "-n", "-o", "SOURCE,FSTYPE", altroot], check=False).split()
-    return out[0] if len(out) == 2 and out[1] == "zfs" else None
+    # Unter dem BE liegt das private tmpfs (private_altroot): oberstes ZFS zählt
+    found = None
+    for line in system.capture(["findmnt", "-n", "-o", "SOURCE,FSTYPE", altroot], check=False).splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == "zfs":
+            found = parts[0]
+    return found
 
 
 def mount_system(system, pool, be=None, altroot=ALTROOT):

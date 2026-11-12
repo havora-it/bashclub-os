@@ -503,3 +503,14 @@ def test_cli_poweroff_forces_export_after_failure():
                          ("zpool", "export", "rpool"): (1, "", "pool is busy")})
     assert recovery.main(["poweroff"], system=system) == recovery.POWEROFF
     assert system.ran("zpool", "export", "-f", "rpool")
+
+
+def test_import_uses_private_altroot_and_mounted_root_sees_zfs_on_top():
+    system = FakeSystem({("mountpoint", "-q", "/mnt"): (1, "", "")})
+    recovery.import_pool(system, "rpool")
+    assert system.ran("mount", "-t", "tmpfs", "-o", "mode=0755,size=1m", "bashclub-recovery", "/mnt")
+    assert system.calls.index(["mount", "--make-private", "/mnt"]) < system.calls.index(
+        ["zpool", "import", "-N", "-R", "/mnt", "rpool"])
+    stacked = FakeSystem({("findmnt",): "bashclub-recovery tmpfs\nrpool/ROOT/debian zfs\n"})
+    assert recovery.mounted_root(stacked) == "rpool/ROOT/debian"
+    assert recovery.mounted_root(FakeSystem({("findmnt",): "bashclub-recovery tmpfs\n"})) is None

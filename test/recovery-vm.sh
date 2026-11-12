@@ -195,7 +195,7 @@ part() { # $1: ovmf|seabios
 	echo "       Live-System: $live"
 	check "SSH in die Wiederherstellung von außen ($fw)" reachable "$live"
 	check "Status: kein Pool importiert, Host-Schlüssel nicht die der ISO ($fw)" rec "bashclub-recovery status | grep -q 'Kein Pool importiert' && test \$(ls /etc/ssh/ssh_host_*_key | wc -l) -ge 2 && systemctl is-active -q ssh"
-	check "nur lesend importieren, System eingehängt, Datei da, exportieren ($fw)" rec "bashclub-recovery import --readonly rpool && test \$(zpool get -H -o value readonly rpool) = on && test -e /mnt/etc/nach-snapshot && test \$(findmnt -no SOURCE /mnt) = rpool/ROOT/debian && bashclub-recovery export && ! zpool list rpool 2>/dev/null"
+	check "nur lesend importieren, System eingehängt, Datei da, exportieren ($fw)" rec "bashclub-recovery import --readonly rpool && test \$(zpool get -H -o value readonly rpool) = on && test -e /mnt/etc/nach-snapshot && test \$(findmnt -no SOURCE /mnt | tail -n 1) = rpool/ROOT/debian && bashclub-recovery export && ! zpool list rpool 2>/dev/null"
 	check "schreibbar importieren, Daten gesperrt ($fw)" rec "bashclub-recovery import rpool >/run/import.out 2>&1; r=\$?; cat /run/import.out; test \$r = 0 && grep -q 'gesperrt: rpool/hv' /run/import.out && zpool get -H -o value readonly rpool | grep -qx off"
 	check "Hostid des Pools übernommen ($hostid), ohne -f ($fw)" rec "cat /run/import.out; echo live=\$(hostid); test \$(hostid) = $hostid"
 	check "Tippfehler im Ausdruck (Prüfzeichen Zeile 2) abgewiesen ($fw)" rec "printf '%s\n' '$(printed "$key" bad)' | bashclub-recovery unlock --recovery-key rpool/hv 2>&1 | grep -q 'Zeile 2: Prüfzeichen' && test \$(zfs get -H -o value keystatus rpool/hv) = unavailable"
