@@ -80,6 +80,14 @@ Je Firmware: unbeaufsichtigt installieren (Mirror) → `rpool/hv` verschlüsselt
 - BIOS (Kernel-Zeile mit `bashclub.recovery.keys`): Installation bis Menü in Markenfarben OK, SSH öffnete sich selbst. Von Hand weiter: Status, nur lesend importieren (System unter `/mnt`, Datei da), exportieren, schreibbar importieren (Daten gesperrt gemeldet), falsche Eingabe abgewiesen, BE aus `@vorher` geklont (bootfs), Bootloader mit syslinux auf beiden ESPs neu geschrieben, Diagnose-Archiv vollständig – OK.
 - **Gefunden:** Nach dem chroot hängte das `umount` über die Mount-Propagation `/dev/pts` und `/run` des Live-Systems mit aus (danach `sudo` ohne PTY, sshd startete nicht mehr). Behoben: Bind-Mounts mit `--make-rslave`; Unit-Test dazu.
 
-**Lauf 2** (ISO …-20261111-2140 mit der Korrektur): gestartet, wartet auf die gemeinsame VM-Sperre; Ergebnis folgt.
+**Läufe 2–5** (2026-11-12) fanden und behoben:
+- Diagnose brach an Bytes im Journal ab, die kein UTF-8 sind → Ausgaben mit `errors=replace`.
+- Hostid: `lsblk` lieferte im Live-System kein Label → Kandidaten aus `lsblk` und `blkid`, Pool-Name aus dem Label von `zdb -l`.
+- `zpool export` (auch `-f`) meldete „pool is busy“: systemd-logind, NetworkManager, hostnamed und udev-worker hielten in ihren eigenen Mount-Namensräumen Kopien der Pool-Mounts → vor dem Import liegt ein privates tmpfs auf `/mnt`, Mounts darunter gelangen nicht in andere Namensräume. `reboot`/`poweroff` exportieren notfalls mit `-f` und nennen sonst, wer den Pool hält.
+- Einmal eine hängende UEFI-Installation (> 20 min, Lauf 2); der Test wartet jetzt bis 40 min und bricht den Teil mit Bildschirmfoto ab.
+
+**Lauf 6** (2026-11-12, ISO …-20261112-1904, Commit d9c8887): **51 OK, 0 Fehler** (UEFI und BIOS, 13 min). UEFI: Wiederherstellung über das GRUB-Menü, SSH per serieller Konsole, Import ro/rw mit Hostid aus dem Label, Ausdruck mit Tippfehler und fremdem Schlüssel abgewiesen, richtiger Schlüssel entsperrt, BE-Klon, ZFSBootMenu/syslinux und UEFI-Einträge neu, Diagnose ohne Schlüssel, Einmal-Passwort (recovery ja, user nein), SSH geschlossen, Neustart per BootNext („bashclub 1“) ins neue BE, Datei weg, ZBM auf beiden ESPs aktuell, Daten weiter lesbar. BIOS: dasselbe über die Kernel-Zeile (SSH öffnet sich selbst), Ausschalten nach Export, Start von der Platte.
+
+Befund nebenbei (nicht Teil dieses PRs): Im Pool-Label aller Testinstallationen steht dieselbe Hostid `580a1100`, `/etc/hostid` der installierten Systeme weicht davon ab.
 
 Nicht getestet: Secure Boot mit der Wiederherstellung (gleicher Kernel und Startweg wie der Installer), Clevis/Tang-Entsperren, Diagnose auf USB-Stick bzw. per scp, Übersetzungen außer Deutsch am Bildschirm.
