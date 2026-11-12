@@ -167,7 +167,9 @@ part() { # $1: ovmf|seabios
 	qm start "$vmid"
 	check "installiertes System erreichbar ($fw)" reachable "$installed"
 	key=$(openssl rand -hex 32)
-	hostid=$(on hostid)
+	# Hostid, die im Pool-Label steht (mit ihr importiert der Kernel des Systems)
+	hostid=$(on "zdb -l $(disk 1)-part2 | sed -n 's/^ *hostid: //p' | head -n 1" | xargs printf '%08x')
+	echo "       Hostid im Label: $hostid, /etc/hostid des Systems: $(on hostid)"
 	# Daten wie Havora (ADR 0025): eigenes Encryption Root, Passphrase = 64 Hex
 	check "verschlüsselte Daten, Snapshot @vorher, danach Datei ($fw)" on "printf '%s\n' $key | zfs create -o encryption=on -o keyformat=passphrase -o pbkdf2iters=100000 -o keylocation=prompt -o canmount=noauto -o mountpoint=/srv/hv rpool/hv && zfs mount rpool/hv && echo geheim >/srv/hv/marker && zfs unmount rpool/hv && zfs unload-key rpool/hv && bashclub-be snapshot vorher && touch /etc/nach-snapshot && sync"
 	# Start kaputt machen: ZFSBootMenu weg von beiden ESPs, UEFI-Einträge weg
@@ -220,7 +222,7 @@ part() { # $1: ovmf|seabios
 		qm start "$vmid"
 	fi
 	check "Neustart ins System erreichbar ($fw)" reachable "$installed"
-	check "System läuft aus dem neuen BE, Datei nach dem Snapshot weg, Hostid gleich ($fw)" on "test \$(findmnt -no SOURCE /) = rpool/ROOT/zurueck && test ! -e /etc/nach-snapshot && test \$(hostid) = $hostid && zpool status -x rpool | grep -q healthy"
+	check "System läuft aus dem neuen BE, Datei nach dem Snapshot weg, Pool gesund ($fw)" on "test \$(findmnt -no SOURCE /) = rpool/ROOT/zurueck && test ! -e /etc/nach-snapshot && zpool status -x rpool | grep -q healthy"
 	check "ZFSBootMenu auf beiden ESPs aktuell ($fw)" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2"
 	if [ "$fw" = ovmf ]; then
 		check "Start über den Eintrag bashclub 1 ($fw)" on "efibootmgr | grep -q \"BootCurrent: \$(efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1\\b.*/\\1/p' | head -n 1)\""

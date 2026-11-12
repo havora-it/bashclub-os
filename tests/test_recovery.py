@@ -492,7 +492,14 @@ def test_system_survives_output_that_is_not_utf8(tmp_path):
 def test_export_retries_after_unmounting_rest_and_names_holders():
     system = FakeSystem({("zpool", "list", "-H", "-o", "name,health"): "rpool\tONLINE\n",
                          ("zpool", "export", "rpool"): (1, "", "cannot export 'rpool': pool is busy"),
-                         ("fuser",): (0, "/mnt: root 123 ..c.. bash", "")})
+                         ("zfs", "mount"): "rpool/ROOT/debian\t/mnt\n"})
     failed = recovery.export_pools(system)
     assert system.ran("umount", "--recursive", "/mnt")
-    assert failed and "pool is busy" in failed[0][1] and "bash" in failed[0][1]
+    assert failed and "pool is busy" in failed[0][1] and "rpool/ROOT/debian" in failed[0][1]
+
+
+def test_cli_poweroff_forces_export_after_failure():
+    system = FakeSystem({("zpool", "list", "-H", "-o", "name,health"): "rpool\tONLINE\n",
+                         ("zpool", "export", "rpool"): (1, "", "pool is busy")})
+    assert recovery.main(["poweroff"], system=system) == recovery.POWEROFF
+    assert system.ran("zpool", "export", "-f", "rpool")

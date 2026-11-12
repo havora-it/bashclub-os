@@ -232,9 +232,12 @@ def export_pools(system, force=False):
             system.call(["umount", "--recursive", ALTROOT])
             code, _out, err = system.call(argv)
         if code != 0:
-            _c, holders, _e = system.call(["fuser", "-vm", ALTROOT])
-            mounts = system.capture(["findmnt", "-R", "-n", "-o", "TARGET,SOURCE", ALTROOT], check=False)
-            failed.append((pool.name, "\n".join(x for x in (err.strip(), holders.strip(), mounts.strip()) if x)))
+            # Was den Pool noch hält: eingehängte Datasets (auch in anderen
+            # Mount-Namensräumen, z. B. Dienste mit ProtectSystem)
+            mounted = system.capture(["zfs", "mount"], check=False).strip()
+            spaces = system.capture(["sh", "-c", f"grep -l ' {pool.name}[/ ]' /proc/[0-9]*/mountinfo 2>/dev/null | "
+                                     "cut -d/ -f3 | xargs -r ps -o pid=,comm= -p"], check=False).strip()
+            failed.append((pool.name, "\n".join(x for x in (err.strip(), mounted, spaces) if x)))
     return failed
 
 
@@ -1237,6 +1240,10 @@ def _command(args, system):
         print("\n".join(prints))
     elif args.command in ("export", "reboot", "poweroff"):
         failed = export_pools(system)
+        if failed and args.command != "export":
+            # Vor Neustart bzw. Ausschalten lieber erzwungen exportieren als gar nicht
+            print("Export gescheitert, erzwinge (-f):\n" + "\n".join(f"{n}: {e}" for n, e in failed), file=sys.stderr)
+            failed = export_pools(system, force=True)
         if failed:
             raise RecoveryError("; ".join(f"{n}: {e}" for n, e in failed))
         if args.command == "reboot":
