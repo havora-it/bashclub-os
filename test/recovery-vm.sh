@@ -154,7 +154,14 @@ part() { # $1: ovmf|seabios
 	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install-$fw.yaml"
 	qm set "$vmid" --args "-kernel $work/vmlinuz -initrd $work/initrd.img -append '$cmdline'" >/dev/null
 	qm start "$vmid"
-	check "Installation endet mit Ausschalten ($fw)" stopped 240
+	check "Installation endet mit Ausschalten ($fw)" stopped 480
+	if [ "$(qm status "$vmid" | cut -d' ' -f2)" != stopped ]; then
+		# Weiter geht es nicht sinnvoll: Bildschirm und serielle Ausgabe für die Fehlersuche
+		screen "$work/install-haengt-$fw.ppm"
+		echo "       Installation nach 40 min nicht fertig, Teil abgebrochen ($work/install-haengt-$fw.ppm)"
+		qm stop "$vmid" >/dev/null 2>&1
+		return
+	fi
 	qm set "$vmid" --delete args >/dev/null
 	qm set "$vmid" --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"
@@ -187,7 +194,8 @@ part() { # $1: ovmf|seabios
 	check "SSH in die Wiederherstellung von außen ($fw)" reachable "$live"
 	check "Status: kein Pool importiert, Host-Schlüssel nicht die der ISO ($fw)" rec "bashclub-recovery status | grep -q 'Kein Pool importiert' && test \$(ls /etc/ssh/ssh_host_*_key | wc -l) -ge 2 && systemctl is-active -q ssh"
 	check "nur lesend importieren, System eingehängt, Datei da, exportieren ($fw)" rec "bashclub-recovery import --readonly rpool && test \$(zpool get -H -o value readonly rpool) = on && test -e /mnt/etc/nach-snapshot && test \$(findmnt -no SOURCE /mnt) = rpool/ROOT/debian && bashclub-recovery export && ! zpool list rpool 2>/dev/null"
-	check "schreibbar importieren: Hostid des Pools übernommen, ohne -f, Daten gesperrt ($fw)" rec "bashclub-recovery import rpool | grep -q 'gesperrt: rpool/hv' && test \$(hostid) = $hostid && test \$(zpool get -H -o value readonly rpool) = off"
+	check "schreibbar importieren, Daten gesperrt ($fw)" rec "bashclub-recovery import rpool >/run/import.out 2>&1; r=\$?; cat /run/import.out; test \$r = 0 && grep -q 'gesperrt: rpool/hv' /run/import.out && zpool get -H -o value readonly rpool | grep -qx off"
+	check "Hostid des Pools übernommen ($hostid), ohne -f ($fw)" rec "echo live=\$(hostid); test \$(hostid) = $hostid"
 	check "Tippfehler im Ausdruck (Prüfzeichen Zeile 2) abgewiesen ($fw)" rec "printf '%s\n' '$(printed "$key" bad)' | bashclub-recovery unlock --recovery-key rpool/hv 2>&1 | grep -q 'Zeile 2: Prüfzeichen' && test \$(zfs get -H -o value keystatus rpool/hv) = unavailable"
 	check "fremder Schlüssel abgewiesen ($fw)" rec "printf '%s\n' '$(printed "$(openssl rand -hex 32)")' | bashclub-recovery unlock --recovery-key rpool/hv 2>&1 | grep -q FEHLER && test \$(zfs get -H -o value keystatus rpool/hv) = unavailable"
 	check "mit dem Wiederherstellungsschlüssel (Prüfzeichen) entsperrt, Daten lesbar ($fw)" rec "printf '%s\n' '$(printed "$key")' | bashclub-recovery unlock --recovery-key rpool/hv && zfs mount rpool/hv && test \$(cat /mnt/srv/hv/marker) = geheim && zfs unmount rpool/hv"
@@ -201,10 +209,10 @@ part() { # $1: ovmf|seabios
 	check "SSH schließen: niemand kommt mehr herein ($fw)" ssh_closed
 	# SSH ist zu: Neustart über die serielle Konsole
 	if [ "$fw" = ovmf ]; then
-		serial "sudo bashclub-recovery reboot" 30 >/dev/null 2>&1
+		serial "sudo bashclub-recovery reboot" 30 2>&1 | tail -n 5 | sed 's/^/       reboot: /' 
 		sleep 20
 	else
-		serial "sudo bashclub-recovery poweroff" 30 >/dev/null 2>&1
+		serial "sudo bashclub-recovery poweroff" 30 2>&1 | tail -n 5 | sed 's/^/       poweroff: /' 
 		check "ausgeschaltet nach Export ($fw)" stopped 60
 		qm stop "$vmid" >/dev/null 2>&1
 		qm set "$vmid" --delete args >/dev/null

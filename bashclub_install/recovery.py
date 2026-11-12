@@ -82,8 +82,10 @@ class System:
     def call(self, argv, input=None):
         """(Rückgabe, stdout, stderr)"""
         try:
-            result = subprocess.run(argv, input=input, capture_output=True, text=True,
-                                    env={**os.environ, "LC_ALL": "C.UTF-8"})
+            # errors=replace: Journal und zpool history enthalten auch Bytes, die
+            # kein UTF-8 sind (im VM-Test brach die Diagnose daran ab)
+            result = subprocess.run(argv, input=input, capture_output=True, text=True, encoding="utf-8",
+                                    errors="replace", env={**os.environ, "LC_ALL": "C.UTF-8"})
         except FileNotFoundError:
             self._note(argv, "fehlt")
             return 127, "", _("Programm fehlt: {name}").format(name=argv[0])

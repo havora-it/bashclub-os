@@ -480,3 +480,9 @@ def test_bind_mounts_are_slaves_and_unbind_reverses(monkeypatch, tmp_path):
     system = FakeSystem()
     recovery.unbind(system, str(tmp_path))
     assert [c[-1] for c in system.calls if c[0] == "umount"] == [f"{tmp_path}/{n}" for n in ("run", "sys", "proc", "dev")]
+
+
+def test_system_survives_output_that_is_not_utf8(tmp_path):
+    """Journal und zpool history können ungültiges UTF-8 enthalten (VM-Test: Diagnose brach ab)."""
+    code, out, _err = recovery.System(log=str(tmp_path / "log")).call(["sh", "-c", r"printf 'a\337b'"])
+    assert code == 0 and out.startswith("a") and out.endswith("b")
