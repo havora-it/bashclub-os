@@ -24,30 +24,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Platz auf dem Runner
         run: |
-          # Der Runner (Host-Executor) legt je Lauf ein eigenes Arbeitsverzeichnis
-          # act/<hash>/hostexecutor an. Bricht ein Lauf hart ab (Runner neu
-          # gestartet, VM weg), bleiben ISO, Pakete und Quellen darin liegen und
-          # füllen die Platte, bis jeder ISO-Bau scheitert (seit 11.11.2026:
-          # „not enough free space in /var/cache/apt/archives“, „xorriso: Image
-          # size exceeds free space“). Liegengebliebene Bauergebnisse früherer
-          # bashclub-os-Läufe (älter als 12 h, ein Lauf dauert unter 2 h) entfernen.
-          act=$(dirname "$(dirname "$GITHUB_WORKSPACE")")
-          for dir in "$act"/*/hostexecutor; do
-            [ "$dir" = "$GITHUB_WORKSPACE" ] && continue
-            grep -qs 'bashclub/bashclub-os' "$dir/.git/config" || continue
-            [ -n "$(find "$dir" -maxdepth 0 -mmin +720)" ] || continue
-            echo "Entferne Bauergebnisse in $dir"
-            rm -rf "$dir/.out" "$dir/.pack" "$dir/.debs" "$dir/.own" "$dir/.sources" \
-              "$dir/.ci" "$dir/.ci-tools" "$dir"/.sources-*
-          done
-          df -h "$GITHUB_WORKSPACE"
-          # Bau braucht etwa 3 GB Chroot, 1,2 GB ISO, dazu Pakete und Quellen
-          free=$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print int($4 / 1048576)}')
-          if [ "$free" -lt 15 ]; then
-            echo "Nur $free GB frei auf dem Runner, ISO-Bau braucht mindestens 15 GB. Größte Verzeichnisse:"
-            du -xsh "$act"/* /var/tmp /tmp 2>/dev/null | sort -h | tail -10
+          # Der ISO-Bau braucht etwa 3 GB Chroot, 1,2 GB ISO, dazu Pakete und
+          # Quellen. Ist die Platte des Runners voll, scheitert er sonst erst
+          # nach Minuten mit „not enough free space in /var/cache/apt/archives“
+          # oder „xorriso: Image size exceeds free space“ (so seit 11.11.2026).
+          # Früh abbrechen und zeigen, was den Platz belegt; aufräumen ist
+          # Sache des Runner-Betriebs, nicht dieses Jobs (andere Jobs teilen
+          # sich Podman-Speicher und /var/tmp).
+          df -h / /var/lib/containers /var/tmp
+          free=$(df -Pk /var/lib/containers | awk 'NR==2 {print int($4 / 1048576)}')
+          if [ "$free" -lt 10 ]; then
+            echo "::error::Nur $free GB frei auf dem Runner, der ISO-Bau braucht mindestens 10 GB"
+            du -xsh /var/tmp /tmp /var/lib/containers /var/lib/forgejo-runner /root/.cache 2>/dev/null | sort -h
             podman system df 2>/dev/null || true
-            podman ps -a --format '{{.ID}} {{.Status}} {{.Image}} {{.Command}}' 2>/dev/null | head -20 || true
             exit 1
           fi
       - name: CI-Skripte
@@ -197,10 +186,3 @@ jobs:
           PULP_USER: ${{ secrets.PULP_USER }}
           PULP_PASSWORD: ${{ secrets.PULP_PASSWORD }}
         run: python3 .ci/ci/sources.py prune
-      - name: Bauergebnisse aufräumen
-        if: always()
-        run: |
-          # ISO, Pakete und Quellen sind veröffentlicht oder der Lauf ist
-          # gescheitert: nichts davon auf dem Runner liegen lassen
-          rm -rf .out .pack .debs .own .sources .ci-tools .sources-*
-          df -h .
