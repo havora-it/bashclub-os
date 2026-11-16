@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-11-05 22:56+0100\n"
+"POT-Creation-Date: 2026-11-11 21:29+0100\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -13,27 +13,27 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: bashclub_install/cli.py:77
+#: bashclub_install/cli.py:79
 msgid "Assistent abgebrochen."
 msgstr "Installatie afgebroken."
 
-#: bashclub_install/cli.py:78
+#: bashclub_install/cli.py:80
 msgid "Zurück in den Assistenten? (Nein: Shell, zurück mit exit)"
 msgstr "Terug naar de wizard? (Nee: shell, terug met exit)"
 
-#: bashclub_install/cli.py:90
+#: bashclub_install/cli.py:92
 msgid "Installation fehlgeschlagen:"
 msgstr "Installatie mislukt:"
 
-#: bashclub_install/cli.py:91
+#: bashclub_install/cli.py:93
 msgid "Shell öffnen? (Nein: Assistent erneut)"
 msgstr "Shell openen? (Nee: installatie opnieuw)"
 
-#: bashclub_install/cli.py:94
+#: bashclub_install/cli.py:96
 msgid "Installation abgeschlossen."
 msgstr "Installatie voltooid."
 
-#: bashclub_install/cli.py:95
+#: bashclub_install/cli.py:97
 msgid "Installationsmedium entfernen; mit OK wird neu gestartet."
 msgstr "Verwijder het installatiemedium; OK start de computer opnieuw."
 
@@ -188,6 +188,624 @@ msgstr "Datasets buiten de boot-omgevingen: {paths}"
 #, python-brace-format
 msgid "eingehängt unter {path}"
 msgstr "aangekoppeld op {path}"
+
+#: bashclub_install/recovery.py:89
+#, python-brace-format
+msgid "Programm fehlt: {name}"
+msgstr "Programma ontbreekt: {name}"
+
+#: bashclub_install/recovery.py:205
+#, python-brace-format
+msgid "Pool {pool} hat kein bootfs (kein Boot-Pool?)"
+msgstr "Pool {pool} heeft geen bootfs (geen boot-pool?)"
+
+#: bashclub_install/recovery.py:208
+#, python-brace-format
+msgid "Unter {path} hängt schon {be}"
+msgstr "{be} is al aangekoppeld op {path}"
+
+#: bashclub_install/recovery.py:254
+#, python-brace-format
+msgid "Zeile {n}: nur 0–9 und a–f, nicht {chars}"
+msgstr "Regel {n}: alleen 0–9 en a–f, niet {chars}"
+
+#: bashclub_install/recovery.py:256
+#, python-brace-format
+msgid "Zeile {n}: {count} Zeichen statt 16 und 2 Prüfzeichen"
+msgstr "Regel {n}: {count} tekens in plaats van 16 plus 2 controletekens"
+
+#: bashclub_install/recovery.py:258
+#, python-brace-format
+msgid ""
+"Zeile {n}: Prüfzeichen stimmen nicht, bitte mit dem Ausdruck vergleichen"
+msgstr "Regel {n}: controletekens kloppen niet, vergelijk met de afdruk"
+
+#: bashclub_install/recovery.py:270
+#, python-brace-format
+msgid ""
+"{count} Zeichen: erwartet 64 (nur Schlüssel) oder 72 (4 Zeilen mit "
+"Prüfzeichen)"
+msgstr "{count} tekens: verwacht 64 (alleen sleutel) of 72 (4 regels met controletekens)"
+
+#: bashclub_install/recovery.py:278
+msgid "Schlüssel passt nicht"
+msgstr "Sleutel klopt niet"
+
+#: bashclub_install/recovery.py:288
+#, python-brace-format
+msgid "{path} nicht lesbar: {error}"
+msgstr "{path} niet leesbaar: {error}"
+
+#: bashclub_install/recovery.py:291
+#, python-brace-format
+msgid "clevis decrypt gescheitert (Tang erreichbar?): {error}"
+msgstr "clevis decrypt mislukt (Tang bereikbaar?): {error}"
+
+#: bashclub_install/recovery.py:360
+#, python-brace-format
+msgid "{be} gibt es schon"
+msgstr "{be} bestaat al"
+
+#: bashclub_install/recovery.py:428
+#, python-brace-format
+msgid "Keine ESP auf den Platten von {pool}"
+msgstr "Geen ESP op de schijven van {pool}"
+
+#: bashclub_install/recovery.py:430
+msgid "Erst den Pool schreibbar importieren und das System einhängen"
+msgstr "Importeer eerst de pool schrijfbaar en koppel het systeem aan"
+
+#: bashclub_install/recovery.py:433
+#, python-brace-format
+msgid "{esp}: FAT32 neu anlegen"
+msgstr "{esp}: nieuw FAT32 aanmaken"
+
+#: bashclub_install/recovery.py:437
+#, python-brace-format
+msgid "ZFSBootMenu auf {esps}"
+msgstr "ZFSBootMenu op {esps}"
+
+#: bashclub_install/recovery.py:444
+#, python-brace-format
+msgid "{esp}: syslinux für BIOS"
+msgstr "{esp}: syslinux voor BIOS"
+
+#: bashclub_install/recovery.py:577
+#, python-brace-format
+msgid "{url} nicht ladbar: {error}"
+msgstr "{url} niet te laden: {error}"
+
+#: bashclub_install/recovery.py:580
+#, python-brace-format
+msgid "Unter {url} steht kein gültiger SSH-Schlüssel"
+msgstr "Geen geldige SSH-sleutel op {url}"
+
+#: bashclub_install/recovery.py:693
+msgid "nur lesen"
+msgstr "alleen lezen"
+
+#: bashclub_install/recovery.py:693
+msgid "schreibbar"
+msgstr "schrijfbaar"
+
+#: bashclub_install/recovery.py:694
+#, python-brace-format
+msgid "Pool {pool}: importiert ({mode}), {health}"
+msgstr "Pool {pool}: geïmporteerd ({mode}), {health}"
+
+#: bashclub_install/recovery.py:697 bashclub_install/recovery.py:781
+msgid "Kein Pool importiert."
+msgstr "Geen pool geïmporteerd."
+
+#: bashclub_install/recovery.py:700
+#, python-brace-format
+msgid "System {be} unter {path}"
+msgstr "Systeem {be} op {path}"
+
+#: bashclub_install/recovery.py:702
+#, python-brace-format
+msgid "Gesperrt: {dataset} (Schlüssel nötig)"
+msgstr "Vergrendeld: {dataset} (sleutel nodig)"
+
+#: bashclub_install/recovery.py:704
+#, python-brace-format
+msgid "SSH offen: {addresses}"
+msgstr "SSH open: {addresses}"
+
+#: bashclub_install/recovery.py:713
+msgid "Platten und Pools anzeigen"
+msgstr "Schijven en pools tonen"
+
+#: bashclub_install/recovery.py:714
+msgid "Pool importieren"
+msgstr "Pool importeren"
+
+#: bashclub_install/recovery.py:714
+msgid "Pool exportieren / anderen importieren"
+msgstr "Pool exporteren / andere importeren"
+
+#: bashclub_install/recovery.py:716
+msgid "Verschlüsselte Daten entsperren"
+msgstr "Versleutelde gegevens ontgrendelen"
+
+#: bashclub_install/recovery.py:718
+msgid "Boot Environments: anzeigen, Standard, zurückrollen"
+msgstr "Boot Environments: tonen, standaard, terugdraaien"
+
+#: bashclub_install/recovery.py:719
+msgid "Shell im installierten System (chroot, mit Netz)"
+msgstr "Shell in het geïnstalleerde systeem (chroot, met netwerk)"
+
+#: bashclub_install/recovery.py:721
+msgid "Bootloader neu schreiben (ESP, ZFSBootMenu, syslinux)"
+msgstr "Bootloader opnieuw schrijven (ESP, ZFSBootMenu, syslinux)"
+
+#: bashclub_install/recovery.py:723
+msgid "Pool prüfen (Status, Scrub)"
+msgstr "Pool controleren (status, scrub)"
+
+#: bashclub_install/recovery.py:724
+msgid "Diagnose sammeln (USB-Stick, scp)"
+msgstr "Diagnose verzamelen (USB-stick, scp)"
+
+#: bashclub_install/recovery.py:725
+msgid "Netzwerk einrichten"
+msgstr "Netwerk instellen"
+
+#: bashclub_install/recovery.py:726
+msgid "SSH-Zugang schließen"
+msgstr "SSH-toegang sluiten"
+
+#: bashclub_install/recovery.py:727
+msgid "SSH-Zugang für Fernwartung öffnen"
+msgstr "SSH-toegang openen voor beheer op afstand"
+
+#: bashclub_install/recovery.py:730
+msgid "Shell (Live-System, zurück mit exit)"
+msgstr "Shell (live-systeem, terug met exit)"
+
+#: bashclub_install/recovery.py:731
+msgid "Sprache und Tastatur"
+msgstr "Taal en toetsenbord"
+
+#: bashclub_install/recovery.py:732
+msgid "Pools exportieren und neu starten"
+msgstr "Pools exporteren en herstarten"
+
+#: bashclub_install/recovery.py:733
+msgid "Pools exportieren und ausschalten"
+msgstr "Pools exporteren en uitschakelen"
+
+#: bashclub_install/recovery.py:735
+msgid "Wiederherstellung"
+msgstr "Herstel"
+
+#: bashclub_install/recovery.py:752
+msgid "Fehler:"
+msgstr "Fout:"
+
+#: bashclub_install/recovery.py:768 bashclub_install/wizard.py:446
+msgid "Tastatur:"
+msgstr "Toetsenbord:"
+
+#: bashclub_install/recovery.py:783
+msgid "Importierbar:"
+msgstr "Importeerbaar:"
+
+#: bashclub_install/recovery.py:790
+#, python-brace-format
+msgid "Importierte Pools ({names}) exportieren?"
+msgstr "Geïmporteerde pools ({names}) exporteren?"
+
+#: bashclub_install/recovery.py:799
+msgid "Kein importierbarer Pool gefunden."
+msgstr "Geen importeerbare pool gevonden."
+
+#: bashclub_install/recovery.py:801
+msgid "Welchen Pool importieren?"
+msgstr "Welke pool importeren?"
+
+#: bashclub_install/recovery.py:803
+msgid "Wie importieren?"
+msgstr "Hoe importeren?"
+
+#: bashclub_install/recovery.py:804
+msgid "schreibbar: zurückrollen, Bootloader, chroot mit apt"
+msgstr "schrijfbaar: terugdraaien, bootloader, chroot met apt"
+
+#: bashclub_install/recovery.py:805
+msgid "nur lesen: nur ansehen und sichern, ändert nichts am Pool"
+msgstr "alleen lezen: alleen bekijken en veiligstellen, wijzigt niets aan de pool"
+
+#: bashclub_install/recovery.py:811
+msgid "Der Pool scheint von einem anderen System benutzt zu werden:"
+msgstr "De pool lijkt door een ander systeem gebruikt te worden:"
+
+#: bashclub_install/recovery.py:812
+msgid ""
+"Nur fortfahren, wenn das installierte System sicher nicht läuft (sonst wird "
+"der Pool beschädigt). Trotzdem importieren (-f)?"
+msgstr "Ga alleen verder als het geïnstalleerde systeem zeker niet draait (anders raakt de pool beschadigd). Toch importeren (-f)?"
+
+#: bashclub_install/recovery.py:816
+#, python-brace-format
+msgid "Pool {pool} importiert."
+msgstr "Pool {pool} geïmporteerd."
+
+#: bashclub_install/recovery.py:821
+msgid "Welches Boot Environment einhängen?"
+msgstr "Welk Boot Environment aankoppelen?"
+
+#: bashclub_install/recovery.py:823
+#, python-brace-format
+msgid "System {be} unter {path} eingehängt."
+msgstr "Systeem {be} aangekoppeld op {path}."
+
+#: bashclub_install/recovery.py:827
+#, python-brace-format
+msgid ""
+"Verschlüsselte Daten: {datasets}. Zum Entsperren braucht es die Passphrase "
+"bzw. den Wiederherstellungsschlüssel (Ausdruck) oder eine erreichbare Tang-"
+"Bindung."
+msgstr "Versleutelde gegevens: {datasets}. Ontgrendelen vereist de wachtwoordzin of de herstelsleutel (afdruk) of een bereikbare Tang-binding."
+
+#: bashclub_install/recovery.py:835
+msgid "Nichts gesperrt."
+msgstr "Niets vergrendeld."
+
+#: bashclub_install/recovery.py:838
+msgid "Welche Daten entsperren?"
+msgstr "Welke gegevens ontgrendelen?"
+
+#: bashclub_install/recovery.py:839
+msgid "Wiederherstellungsschlüssel (Ausdruck, zeilenweise mit Prüfzeichen)"
+msgstr "Herstelsleutel (afdruk, regel voor regel met controletekens)"
+
+#: bashclub_install/recovery.py:840
+msgid "Passphrase bzw. Schlüssel ohne Prüfzeichen (Eingabe verdeckt)"
+msgstr "Wachtwoordzin of sleutel zonder controletekens (verborgen invoer)"
+
+#: bashclub_install/recovery.py:842
+#, python-brace-format
+msgid "Clevis/Tang: {path} (Netz zum Tang nötig)"
+msgstr "Clevis/Tang: {path} (netwerk naar Tang nodig)"
+
+#: bashclub_install/recovery.py:844
+msgid "Wie entsperren?"
+msgstr "Hoe ontgrendelen?"
+
+#: bashclub_install/recovery.py:845
+msgid ""
+"Ohne Schlüssel lassen sich verschlüsselte Daten nicht lesen; der "
+"Wiederherstellungsschlüssel steht auf dem Ausdruck."
+msgstr "Zonder sleutel zijn versleutelde gegevens niet leesbaar; de herstelsleutel staat op de afdruk."
+
+#: bashclub_install/recovery.py:850
+#, python-brace-format
+msgid "Passphrase für {dataset}:"
+msgstr "Wachtwoordzin voor {dataset}:"
+
+#: bashclub_install/recovery.py:854
+msgid "Frage den Tang-Server …"
+msgstr "Tang-server wordt bevraagd …"
+
+#: bashclub_install/recovery.py:857
+#, python-brace-format
+msgid "{dataset} entsperrt."
+msgstr "{dataset} ontgrendeld."
+
+#: bashclub_install/recovery.py:862
+#, python-brace-format
+msgid ""
+"Wiederherstellungsschlüssel, Zeile {n} von 4 (16 Zeichen und die 2 "
+"Prüfzeichen dahinter; Leerzeichen egal):"
+msgstr "Herstelsleutel, regel {n} van 4 (16 tekens en de 2 controletekens erachter; spaties maken niet uit):"
+
+#: bashclub_install/recovery.py:872 bashclub_install/recovery.py:1106
+msgid "Kein Boot-Pool importiert."
+msgstr "Geen boot-pool geïmporteerd."
+
+#: bashclub_install/recovery.py:879
+msgid "nur anzeigen"
+msgstr "alleen tonen"
+
+#: bashclub_install/recovery.py:881
+msgid "anderes Boot Environment als Standard (bootfs)"
+msgstr "ander Boot Environment als standaard (bootfs)"
+
+#: bashclub_install/recovery.py:882
+msgid "auf einen Snapshot zurück: als neues Boot Environment (empfohlen)"
+msgstr "terug naar een Snapshot: als nieuw Boot Environment (aanbevolen)"
+
+#: bashclub_install/recovery.py:883
+msgid "auf einen Snapshot zurück: zfs rollback (verwirft alles danach)"
+msgstr "terug naar een Snapshot: zfs rollback (verwerpt alles daarna)"
+
+#: bashclub_install/recovery.py:888
+msgid "Standard beim nächsten Start:"
+msgstr "Standaard bij volgende start:"
+
+#: bashclub_install/recovery.py:890
+#, python-brace-format
+msgid "bootfs auf {be} setzen?"
+msgstr "bootfs op {be} zetten?"
+
+#: bashclub_install/recovery.py:892
+#, python-brace-format
+msgid "Beim nächsten Start: {be}"
+msgstr "Bij volgende start: {be}"
+
+#: bashclub_install/recovery.py:897
+msgid "Keine Snapshots vorhanden."
+msgstr "Geen Snapshots aanwezig."
+
+#: bashclub_install/recovery.py:898
+msgid "Zurück auf welchen Stand?"
+msgstr "Terug naar welke stand?"
+
+#: bashclub_install/recovery.py:900
+#, python-brace-format
+msgid ""
+"{snapshot} als neues Boot Environment klonen und als Standard setzen? Das "
+"bisherige bleibt unverändert."
+msgstr "{snapshot} klonen als nieuw Boot Environment en als standaard instellen? Het huidige blijft ongewijzigd."
+
+#: bashclub_install/recovery.py:903
+#, python-brace-format
+msgid "Neues Boot Environment {be}, startet beim nächsten Mal."
+msgstr "Nieuw Boot Environment {be}, start de volgende keer."
+
+#: bashclub_install/recovery.py:906
+#, python-brace-format
+msgid ""
+"zfs rollback verwirft alle Änderungen und Snapshots nach {snapshot}.\n"
+"Zum Bestätigen den Namen des Snapshots ({word}) eintippen:"
+msgstr "zfs rollback verwerpt alle wijzigingen en Snapshots na {snapshot}.\nTyp de naam van de Snapshot ({word}) om te bevestigen:"
+
+#: bashclub_install/recovery.py:910
+msgid "Nicht bestätigt, nichts geändert."
+msgstr "Niet bevestigd, niets gewijzigd."
+
+#: bashclub_install/recovery.py:913
+#, python-brace-format
+msgid "Zurückgerollt auf {snapshot}."
+msgstr "Teruggedraaid naar {snapshot}."
+
+#: bashclub_install/recovery.py:917
+msgid "Kein System eingehängt (Pool mit bootfs importieren)."
+msgstr "Geen systeem aangekoppeld (importeer een pool met bootfs)."
+
+#: bashclub_install/recovery.py:919
+#, python-brace-format
+msgid "chroot in {be}; zurück ins Menü mit exit."
+msgstr "chroot in {be}; terug naar het menu met exit."
+
+#: bashclub_install/recovery.py:926
+msgid "Erst den Boot-Pool schreibbar importieren."
+msgstr "Importeer eerst de boot-pool schrijfbaar."
+
+#: bashclub_install/recovery.py:929
+msgid ""
+"Auch für Legacy-BIOS einrichten (syslinux)? Standard bei Installationen mit "
+"uefi+bios."
+msgstr "Ook voor legacy BIOS instellen (syslinux)? Standaard bij installaties met uefi+bios."
+
+#: bashclub_install/recovery.py:932
+msgid "ESPs vorher neu formatieren (nur bei beschädigtem Dateisystem nötig)?"
+msgstr "ESP's eerst opnieuw formatteren (alleen nodig bij beschadigd bestandssysteem)?"
+
+#: bashclub_install/recovery.py:934
+#, python-brace-format
+msgid ""
+"Alles auf {esps} wird gelöscht und neu geschrieben. Zum Bestätigen {word} "
+"eintippen:"
+msgstr "Alles op {esps} wordt gewist en opnieuw geschreven. Typ {word} om te bevestigen:"
+
+#: bashclub_install/recovery.py:938
+msgid "Nicht bestätigt, ESPs werden nicht formatiert."
+msgstr "Niet bevestigd, ESP's worden niet geformatteerd."
+
+#: bashclub_install/recovery.py:939
+#, python-brace-format
+msgid "ZFSBootMenu auf {esps} neu schreiben?"
+msgstr "ZFSBootMenu op {esps} opnieuw schrijven?"
+
+#: bashclub_install/recovery.py:944
+msgid "Bootloader neu geschrieben."
+msgstr "Bootloader opnieuw geschreven."
+
+#: bashclub_install/recovery.py:947
+msgid "Welcher Pool?"
+msgstr "Welke pool?"
+
+#: bashclub_install/recovery.py:953
+msgid "Scrub starten (liest alle Daten, läuft im Hintergrund)?"
+msgstr "Scrub starten (leest alle gegevens, draait op de achtergrond)?"
+
+#: bashclub_install/recovery.py:958
+msgid "Sammle Diagnose …"
+msgstr "Diagnose verzamelen …"
+
+#: bashclub_install/recovery.py:962
+msgid "per scp auf einen anderen Rechner"
+msgstr "via scp naar een andere computer"
+
+#: bashclub_install/recovery.py:963
+#, python-brace-format
+msgid "hier lassen ({path}, per SSH abholbar)"
+msgstr "hier laten ({path}, op te halen via SSH)"
+
+#: bashclub_install/recovery.py:964
+#, python-brace-format
+msgid "Diagnose {name}: wohin?"
+msgstr "Diagnose {name}: waarheen?"
+
+#: bashclub_install/recovery.py:966
+msgid "Ziel für scp (benutzer@rechner:pfad):"
+msgstr "Doel voor scp (gebruiker@host:pad):"
+
+#: bashclub_install/recovery.py:969
+msgid "scp gescheitert"
+msgstr "scp mislukt"
+
+#: bashclub_install/recovery.py:970 bashclub_install/recovery.py:972
+#, python-brace-format
+msgid "Kopiert nach {target}."
+msgstr "Gekopieerd naar {target}."
+
+#: bashclub_install/recovery.py:974
+#, python-brace-format
+msgid "Liegt unter {path}."
+msgstr "Staat onder {path}."
+
+#: bashclub_install/recovery.py:977 bashclub_install/wizard.py:229
+msgid "keine Adresse"
+msgstr "geen adres"
+
+#: bashclub_install/recovery.py:978
+msgid "keine Default-Route"
+msgstr "geen standaardroute"
+
+#: bashclub_install/recovery.py:979
+msgid "Netz:"
+msgstr "Netwerk:"
+
+#: bashclub_install/recovery.py:980
+msgid "Verbindung bearbeiten (nmtui: DHCP, feste Adresse, WLAN)"
+msgstr "Verbinding bewerken (nmtui: DHCP, vast adres, wifi)"
+
+#: bashclub_install/recovery.py:981
+msgid "Verbindung prüfen (Gateway, deb.debian.org)"
+msgstr "Verbinding controleren (Gateway, deb.debian.org)"
+
+#: bashclub_install/recovery.py:986
+#, python-brace-format
+msgid "Gateway {gw}: erreichbar"
+msgstr "Gateway {gw}: bereikbaar"
+
+#: bashclub_install/recovery.py:987
+#, python-brace-format
+msgid "Gateway {gw}: nicht erreichbar"
+msgstr "Gateway {gw}: niet bereikbaar"
+
+#: bashclub_install/recovery.py:988
+msgid "deb.debian.org: erreichbar"
+msgstr "deb.debian.org: bereikbaar"
+
+#: bashclub_install/recovery.py:990
+msgid "deb.debian.org: nicht erreichbar"
+msgstr "deb.debian.org: niet bereikbaar"
+
+#: bashclub_install/recovery.py:995
+msgid "SSH-Zugang schließen (Schlüssel und Einmal-Passwort entfernen)?"
+msgstr "SSH-toegang sluiten (sleutels en eenmalig wachtwoord verwijderen)?"
+
+#: bashclub_install/recovery.py:999
+msgid "Keine Netzadresse: erst das Netz einrichten."
+msgstr "Geen netwerkadres: stel eerst het netwerk in."
+
+#: bashclub_install/recovery.py:1001
+msgid ""
+"Zugang per SSH, nur solange die Wiederherstellung läuft (alles liegt im RAM "
+"und ist nach dem Neustart weg):"
+msgstr "SSH-toegang alleen zolang het herstel draait (alles staat in het RAM en is na een herstart weg):"
+
+#: bashclub_install/recovery.py:1003
+msgid ""
+"öffentlichen Schlüssel von einer Adresse laden (z. B. https://…/user.keys)"
+msgstr "publieke sleutel laden van een adres (bijv. https://…/user.keys)"
+
+#: bashclub_install/recovery.py:1004
+msgid "öffentlichen Schlüssel eintippen bzw. einfügen"
+msgstr "publieke sleutel typen of plakken"
+
+#: bashclub_install/recovery.py:1005
+msgid "Einmal-Passwort für den Nutzer recovery (sudo)"
+msgstr "eenmalig wachtwoord voor de gebruiker recovery (sudo)"
+
+#: bashclub_install/recovery.py:1008
+msgid "Adresse der Schlüssel:"
+msgstr "Adres van de sleutels:"
+
+#: bashclub_install/recovery.py:1009
+#, python-brace-format
+msgid "Lade {url} …"
+msgstr "{url} laden …"
+
+#: bashclub_install/recovery.py:1012
+msgid "Öffentlicher Schlüssel (ssh-ed25519 AAAA…):"
+msgstr "Publieke sleutel (ssh-ed25519 AAAA…):"
+
+#: bashclub_install/recovery.py:1014
+msgid "Kein gültiger öffentlicher Schlüssel."
+msgstr "Geen geldige publieke sleutel."
+
+#: bashclub_install/recovery.py:1020
+msgid "SSH offen:"
+msgstr "SSH open:"
+
+#: bashclub_install/recovery.py:1022
+#, python-brace-format
+msgid "Einmal-Passwort für {user}: {password}"
+msgstr "Eenmalig wachtwoord voor {user}: {password}"
+
+#: bashclub_install/recovery.py:1023
+msgid "Fingerabdrücke des Servers (beim ersten Verbinden vergleichen):"
+msgstr "Vingerafdrukken van de server (bij eerste verbinding vergelijken):"
+
+#: bashclub_install/recovery.py:1024
+msgid "Dort weiter mit: sudo bashclub-recovery"
+msgstr "Ga daar verder met: sudo bashclub-recovery"
+
+#: bashclub_install/recovery.py:1028
+#, python-brace-format
+msgid ""
+"Shell des Live-Systems; zurück ins Menü mit exit. Pools liegen unter {path}."
+msgstr "Shell van het live-systeem; terug naar het menu met exit. Pools staan onder {path}."
+
+#: bashclub_install/recovery.py:1038
+msgid "Weiter mit Enter …"
+msgstr "Druk op Enter om verder te gaan …"
+
+#: bashclub_install/recovery.py:1041
+msgid "Pools exportieren und neu starten?"
+msgstr "Pools exporteren en herstarten?"
+
+#: bashclub_install/recovery.py:1041
+msgid "Pools exportieren und ausschalten?"
+msgstr "Pools exporteren en uitschakelen?"
+
+#: bashclub_install/recovery.py:1045
+msgid "Export gescheitert:"
+msgstr "Exporteren mislukt:"
+
+#: bashclub_install/recovery.py:1046
+msgid "Erzwingen (-f)?"
+msgstr "Forceren (-f)?"
+
+#: bashclub_install/recovery.py:1049
+msgid "Pools nicht exportiert, bitte in der Shell prüfen."
+msgstr "Pools niet geëxporteerd, controleer in de shell."
+
+#: bashclub_install/recovery.py:1055
+msgid ""
+"Installationsmedium entfernen bzw. im Bootmenü die Platte wählen; mit OK "
+"wird neu gestartet."
+msgstr "Verwijder het installatiemedium of kies de schijf in het bootmenu; OK herstart."
+
+#: bashclub_install/recovery.py:1063
+msgid "Wiederherstellung von der ISO"
+msgstr "Herstel vanaf de ISO"
+
+#: bashclub_install/recovery.py:1131
+#, python-brace-format
+msgid "SSH-Schlüssel von {url} nicht ladbar."
+msgstr "SSH-sleutels van {url} niet te laden."
+
+#: bashclub_install/recovery.py:1142
+#, python-brace-format
+msgid "Öffne SSH mit den Schlüsseln von {url} …"
+msgstr "SSH openen met de sleutels van {url} …"
 
 #: bashclub_install/secureboot.py:42
 #, python-brace-format
@@ -454,10 +1072,6 @@ msgstr "link"
 msgid "kein Link"
 msgstr "geen link"
 
-#: bashclub_install/wizard.py:229
-msgid "keine Adresse"
-msgstr "geen adres"
-
 #: bashclub_install/wizard.py:247
 msgid ""
 "Keine Netzwerkkarte gefunden. NetworkManager richtet Karten im installierten "
@@ -612,14 +1226,11 @@ msgstr "Andere …"
 msgid "Zeitzone:"
 msgstr "Tijdzone:"
 
-#: bashclub_install/wizard.py:446
-msgid "Tastatur:"
-msgstr "Toetsenbord:"
-
 #: bashclub_install/wizard.py:455
 msgid ""
 "Rechnername (Hostname), auch mit Domain (z. B. srv1 oder srv1.firma.de):"
-msgstr "Computernaam (hostname), ook met domein (bijv. srv1 of srv1.bedrijf.nl):"
+msgstr ""
+"Computernaam (hostname), ook met domein (bijv. srv1 of srv1.bedrijf.nl):"
 
 #: bashclub_install/wizard.py:464
 msgid ""
@@ -634,7 +1245,8 @@ msgstr "Domein van de server (volledige naam {host}.<domein>, leeg: geen):"
 #: bashclub_install/wizard.py:481
 msgid ""
 "Ungültige Domain: Kleinbuchstaben, Ziffern, - und Punkte, z. B. firma.de."
-msgstr "Ongeldig domein: kleine letters, cijfers, - en punten, bijv. bedrijf.nl."
+msgstr ""
+"Ongeldig domein: kleine letters, cijfers, - en punten, bijv. bedrijf.nl."
 
 #: bashclub_install/wizard.py:490
 msgid "Benutzer mit sudo-Rechten (root meldet sich nicht per Passwort an):"
@@ -794,7 +1406,7 @@ msgstr "geen automatische herstart"
 
 #: bashclub_install/wizard.py:686
 msgid "stündlich"
-msgstr ""
+msgstr "elk uur"
 
 #: bashclub_install/wizard.py:687
 #, python-brace-format

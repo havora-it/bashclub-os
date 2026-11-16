@@ -43,6 +43,16 @@ if grep -q 'bashclub\.mok=import' /proc/cmdline; then
 	[ $? -eq 11 ] && power b
 fi
 
+# Menüeintrag „Wiederherstellung“: statt des Installers das Recovery-Menü
+# (bashclub-recovery); es startet bzw. schaltet selbst aus, sonst Shell
+if grep -qw 'bashclub\.mode=recovery' /proc/cmdline; then
+	while :; do
+		bashclub-install recovery tui
+		clear
+		bash -l
+	done
+fi
+
 url=$(sed -n 's/.*bashclub\.config=\([^ ]*\).*/\1/p' /proc/cmdline)
 if [ -n "$url" ]; then
 	exec >/dev/console 2>&1

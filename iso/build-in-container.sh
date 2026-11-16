@@ -124,6 +124,13 @@ if [ -d /defaults.d ]; then
 		if [ -f "$f" ]; then cp "$f" "$share/defaults.d/"; fi
 	done
 fi
+# Menüpunkte des abgeleiteten Produkts für die Wiederherstellung (RECOVERY_D)
+if [ -d /recovery.d ]; then
+	mkdir -p "$share/recovery.d"
+	for f in /recovery.d/*; do
+		if [ -f "$f" ]; then install -m 0755 "$f" "$share/recovery.d/"; fi
+	done
+fi
 cp -r /src/bashclub_install /src/schema /src/keys "$share/"
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
 # MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter

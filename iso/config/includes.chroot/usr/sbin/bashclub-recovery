@@ -1,0 +1,3 @@
+#!/bin/sh
+# Wiederherstellung: ohne Argumente das Menü, sonst Befehle (--help)
+PYTHONPATH=/usr/share/bashclub-install exec python3 -m bashclub_install recovery "$@"

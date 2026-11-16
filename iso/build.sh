@@ -17,6 +17,8 @@
 #   INSTALL_DEFAULTS: Verzeichnis mit *.yaml, Voreinstellungen des Installers
 #                     (defaults.d, gelten, wo die Konfiguration nichts setzt),
 #                     und *.debconf, Vorbelegungen für debconf vor den Zusatzpaketen
+#   RECOVERY_D: Verzeichnis mit ausführbaren Dateien, die das Menü der
+#               Wiederherstellung als eigene Punkte zeigt („# label: …“)
 set -eu
 suite=$1
 debs=$(cd "$2" && pwd)
@@ -45,6 +47,10 @@ if [ -n "${INSTALL_DEFAULTS:-}" ]; then
 	done
 	[ -n "$found" ] || { echo "INSTALL_DEFAULTS=$INSTALL_DEFAULTS: keine *.yaml oder *.debconf" >&2; exit 1; }
 	extra="$extra -v $(cd "$INSTALL_DEFAULTS" && pwd):/defaults.d:ro"
+fi
+if [ -n "${RECOVERY_D:-}" ]; then
+	[ -d "$RECOVERY_D" ] || { echo "RECOVERY_D=$RECOVERY_D fehlt" >&2; exit 1; }
+	extra="$extra -v $(cd "$RECOVERY_D" && pwd):/recovery.d:ro"
 fi
 # shellcheck disable=SC2086
 podman run --rm --privileged $mok $extra \

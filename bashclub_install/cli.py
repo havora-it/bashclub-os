@@ -5,8 +5,8 @@ import shlex
 import sys
 from pathlib import Path
 
-from bashclub_install import __version__, config, console, disks as disks_mod, install, plan, product, regions, secureboot, \
-    wizard
+from bashclub_install import __version__, config, console, disks as disks_mod, install, plan, product, recovery, regions, \
+    secureboot, wizard
 from bashclub_install import i18n
 from bashclub_install.i18n import _
 
@@ -33,6 +33,8 @@ def parser():
     t.add_argument("--log", default="/var/log/bashclub-install.log")
     t.add_argument("--output", default="/run/bashclub-install/install.yaml")
     sub.add_parser("font", help="setfont-Argumente für die Konsole passend zur Auflösung (Live-System)")
+    r = sub.add_parser("recovery", help="Wiederherstellung: Menü bzw. Befehle (bashclub-recovery --help)")
+    r.add_argument("args", nargs=argparse.REMAINDER)
     i = sub.add_parser("install", help="installieren (löscht die Platten des Plans)")
     i.add_argument("config")
     i.add_argument("--packages", required=True, help="Verzeichnis mit unseren Paketen (Kernel, OpenZFS, bashclub-zfsbootmenu, bashclub-base …)")
@@ -112,6 +114,10 @@ def _tail(log, lines=20):
 
 def main(argv=None, discover=disks_mod.discover, ui=None):
     args = parser().parse_args(argv)
+    if args.command == "recovery":
+        language = boot_language()
+        i18n.set_language(language)
+        return recovery.main(args.args, ui=ui, language=language)
     if args.command == "tui":
         return tui(args, discover, ui or wizard.WhiptailUI())
     if args.command == "mok":

@@ -1,6 +1,11 @@
 #!/bin/sh
 set -e
-chmod 0755 /usr/sbin/bashclub-install /usr/sbin/bashclub-installer-tui
+chmod 0755 /usr/sbin/bashclub-install /usr/sbin/bashclub-installer-tui /usr/sbin/bashclub-recovery
+# SSH nur über die Wiederherstellung (bashclub-recovery ssh): kein Start beim
+# Booten, keine Host-Schlüssel auf der ISO (sonst hätte jede ISO dieselben)
+systemctl disable ssh.service ssh.socket 2>/dev/null || true
+systemctl mask ssh.service
+rm -f /etc/ssh/ssh_host_*
 systemctl enable bashclub-installer.service NetworkManager.service systemd-timesyncd.service
 # Nur NetworkManager verwaltet die Karten: live-boot schreibt sonst je Karte
 # „iface … inet dhcp“, und ifupdown startet daneben einen eigenen DHCP-Client,
