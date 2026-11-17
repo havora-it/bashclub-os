@@ -22,6 +22,23 @@ jobs:
       APT_PROXY: http://10.91.0.20:3142
     steps:
       - uses: actions/checkout@v4
+      - name: Platz auf dem Runner
+        run: |
+          # Der ISO-Bau braucht etwa 3 GB Chroot, 1,2 GB ISO, dazu Pakete und
+          # Quellen. Ist die Platte des Runners voll, scheitert er sonst erst
+          # nach Minuten mit „not enough free space in /var/cache/apt/archives“
+          # oder „xorriso: Image size exceeds free space“ (so seit 11.11.2026).
+          # Früh abbrechen und zeigen, was den Platz belegt; aufräumen ist
+          # Sache des Runner-Betriebs, nicht dieses Jobs (andere Jobs teilen
+          # sich Podman-Speicher und /var/tmp).
+          df -h / /var/lib/containers /var/tmp
+          free=$(df -Pk /var/lib/containers | awk 'NR==2 {print int($4 / 1048576)}')
+          if [ "$free" -lt 10 ]; then
+            echo "::error::Nur $free GB frei auf dem Runner, der ISO-Bau braucht mindestens 10 GB"
+            du -xsh /var/tmp /tmp /var/lib/containers /var/lib/forgejo-runner /root/.cache 2>/dev/null | sort -h
+            podman system df 2>/dev/null || true
+            exit 1
+          fi
       - name: CI-Skripte
         run: git clone -q --depth 1 https://code.bashclub.org/bashclub/bashclub-ci.git .ci
       - name: Neubau nötig?
