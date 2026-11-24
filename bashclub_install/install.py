@@ -11,6 +11,7 @@ Die ESPs richtet bashclub-zbm-update aus bashclub-zfsbootmenu ein.
 
 import base64
 import os
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -54,6 +55,7 @@ KEYRING_SOURCE = SHARE / "keys" / "bashclub-archive-keyring.gpg"
 # Schlüssel des bashclub-Repos direkt vom Server (aktuell, auch nach einem
 # Schlüsselwechsel); ohne Netz der Schlüssel von der ISO
 KEYRING_URL = "https://apt.bashclub.org/gpg/bashclub.pub"
+SPL_HOSTID = Path("/sys/module/spl/parameters/spl_hostid")
 
 
 def sources(config):
@@ -227,14 +229,32 @@ class Runner:
         self.run(["chroot", T, *argv], input=input)
 
 
+def new_hostid(runner, randbits=secrets.randbits, sysfs=SPL_HOSTID):
+    """Zufällige Hostid für diese Installation, im Live-System gesetzt (die
+    Pools tragen sie im Label) und später nach /etc/hostid des Systems kopiert.
+    Die ISO bringt eine feste Hostid mit (beim Bau entstanden); übernommen,
+    hätte jede Installation dieselbe, und ein fremder Pool desselben Namens
+    (Sicherung, Platte eines anderen Servers) ließe sich ohne -f importieren.
+    Zurück: die Hostid."""
+    hostid = 0
+    while hostid in (0, 0xFFFFFFFF):
+        hostid = randbits(32)
+    runner.run(["zgenhostid", "-f", f"{hostid:08x}"])
+    # Ein gesetzter Modulparameter hätte Vorrang vor /etc/hostid
+    try:
+        sysfs.write_text(f"{hostid}\n")
+    except OSError:
+        pass                        # Modul noch nicht geladen: liest dann /etc/hostid
+    return hostid
+
+
 def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
     packages = _package_files(Path(packages_dir))
     extra = sorted(Path(extra_dir or EXTRA_DIR).glob("*.deb"))
     boot = next(p for p in config["pools"] if p["boot"])
 
-    out(_("Hostid festlegen (gleich für Live-System und Installation)"))
-    if not Path("/etc/hostid").exists():
-        runner.run(["zgenhostid"])
+    out(_("Eigene Hostid für diese Installation"))
+    new_hostid(runner)
     for step in config["hooks"]["pre_partition"]:
         runner.run(["sh", "-c", step])
     for step in plan.build(config, disks):
