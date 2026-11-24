@@ -514,3 +514,60 @@ def test_import_uses_private_altroot_and_mounted_root_sees_zfs_on_top():
     stacked = FakeSystem({("findmnt",): "bashclub-recovery tmpfs\nrpool/ROOT/debian zfs\n"})
     assert recovery.mounted_root(stacked) == "rpool/ROOT/debian"
     assert recovery.mounted_root(FakeSystem({("findmnt",): "bashclub-recovery tmpfs\n"})) is None
+
+
+# --- Mehrere Pools desselben Namens (Sicherung, Platte eines anderen Servers) ---
+
+ZPOOL_IMPORT_TWICE = """   pool: rpool
+     id: 111
+  state: ONLINE
+ config:
+
+   pool: rpool
+     id: 222
+  state: ONLINE
+ config:
+"""
+
+
+def twice_system(extra=None):
+    return FakeSystem({
+        ("zpool", "list", "-H", "-o", "name,health"): "", ("zpool", "import"): ZPOOL_IMPORT_TWICE,
+        ("lsblk", "-Pnpo", "NAME,FSTYPE"): 'NAME="/dev/sda2" FSTYPE="zfs_member"\nNAME="/dev/sdc1" FSTYPE="zfs_member"\n',
+        ("lsblk", "-Pnpo", "NAME,SIZE"): 'NAME="/dev/sda2" SIZE="15G"\nNAME="/dev/sdc1" SIZE="900G"\n',
+        ("zdb", "-l", "/dev/sda2"): "    name: 'rpool'\n    pool_guid: 111\n    hostid: 2882400001\n    hostname: 'server'\n",
+        ("zdb", "-l", "/dev/sdc1"): "    name: 'rpool'\n    pool_guid: 222\n    hostid: 1\n    hostname: 'alt'\n",
+        ("zpool", "list", "-H", "-o", "name,guid"): "rpool\t222\n", **(extra or {})})
+
+
+def test_import_by_guid_adopts_hostid_of_that_pool_and_returns_name():
+    system = twice_system()
+    assert recovery.import_pool(system, "222", readonly=True) == "rpool"
+    assert system.ran("zgenhostid", "-f", "00000001")
+    assert system.calls[-2] == ["zpool", "import", "-N", "-R", "/mnt", "-o", "readonly=on", "222"]
+
+
+def test_menu_import_offers_guids_when_names_repeat():
+    system = twice_system()
+    ui = ScriptedUI(["222", "ro"])
+    recovery.Menu(ui, system).do_import()
+    assert ui.choices[0] == ["111", "222"]
+    assert "GUID" in ui.texts[0]
+    assert system.ran("zpool", "import", "-N", "-R", "/mnt", "-o", "readonly=on", "222")
+
+
+def test_pool_choices_show_guid_devices_and_last_host():
+    system = twice_system()
+    choices = recovery.pool_choices(system, recovery.importable(system))
+    assert choices[0] == ("111", "rpool  (ONLINE)  GUID 111  zuletzt: server  /dev/sda2 15G")
+    assert "/dev/sdc1 900G" in choices[1][1]
+    # Eindeutige Namen bleiben der Schlüssel
+    single = FakeSystem({("zpool", "import"): ZPOOL_IMPORT})
+    assert [key for key, _text in recovery.pool_choices(single, recovery.importable(single))] == ["rpool", "tank"]
+
+
+def test_cli_import_by_guid_mounts_by_name():
+    system = twice_system({("zpool", "get", "-H", "-o", "value", "bootfs", "rpool"): "rpool/ROOT/debian\n",
+                           ("findmnt",): (1, "", "")})
+    assert recovery.main(["import", "--readonly", "222"], system=system) == recovery.OK
+    assert system.ran("zfs", "mount", "rpool/ROOT/debian")
