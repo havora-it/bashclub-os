@@ -292,6 +292,22 @@ part_install() { # $1: ovmf|seabios
 # startet mit bashclub.test=fremd auf der Kernel-Zeile: so sieht man, welches
 # Boot Environment ZFSBootMenu gestartet hat. Dazu: eigene Hostid je
 # Installation, gleich in /etc/hostid, im Modul (von ZBM) und im Label.
+# Auswahlmenü des Boot-Pools: Fläche in Palette 0 mit roter Zeile; unter BIOS
+# (VGA-Textmodus, 6 Bit je Farbe) nur ungefähr die Farben der Palette;
+# fragt bis zu $2 s alle 2 s ab, Bild in $1
+pool_menu() {
+	for _ in $(seq $(($2 / 2))); do
+		screen "$1"
+		python3 -c "
+import sys; d = open('$1', 'rb').read(); px = d[d.index(b'255\\n') + 4:]
+near = lambda i, c: all(abs(px[i + k] - c[k]) <= 8 for k in range(3))
+n = len(px) // 3; bg = sum(1 for i in range(0, len(px) - 2, 3) if near(i, (0x2a, 0x2c, 0x30)))
+red = sum(1 for i in range(0, len(px) - 2, 3) if near(i, (0xe8, 0x55, 0x3e)))
+sys.exit(0 if bg > n // 2 and red > 100 else 1)" 2>/dev/null && return 0
+		sleep 2
+	done
+	return 1
+}
 bootpool_checks() { # $1: ovmf|seabios
 	fw=$1
 	guid=$(on zpool get -Hp -o value guid rpool)
@@ -326,12 +342,14 @@ bootpool_checks() { # $1: ovmf|seabios
 		# Start-Platte nicht, zwei Pools rpool: Menü
 		menu="for p in $(disk 1)-part1 $(disk 2)-part1; do mount \$p /mnt && sed -i 's/ bashclub.pool=[0-9]*//' /mnt/syslinux/syslinux.cfg; umount /mnt; done"
 	fi
+	# Das Menü listet nach GUID sortiert: Nummer dieser Installation
+	other=$(on "zpool import | sed -n 's/^ *id: //p'")
+	key=$(printf '%s\n' "$guid" "$other" | sort | grep -nx "$guid" | cut -d: -f1)
 	on "$menu"
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 10
-	check "Auswahlmenü der Pools sichtbar ($work/bootpool-menu-$fw.ppm)" red_notice "$work/bootpool-menu-$fw.ppm" 240
-	# Erster Eintrag: der Pool auf der ersten Platte (lsblk-Reihenfolge)
-	qm sendkey "$vmid" 1 >/dev/null 2>&1
+	check "Auswahlmenü der Pools sichtbar ($work/bootpool-menu-$fw.ppm)" pool_menu "$work/bootpool-menu-$fw.ppm" 240
+	qm sendkey "$vmid" "$key" >/dev/null 2>&1
 	qm sendkey "$vmid" ret >/dev/null 2>&1
 	check "Start nach der Auswahl ($fw)" reachable
 	own_pool "Auswahl im Menü"
