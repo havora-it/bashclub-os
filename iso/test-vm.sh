@@ -290,8 +290,12 @@ part_install() { # $1: ovmf|seabios
 # auf der Start-ESP bzw. Pool auf deren Platte; BIOS: bashclub.pool= in
 # syslinux.cfg). Lässt er sich nicht bestimmen, fragt ein Menü. Die Kopie
 # startet mit bashclub.test=fremd auf der Kernel-Zeile: so sieht man, welches
-# Boot Environment ZFSBootMenu gestartet hat. Dazu: eigene Hostid je
-# Installation, gleich in /etc/hostid, im Modul (von ZBM) und im Label.
+# Boot Environment ZFSBootMenu gestartet hat; /etc/bashclub-test-fremd gibt es
+# nur in ihrem Root. Wählt man im Menü die Kopie, kommen Kernel und Root aus
+# ihr (root=zfs:<guid>/…, das initramfs importiert per GUID). Dazu: eigene
+# Hostid je Installation, gleich in /etc/hostid, im Modul (von ZBM) und im
+# Label; Probe-Zustand nur auf den ESPs des Boot-Pools (beide Mirror-Platten),
+# nicht auf der ESP einer fremden vierten Platte.
 # Auswahlmenü des Boot-Pools: Fläche in Palette 0 mit roter Zeile; unter BIOS
 # (VGA-Textmodus, 6 Bit je Farbe) nur ungefähr die Farben der Palette;
 # fragt bis zu $2 s alle 2 s ab, Bild in $1
@@ -317,10 +321,10 @@ bootpool_checks() { # $1: ovmf|seabios
 	on hostid >"$work/hostid-$fw"
 	check "GUID des Boot-Pools auf beiden ESPs, in syslinux.cfg ($fw)" on "for p in $(disk 1)-part1 $(disk 2)-part1; do mount -o ro \$p /mnt || exit 1; grep -qx $guid /mnt/bashclub/pool && grep -q 'APPEND.* bashclub.pool=$guid' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; test \$r = 0 || exit 1; done"
 	qm set "$vmid" --scsi3 local-lvm:10 >/dev/null
-	check "Kopie als zweiter Pool rpool auf der dritten Platte ($fw)" on "for _ in \$(seq 30); do test -e $(disk 3) && break; sleep 1; done; zpool create -f -t fremd -R /mnt/fremd -O mountpoint=none rpool $(disk 3) && zfs snapshot -r rpool@kopie && zfs send -R rpool@kopie | zfs recv -u -F fremd && zfs destroy -r rpool@kopie && zfs destroy -r fremd@kopie && zpool set bootfs=fremd/ROOT/debian fremd && zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) bashclub.test=fremd\" fremd/ROOT && zfs inherit -r org.zfsbootmenu:commandline fremd/ROOT/debian && zpool export fremd && test \$(zpool import | grep -c 'pool: rpool') = 1"
+	check "Kopie als zweiter Pool rpool auf der dritten Platte ($fw)" on "for _ in \$(seq 30); do test -e $(disk 3) && break; sleep 1; done; zpool create -f -t fremd -R /mnt/fremd -O mountpoint=none rpool $(disk 3) && zfs snapshot -r rpool@kopie && zfs send -R rpool@kopie | zfs recv -u -F fremd && zfs destroy -r rpool@kopie && zfs destroy -r fremd@kopie && zfs mount fremd/ROOT/debian && touch /mnt/fremd/etc/bashclub-test-fremd && zfs unmount fremd/ROOT/debian && zpool set bootfs=fremd/ROOT/debian fremd && zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) bashclub.test=fremd\" fremd/ROOT && zfs inherit -r org.zfsbootmenu:commandline fremd/ROOT/debian && zpool export fremd && test \$(zpool import | grep -c 'pool: rpool') = 1"
 	# Neustart, gestartet vom Pool dieser Installation? $1: Bezeichnung
 	own_pool() {
-		check "$1: Pool dieser Installation gestartet ($fw)" on "test \$(zpool get -Hp -o value guid rpool) = $guid && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && ! grep -q bashclub.test=fremd /proc/cmdline && test \$(zpool import | grep -c 'pool: rpool') = 1"
+		check "$1: Pool dieser Installation gestartet, root= mit GUID ($fw)" on "test \$(zpool get -Hp -o value guid rpool) = $guid && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && ! grep -q bashclub.test=fremd /proc/cmdline && grep -q 'root=zfs:$guid/ROOT/debian ' /proc/cmdline && test ! -e /etc/bashclub-test-fremd && test \$(zpool import | grep -c 'pool: rpool') = 1"
 	}
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
@@ -342,18 +346,46 @@ bootpool_checks() { # $1: ovmf|seabios
 		# Start-Platte nicht, zwei Pools rpool: Menü
 		menu="for p in $(disk 1)-part1 $(disk 2)-part1; do mount \$p /mnt && sed -i 's/ bashclub.pool=[0-9]*//' /mnt/syslinux/syslinux.cfg; umount /mnt; done"
 	fi
-	# Das Menü listet nach GUID sortiert: Nummer dieser Installation
+	# Das Menü listet nach GUID sortiert: Nummern dieser Installation und der Kopie
 	other=$(on "zpool import | sed -n 's/^ *id: //p'")
 	key=$(printf '%s\n' "$guid" "$other" | sort | grep -nx "$guid" | cut -d: -f1)
+	okey=$(printf '%s\n' "$guid" "$other" | sort | grep -nx "$other" | cut -d: -f1)
 	on "$menu"
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 10
 	check "Auswahlmenü der Pools sichtbar ($work/bootpool-menu-$fw.ppm)" pool_menu "$work/bootpool-menu-$fw.ppm" 240
+	# Bewusst die Kopie: Kernel (bashclub.test=fremd aus ihrem BE) und Root
+	# (GUID, Datei nur in ihr) aus der Kopie, das Original bleibt liegen
+	qm sendkey "$vmid" "$okey" >/dev/null 2>&1
+	qm sendkey "$vmid" ret >/dev/null 2>&1
+	check "Start der Kopie nach der Auswahl ($fw)" reachable
+	check "Kopie gewählt: Kernel und Root aus der Kopie, root= mit ihrer GUID ($fw)" on "test \$(zpool get -Hp -o value guid rpool) = $other && grep -q 'root=zfs:$other/ROOT/debian ' /proc/cmdline && grep -q bashclub.test=fremd /proc/cmdline && test -e /etc/bashclub-test-fremd && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && test \$(zpool import | sed -n 's/^ *id: //p') = $guid"
+	echo "INFO   fehlgeschlagene Units in der Kopie: $(on "systemctl --failed --no-legend --plain | awk '{print \$1}' | tr '\n' ' '")"
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 10
+	check "Auswahlmenü nach dem Start der Kopie ($work/bootpool-menu2-$fw.ppm)" pool_menu "$work/bootpool-menu2-$fw.ppm" 240
 	qm sendkey "$vmid" "$key" >/dev/null 2>&1
 	qm sendkey "$vmid" ret >/dev/null 2>&1
 	check "Start nach der Auswahl ($fw)" reachable
 	own_pool "Auswahl im Menü"
 	check "bashclub-zbm-update stellt GUID auf den ESPs wieder her ($fw)" on "bashclub-zbm-update >/dev/null && for p in $(disk 1)-part1 $(disk 2)-part1; do mount -o ro \$p /mnt || exit 1; grep -qx $guid /mnt/bashclub/pool && grep -q 'bashclub.pool=$guid' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; test \$r = 0 || exit 1; done"
+	# Probe-Zustand: ZBM liest und schreibt bashclub/probe nur auf den ESPs der
+	# Platten des Boot-Pools, dort auf allen. Zustand „Versuch 1“ nur auf der
+	# zweiten Mirror-Platte, die erste ohne; eine vierte Platte mit ESP und
+	# fremdem Zustand (Versuch 0). Erwartet: beide Mirror-ESPs „failed“, die
+	# fremde unverändert. bashclub-be confirm bleibt für diesen Start gesperrt
+	# (räumte den Zustand sonst ab); der fremde Zustand bleibt danach liegen
+	# (auch die späteren Probe-Boots müssen ihn übergehen)
+	fremd='rpool/ROOT/fremd|rpool/ROOT/fremd|0|600'
+	qm set "$vmid" --scsi4 local-lvm:1 >/dev/null
+	check "vierte Platte mit ESP und fremdem Probe-Zustand ($fw)" on "for _ in \$(seq 30); do test -e $(disk 4) && break; sleep 1; done; command -v mkfs.vfat >/dev/null || apt-get install -y -q dosfstools </dev/null >/dev/null 2>&1; printf 'label: gpt\\nsize=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\\n' | sfdisk -q $(disk 4) && udevadm settle && mkfs.vfat $(disk 4)-part1 >/dev/null && mount $(disk 4)-part1 /mnt && mkdir -p /mnt/bashclub && echo '$fremd' >/mnt/bashclub/probe; r=\$?; umount /mnt; exit \$r"
+	check "Probe-Zustand nur auf der zweiten Mirror-ESP, confirm gesperrt ($fw)" on "mount $(disk 1)-part1 /mnt && rm -f /mnt/bashclub/probe; umount /mnt && mount $(disk 2)-part1 /mnt && echo 'rpool/ROOT/debian|rpool/ROOT/debian|1|600' >/mnt/bashclub/probe; r=\$?; umount /mnt; test \$r = 0 && systemctl mask -q bashclub-be-confirm.service"
+	boot=$(on cat /proc/sys/kernel/random/boot_id)
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 20
+	check "Neustart mit Probe-Zustand ($fw)" rebooted "$boot"
+	check "Probe-Zustand auf beiden Mirror-ESPs fortgeschrieben, fremde ESP unberührt ($fw)" on "for p in $(disk 1)-part1 $(disk 2)-part1; do mount -o ro \$p /mnt || exit 1; grep -qx 'rpool/ROOT/debian|rpool/ROOT/debian|failed|600' /mnt/bashclub/probe; r=\$?; umount /mnt; test \$r = 0 || exit 1; done; mount -o ro $(disk 4)-part1 /mnt && grep -qx '$fremd' /mnt/bashclub/probe; r=\$?; umount /mnt; exit \$r"
+	check "Probe-Zustand der Mirror-ESPs entfernt, confirm wieder an ($fw)" on "for p in $(disk 1)-part1 $(disk 2)-part1; do mount \$p /mnt && rm -f /mnt/bashclub/probe; umount /mnt; done; systemctl unmask -q bashclub-be-confirm.service && ! bashclub-be status 2>/dev/null | grep -q 'Rückfall'"
 }
 
 part_secureboot() {
