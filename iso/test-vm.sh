@@ -6,7 +6,8 @@
 #     Bildschirmfoto, Assistent in den Markenfarben
 #  2. unbeaufsichtigt (UEFI 9252, BIOS 9253): Kernel und initrd aus der ISO
 #     direkt gestartet mit bashclub.config=<URL>, Mirror installiert, danach
-#     Start von den Platten und Prüfung per SSH
+#     Start von den Platten und Prüfung per SSH; mit einem zweiten Pool
+#     „rpool“ auf einer dritten Platte startet der eigene (GUID), sonst Menü
 #  3. Secure Boot ohne bashclub-Schlüssel (9254): Einschreiben aus dem Assistenten
 #  4. Netz im Live-System (9255): DHCP, feste Adresse, WLAN gegen hostapd
 #   iso/test-vm.sh <iso> [--keep]
@@ -242,6 +243,7 @@ part_install() { # $1: ovmf|seabios
 		check "UEFI-Einträge: bashclub zuerst, memtest dahinter ($fw)" on "efibootmgr | grep -q 'bashclub memtest' && test \"\$(efibootmgr | sed -n 's/^BootOrder: //p' | cut -d, -f1)\" = \"\$(efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1.*/\\1/p')\""
 	fi
 	check "Paketquellen: non-free-firmware, bashclub testing ($fw)" on "grep -q 'Components: main non-free-firmware' /etc/apt/sources.list.d/debian.sources && grep -q 'apt.bashclub.org/testing/' /etc/apt/sources.list.d/bashclub.sources && apt-get update -q 2>&1 | grep -q apt.bashclub.org && ! apt-get update -q 2>&1 | grep -qE '^(E|W):'"
+	bootpool_checks "$fw"
 	# Boot Environments (#11): ein Snapshot je apt-Lauf, Aufbewahrung, Reboot-Guard
 	apt_snaps="zfs list -H -t snapshot -o name,org.bashclub:be -d 1 \$(findmnt -n -o SOURCE /) | awk '\$2 == \"apt\"' | wc -l"
 	check "APT-Hook: genau ein Snapshot je apt-Lauf ($fw)" on "n=\$($apt_snaps); apt-get install -y -q hello </dev/null >/dev/null 2>&1 && test \$($apt_snaps) = \$((n + 1))"
@@ -280,6 +282,78 @@ part_install() { # $1: ovmf|seabios
 		on "efibootmgr -q -n \$(efibootmgr | sed -n 's/^Boot\([0-9A-F]*\)\* bashclub memtest.*/\1/p') && (sleep 2; systemctl reboot) >/dev/null 2>&1 &"
 		check "Speichertest startet über shim und GRUB ($work/memtest-$fw.ppm)" memtest "$work/memtest-$fw.ppm"
 	fi
+}
+
+# Zweiter Pool „rpool“ auf einer dritten Platte (Kopie dieses Systems, wie
+# eine Sicherung oder die Platte eines anderen Servers): ZFSBootMenu startet
+# trotzdem den Pool dieser Installation, per GUID (UEFI: Datei bashclub/pool
+# auf der Start-ESP bzw. Pool auf deren Platte; BIOS: bashclub.pool= in
+# syslinux.cfg). Lässt er sich nicht bestimmen, fragt ein Menü. Die Kopie
+# startet mit bashclub.test=fremd auf der Kernel-Zeile: so sieht man, welches
+# Boot Environment ZFSBootMenu gestartet hat. Dazu: eigene Hostid je
+# Installation, gleich in /etc/hostid, im Modul (von ZBM) und im Label.
+# Auswahlmenü des Boot-Pools: Fläche in Palette 0 mit roter Zeile; unter BIOS
+# (VGA-Textmodus, 6 Bit je Farbe) nur ungefähr die Farben der Palette;
+# fragt bis zu $2 s alle 2 s ab, Bild in $1
+pool_menu() {
+	for _ in $(seq $(($2 / 2))); do
+		screen "$1"
+		python3 -c "
+import sys; d = open('$1', 'rb').read(); px = d[d.index(b'255\\n') + 4:]
+near = lambda i, c: all(abs(px[i + k] - c[k]) <= 8 for k in range(3))
+n = len(px) // 3; bg = sum(1 for i in range(0, len(px) - 2, 3) if near(i, (0x2a, 0x2c, 0x30)))
+red = sum(1 for i in range(0, len(px) - 2, 3) if near(i, (0xe8, 0x55, 0x3e)))
+sys.exit(0 if bg > n // 2 and red > 100 else 1)" 2>/dev/null && return 0
+		sleep 2
+	done
+	return 1
+}
+bootpool_checks() { # $1: ovmf|seabios
+	fw=$1
+	guid=$(on zpool get -Hp -o value guid rpool)
+	# shellcheck disable=SC2016 # erst auf der VM ausgewertet
+	part='$(zpool list -vHPL rpool | awk '"'"'$1 ~ /^\/dev\// {print $1; exit}'"'"')'
+	check "Hostid: /etc/hostid = Modul = Kernel-Zeile von ZBM = Label des Pools ($fw)" on "h=\$(hostid) && test \$h != 00000000 && test \$(printf %08x \$(cat /sys/module/spl/parameters/spl_hostid)) = \$h && grep -q spl.spl_hostid=0x\$h /proc/cmdline && test \$(printf %08x \$(zdb -l $part | sed -n 's/^ *hostid: //p' | head -n 1)) = \$h"
+	on hostid >"$work/hostid-$fw"
+	check "GUID des Boot-Pools auf beiden ESPs, in syslinux.cfg ($fw)" on "for p in $(disk 1)-part1 $(disk 2)-part1; do mount -o ro \$p /mnt || exit 1; grep -qx $guid /mnt/bashclub/pool && grep -q 'APPEND.* bashclub.pool=$guid' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; test \$r = 0 || exit 1; done"
+	qm set "$vmid" --scsi3 local-lvm:10 >/dev/null
+	check "Kopie als zweiter Pool rpool auf der dritten Platte ($fw)" on "for _ in \$(seq 30); do test -e $(disk 3) && break; sleep 1; done; zpool create -f -t fremd -R /mnt/fremd -O mountpoint=none rpool $(disk 3) && zfs snapshot -r rpool@kopie && zfs send -R rpool@kopie | zfs recv -u -F fremd && zfs destroy -r rpool@kopie && zfs destroy -r fremd@kopie && zpool set bootfs=fremd/ROOT/debian fremd && zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) bashclub.test=fremd\" fremd/ROOT && zfs inherit -r org.zfsbootmenu:commandline fremd/ROOT/debian && zpool export fremd && test \$(zpool import | grep -c 'pool: rpool') = 1"
+	# Neustart, gestartet vom Pool dieser Installation? $1: Bezeichnung
+	own_pool() {
+		check "$1: Pool dieser Installation gestartet ($fw)" on "test \$(zpool get -Hp -o value guid rpool) = $guid && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian && ! grep -q bashclub.test=fremd /proc/cmdline && test \$(zpool import | grep -c 'pool: rpool') = 1"
+	}
+	boot=$(on cat /proc/sys/kernel/random/boot_id)
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 20
+	check "Neustart mit zwei Pools rpool ($fw)" rebooted "$boot"
+	own_pool "GUID von der ESP bzw. aus syslinux.cfg"
+	if [ "$fw" = ovmf ]; then
+		# Ohne Datei: der Pool auf der Platte der Start-ESP
+		on "for p in $(disk 1)-part1 $(disk 2)-part1; do mount \$p /mnt && rm -f /mnt/bashclub/pool; umount /mnt; done"
+		boot=$(on cat /proc/sys/kernel/random/boot_id)
+		on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+		sleep 20
+		check "Neustart ohne bashclub/pool ($fw)" rebooted "$boot"
+		own_pool "Pool auf der Platte der Start-ESP"
+		# Nicht bestimmbar (erzwungen mit „ask“): Menü
+		menu="for p in $(disk 1)-part1 $(disk 2)-part1; do mount \$p /mnt && echo ask >/mnt/bashclub/pool; umount /mnt; done"
+	else
+		# syslinux.cfg ohne bashclub.pool (wie vor diesem Stand): BIOS kennt die
+		# Start-Platte nicht, zwei Pools rpool: Menü
+		menu="for p in $(disk 1)-part1 $(disk 2)-part1; do mount \$p /mnt && sed -i 's/ bashclub.pool=[0-9]*//' /mnt/syslinux/syslinux.cfg; umount /mnt; done"
+	fi
+	# Das Menü listet nach GUID sortiert: Nummer dieser Installation
+	other=$(on "zpool import | sed -n 's/^ *id: //p'")
+	key=$(printf '%s\n' "$guid" "$other" | sort | grep -nx "$guid" | cut -d: -f1)
+	on "$menu"
+	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
+	sleep 10
+	check "Auswahlmenü der Pools sichtbar ($work/bootpool-menu-$fw.ppm)" pool_menu "$work/bootpool-menu-$fw.ppm" 240
+	qm sendkey "$vmid" "$key" >/dev/null 2>&1
+	qm sendkey "$vmid" ret >/dev/null 2>&1
+	check "Start nach der Auswahl ($fw)" reachable
+	own_pool "Auswahl im Menü"
+	check "bashclub-zbm-update stellt GUID auf den ESPs wieder her ($fw)" on "bashclub-zbm-update >/dev/null && for p in $(disk 1)-part1 $(disk 2)-part1; do mount -o ro \$p /mnt || exit 1; grep -qx $guid /mnt/bashclub/pool && grep -q 'bashclub.pool=$guid' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; test \$r = 0 || exit 1; done"
 }
 
 part_secureboot() {
@@ -576,6 +650,7 @@ part_hang() {
 }
 
 mkdir -p "$work/mnt" "$work/www"
+rm -f "$work/hostid-ovmf" "$work/hostid-seabios"
 cp "$tests/live-network.py" "$work/www/"
 cp "$iso" /var/lib/vz/template/iso/
 mount -o loop,ro "$iso" "$work/mnt" || exit 1
@@ -670,6 +745,15 @@ want sbprobe && run 9260 61 part_sbprobe
 wait $pids
 
 failed=0
+# Eigene Hostid je Installation (bootpool_checks): UEFI und BIOS verschieden
+if [ -s "$work/hostid-ovmf" ] && [ -s "$work/hostid-seabios" ]; then
+	if cmp -s "$work/hostid-ovmf" "$work/hostid-seabios"; then
+		echo "FEHLER Hostid je Installation verschieden: beide $(cat "$work/hostid-ovmf")"
+		failed=1
+	else
+		echo "OK     Hostid je Installation verschieden ($(cat "$work/hostid-ovmf"), $(cat "$work/hostid-seabios"))"
+	fi
+fi
 for id in $vms; do
 	cat "$work/part-$id.log"
 	failed=$((failed + $(grep -c '^FEHLER' "$work/part-$id.log")))

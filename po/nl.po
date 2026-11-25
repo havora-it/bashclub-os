@@ -47,8 +47,8 @@ msgstr ""
 "mislukken handtekeningcontroles."
 
 #: bashclub_install/install.py:235
-msgid "Hostid festlegen (gleich für Live-System und Installation)"
-msgstr "Hostid instellen (gelijk voor live-systeem en installatie)"
+msgid "Eigene Hostid für diese Installation"
+msgstr "Eigen hostid voor deze installatie"
 
 #: bashclub_install/install.py:251
 msgid ""

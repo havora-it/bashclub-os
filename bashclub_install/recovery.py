@@ -6,7 +6,7 @@ dieselben Schritte als Befehle ohne Rückfrage (für SSH und Tests):
 
     bashclub-recovery                      Menü
     bashclub-recovery status               Pools, Boot Environments, Schlüssel, SSH
-    bashclub-recovery import [--readonly] [--force] [--no-mount] [--be BE] POOL
+    bashclub-recovery import [--readonly] [--force] [--no-mount] [--be BE] POOL|GUID
     bashclub-recovery unlock [--recovery-key | --clevis JWE] DATASET   (Schlüssel auf stdin)
     bashclub-recovery be list|activate|clone|rollback …
     bashclub-recovery boot [--no-bios] [--no-efi] [--format --yes]
@@ -151,21 +151,52 @@ def block_devices(system, columns, device=None):
     return [dict(re.findall(r'([A-Z:-]+)="([^"]*)"', line)) for line in out.splitlines() if line.strip()]
 
 
-def pool_hostid(system, name):
-    """Hostid, mit der der Pool zuletzt benutzt wurde (zdb -l einer Partition),
-    oder None. Übernimmt das Live-System sie, ist kein -f nötig, und das
-    installierte System importiert den Pool danach wie gewohnt."""
+def is_guid(pool):
+    """Pool-Namen beginnen mit einem Buchstaben; nur Ziffern ist eine GUID."""
+    return pool.isdigit()
+
+
+def pool_devices(system):
+    """Geräte mit ZFS-Label: [{device, name, guid, hostid, hostname}] (zdb -l)."""
     # Kandidaten: lsblk (udev) und blkid (liest selbst); im Live-System fehlte
-    # bei lsblk das Label (VM-Test Lauf 3), deshalb zählt der Name im Label von zdb
+    # bei lsblk das Label (VM-Test Lauf 3), deshalb zählt das Label von zdb
     devices = [d["NAME"] for d in block_devices(system, "NAME,FSTYPE") if d.get("FSTYPE") == "zfs_member"]
     devices += system.capture(["blkid", "-o", "device", "-t", "TYPE=zfs_member"], check=False).split()
+    result = []
     for dev in dict.fromkeys(devices):
         label = system.capture(["zdb", "-l", dev], check=False)
-        if re.search(rf"^\s*name:\s*'{re.escape(name)}'\s*$", label, re.M):
-            found = re.search(r"^\s*hostid:\s*(\d+)\s*$", label, re.M)
-            if found:
-                return int(found.group(1))
+        name = re.search(r"^\s*name:\s*'([^']*)'\s*$", label, re.M)
+        if not name:
+            continue
+        fields = {key: re.search(rf"^\s*{key}:\s*(\d+)\s*$", label, re.M) for key in ("pool_guid", "hostid")}
+        host = re.search(r"^\s*hostname:\s*'([^']*)'\s*$", label, re.M)
+        result.append({"device": dev, "name": name.group(1),
+                       "guid": fields["pool_guid"].group(1) if fields["pool_guid"] else "",
+                       "hostid": int(fields["hostid"].group(1)) if fields["hostid"] else None,
+                       "hostname": host.group(1) if host else ""})
+    return result
+
+
+def pool_hostid(system, pool):
+    """Hostid, mit der der Pool (Name oder GUID) zuletzt benutzt wurde (zdb -l
+    einer Partition), oder None. Übernimmt das Live-System sie, ist kein -f
+    nötig, und das installierte System importiert den Pool danach wie gewohnt."""
+    key = "guid" if is_guid(pool) else "name"
+    for dev in pool_devices(system):
+        if dev[key] == pool and dev["hostid"]:
+            return dev["hostid"]
     return None
+
+
+def pool_name(system, pool):
+    """Name eines importierten Pools, auch wenn er per GUID angegeben ist."""
+    if not is_guid(pool):
+        return pool
+    for line in system.capture(["zpool", "list", "-H", "-o", "name,guid"], check=False).splitlines():
+        name, _sep, guid = line.partition("\t")
+        if guid.strip() == pool:
+            return name
+    raise RecoveryError(_("Pool {pool} ist nicht importiert").format(pool=pool))
 
 
 def adopt_hostid(system, hostid, sysfs=Path("/sys/module/spl/parameters/spl_hostid")):
@@ -187,17 +218,39 @@ def private_altroot(system, altroot=ALTROOT):
     system.capture(["mount", "--make-private", altroot])
 
 
-def import_pool(system, name, readonly=False, force=False, altroot=ALTROOT):
+def import_pool(system, pool, readonly=False, force=False, altroot=ALTROOT):
+    """Pool per Name oder GUID importieren (GUID: wenn mehrere Pools denselben
+    Namen tragen, z. B. „rpool“ des Servers und einer Sicherung). Zurück: Name."""
     private_altroot(system, altroot)
-    hostid = pool_hostid(system, name)
+    hostid = pool_hostid(system, pool)
     if hostid:
         adopt_hostid(system, hostid)
     system.hostid = hostid
     argv = ["zpool", "import", "-N", "-R", altroot, *(["-o", "readonly=on"] if readonly else []),
-            *(["-f"] if force else []), name]
+            *(["-f"] if force else []), pool]
     code, _out, err = system.call(argv)
     if code != 0:
-        raise RecoveryError(err.strip() or f"zpool import {name}: {code}")
+        raise RecoveryError(err.strip() or f"zpool import {pool}: {code}")
+    return pool_name(system, pool)
+
+
+def pool_choices(system, found):
+    """Auswahl für den Import: [(Schlüssel, Text)]. Schlüssel ist der Name,
+    tragen mehrere Pools denselben Namen, die GUID. Der Text nennt GUID,
+    Geräte mit Größe und den Rechner, der den Pool zuletzt benutzte."""
+    devices = pool_devices(system)
+    sizes = {d.get("NAME"): d.get("SIZE", "") for d in block_devices(system, "NAME,SIZE")}
+    names = [p["name"] for p in found]
+    choices = []
+    for p in found:
+        mine = [d for d in devices if d["guid"] == p["id"]]
+        text = f"{p['name']}  ({p['state']})  GUID {p['id']}"
+        if mine and mine[0]["hostname"]:
+            text += "  " + _("zuletzt: {host}").format(host=mine[0]["hostname"])
+        if mine:
+            text += "  " + ", ".join(f"{d['device']} {sizes.get(d['device'], '')}".strip() for d in mine)
+        choices.append((p["id"] if names.count(p["name"]) > 1 and p["id"] else p["name"], text))
+    return choices
 
 
 def needs_force(message):
@@ -821,7 +874,8 @@ class Menu:
         text = disks + "\n" + (pools or _("Kein Pool importiert.")) + "\n"
         if found:
             text += "\n" + _("Importierbar:") + "\n" + "\n".join(
-                f"  {p['name']}  ({p['state']}{', ' + p['status'] if p['status'] else ''})" for p in found)
+                f"  {p['name']}  GUID {p['id']}  ({p['state']}{', ' + p['status'] if p['status'] else ''})"
+                for p in found)
         self.ui.message(text)
 
     def do_import(self):
@@ -838,13 +892,17 @@ class Menu:
         if not found:
             self.ui.message(_("Kein importierbarer Pool gefunden."))
             return
-        name = self.ui.choose(_("Welchen Pool importieren?"), [
-            (p["name"], f"{p['name']}  ({p['state']})") for p in found], default="rpool")
+        choices = pool_choices(self.system, found)
+        question = _("Welchen Pool importieren?")
+        if any(is_guid(key) for key, _text in choices):
+            question += "\n" + _("Mehrere Pools tragen denselben Namen: Auswahl per GUID.")
+        default = "rpool" if any(key == "rpool" for key, _text in choices) else choices[0][0]
+        pool = self.ui.choose(question, choices, default=default)
         mode = self.ui.choose(_("Wie importieren?"), [
             ("rw", _("schreibbar: zurückrollen, Bootloader, chroot mit apt")),
             ("ro", _("nur lesen: nur ansehen und sichern, ändert nichts am Pool"))], default="rw")
         try:
-            import_pool(self.system, name, readonly=mode == "ro")
+            name = import_pool(self.system, pool, readonly=mode == "ro")
         except RecoveryError as e:
             if not needs_force(str(e)):
                 raise
@@ -852,7 +910,7 @@ class Menu:
                         + _("Nur fortfahren, wenn das installierte System sicher nicht läuft (sonst wird der Pool "
                             "beschädigt). Trotzdem importieren (-f)?")):
                 return
-            import_pool(self.system, name, readonly=mode == "ro", force=True)
+            name = import_pool(self.system, pool, readonly=mode == "ro", force=True)
         text = _("Pool {pool} importiert.").format(pool=name)
         if bootfs(self.system, name):
             bes = boot_environments(self.system, name)
@@ -1105,7 +1163,7 @@ def parser():
     sub.add_parser("tui", help="Menü (Standard)")
     sub.add_parser("status")
     i = sub.add_parser("import")
-    i.add_argument("pool")
+    i.add_argument("pool", help="Name oder GUID (bei mehreren Pools desselben Namens)")
     i.add_argument("--readonly", action="store_true")
     i.add_argument("--force", action="store_true")
     i.add_argument("--no-mount", action="store_true")
@@ -1199,12 +1257,12 @@ def _command(args, system):
         if ssh_active(system):
             print("\n".join(fingerprints(system)))
     elif args.command == "import":
-        import_pool(system, args.pool, args.readonly, args.force)
-        print(f"importiert: {args.pool}")
+        name = import_pool(system, args.pool, args.readonly, args.force)
+        print(f"importiert: {name}" + (f" (GUID {args.pool})" if is_guid(args.pool) else ""))
         hostid = getattr(system, "hostid", None)
         print(f"Hostid des Pools übernommen: {hostid:08x}" if hostid else "Hostid des Pools unbekannt (Live-System ohne)")
-        if not args.no_mount and bootfs(system, args.pool):
-            print(f"eingehängt: {mount_system(system, args.pool, args.be)} unter {ALTROOT}")
+        if not args.no_mount and bootfs(system, name):
+            print(f"eingehängt: {mount_system(system, name, args.be)} unter {ALTROOT}")
         for dataset, _fmt in locked(system):
             print(f"gesperrt: {dataset}")
     elif args.command == "unlock":

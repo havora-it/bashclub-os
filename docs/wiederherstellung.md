@@ -45,7 +45,7 @@ Menüeintrag „Wiederherstellung / Recovery“ der ISO von bashclub OS und jede
 ```
 bashclub-recovery                              # Menü
 bashclub-recovery status
-bashclub-recovery import [--readonly] [--force] [--no-mount] [--be BE] rpool
+bashclub-recovery import [--readonly] [--force] [--no-mount] [--be BE] rpool   # oder die GUID, wenn mehrere Pools „rpool“ heißen
 printf '%s\n' '<ausdruck>' | bashclub-recovery unlock --recovery-key rpool/hv
 bashclub-recovery unlock --clevis /mnt/etc/havora/key.jwe rpool/hv
 bashclub-recovery be list | activate <be> | clone <snapshot> [--name N] | rollback <snapshot> --yes

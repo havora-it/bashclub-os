@@ -47,8 +47,8 @@ msgstr ""
 "les vérifications de signature échouent."
 
 #: bashclub_install/install.py:235
-msgid "Hostid festlegen (gleich für Live-System und Installation)"
-msgstr "Définir le hostid (identique pour le système live et l'installation)"
+msgid "Eigene Hostid für diese Installation"
+msgstr "Hostid propre à cette installation"
 
 #: bashclub_install/install.py:251
 msgid ""

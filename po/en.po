@@ -47,8 +47,8 @@ msgstr ""
 "checks fail."
 
 #: bashclub_install/install.py:235
-msgid "Hostid festlegen (gleich für Live-System und Installation)"
-msgstr "Set host ID (same for live system and installation)"
+msgid "Eigene Hostid für diese Installation"
+msgstr "Unique host ID for this installation"
 
 #: bashclub_install/install.py:251
 msgid ""
