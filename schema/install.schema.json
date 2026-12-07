@@ -61,6 +61,13 @@
       "default": "uefi+bios",
       "description": "Bootwege; uefi+bios: gleiches Layout, startet unter beiden"
     },
+    "kernel_line": {
+      "enum": [
+        "stable",
+        "current"
+      ],
+      "description": "Kernel-Linie (bashclub-zfs-kernel): stable = Kernel und Firmware aus <suite>/<suite>-security; current („aktuell“) = Kernel und Firmware aus <suite>-backports für neue Hardware (Paket bashclub-zfs-kernel-backports, Pin nur für linux-* und firmware-*). Standard: current, wenn die ISO über den Eintrag „neue Hardware“ gestartet wurde (bashclub.kernel=current), sonst stable"
+    },
     "mirror": {
       "type": "string",
       "pattern": "^https?://",

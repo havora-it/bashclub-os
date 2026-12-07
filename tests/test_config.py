@@ -654,3 +654,61 @@ def test_updates_time_format(config, disks):
     config["updates"] = {"auto": True, "reboot": "window", "reboot_time": "4:30"}
     cfg, findings = check(config, disks)
     assert cfg is None and findings[0].path == "updates/reboot_time"
+
+
+def test_kernel_line_from_boot_menu(config, disks, tmp_path, monkeypatch):
+    """Eintrag „neue Hardware“ (bashclub.kernel=current) → Linie aktuell, sonst
+    stable; die Antwortdatei übersteuert (bashclub-os#42)."""
+    cmdline = tmp_path / "cmdline"
+    monkeypatch.setattr(config_mod, "CMDLINE", cmdline)
+    cmdline.write_text("boot=live components bashclub.kernel=current quiet\n")
+    assert config_mod.check(config, disks)[0]["kernel_line"] == "current"
+    assert config_mod.check({**config, "kernel_line": "stable"}, disks)[0]["kernel_line"] == "stable"
+    cmdline.write_text("boot=live components\n")
+    assert config_mod.check(config, disks)[0]["kernel_line"] == "stable"
+    cmdline.write_text("boot=live bashclub.kernel=quatsch\n")
+    assert config_mod.boot_kernel_line() is None
+    monkeypatch.setattr(config_mod, "CMDLINE", tmp_path / "fehlt")
+    assert config_mod.check(config, disks)[0]["kernel_line"] == "stable"
+    cfg, findings = config_mod.check({**config, "kernel_line": "aktuell"}, disks)
+    assert any("kernel_line" in str(f) for f in findings)
+
+
+def test_sources_kernel_line_current(config, disks):
+    from bashclub_install import install
+    cfg, _ = config_mod.check({**config, "kernel_line": "current"}, disks)
+    assert "Suites: trixie trixie-updates trixie-backports\n" in install.sources(cfg)["debian.sources"]
+    assert "Suites: trixie-security\n" in install.sources(cfg)["debian.sources"]
+    cfg["kernel_line"] = "stable"
+    assert "backports" not in install.sources(cfg)["debian.sources"]
+    pin = install.backports_pin("trixie")
+    assert "Package: linux-* firmware-*\nPin: release n=trixie-backports\nPin-Priority: 500\n" in pin
+
+
+def test_package_files_per_kernel_line(tmp_path, monkeypatch):
+    """Beide Linien auf der ISO: Metapaket der Linie und die Module, von denen
+    es abhängt; ohne -backports gibt es nur stable."""
+    from bashclub_install import install
+    from bashclub_install.install import PACKAGES, _package_files, kernel_lines
+    for prefix in PACKAGES[1:]:
+        if not prefix.endswith("-"):
+            (tmp_path / f"{prefix}_1.0+b1_all.deb").touch()
+    (tmp_path / "bashclub-zfs-kernel_6.12.121-1+b1_amd64.deb").touch()
+    for abi in ("6.12.121+deb13-amd64", "7.3.4+deb13-amd64"):
+        (tmp_path / f"openzfs-zfs-modules-{abi}_2.4.5-1+b1_amd64.deb").touch()
+    assert kernel_lines(tmp_path) == ("stable",)
+    with pytest.raises(install.InstallError, match="bashclub-zfs-kernel-backports"):
+        _package_files(tmp_path, "current")
+    (tmp_path / "bashclub-zfs-kernel-backports_7.3.4-1~bpo13+1+b1_amd64.deb").touch()
+    assert kernel_lines(tmp_path) == ("stable", "current")
+    depends = {"bashclub-zfs-kernel": {"linux-image-6.12.121+deb13-amd64", "openzfs-zfs-modules-6.12.121+deb13-amd64"},
+               "bashclub-zfs-kernel-backports": {"linux-image-7.3.4+deb13-amd64",
+                                                 "openzfs-zfs-modules-7.3.4+deb13-amd64"}}
+    monkeypatch.setattr(install, "_depends", lambda deb: depends[deb.name.split("_")[0]])
+    stable = [f.name for f in _package_files(tmp_path, "stable")]
+    current = [f.name for f in _package_files(tmp_path, "current")]
+    assert stable[:2] == ["bashclub-zfs-kernel_6.12.121-1+b1_amd64.deb",
+                          "openzfs-zfs-modules-6.12.121+deb13-amd64_2.4.5-1+b1_amd64.deb"]
+    assert current[:2] == ["bashclub-zfs-kernel-backports_7.3.4-1~bpo13+1+b1_amd64.deb",
+                           "openzfs-zfs-modules-7.3.4+deb13-amd64_2.4.5-1+b1_amd64.deb"]
+    assert stable[2:] == current[2:] and len(current) == len(PACKAGES)

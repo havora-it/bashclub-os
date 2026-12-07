@@ -20,6 +20,26 @@ CHANNEL_FILE = Path(__file__).resolve().parent.parent / "channel"
 DEFAULTS_DIR = Path(__file__).resolve().parent.parent / "defaults.d"
 
 
+# Kernel-Linien (bashclub-zfs-kernel): stable und current („aktuell“, aus
+# <suite>-backports). Der Eintrag „neue Hardware“ im Bootmenü der ISO setzt
+# bashclub.kernel=current auf der Kernel-Zeile
+KERNEL_LINES = ("stable", "current")
+CMDLINE = Path("/proc/cmdline")
+
+
+def boot_kernel_line(cmdline=None):
+    """Kernel-Linie aus dem Bootmenü (bashclub.kernel=current), sonst None."""
+    try:
+        words = Path(cmdline or CMDLINE).read_text().split()
+    except OSError:
+        return None
+    for word in words:
+        if word.startswith("bashclub.kernel="):
+            line = word.split("=", 1)[1]
+            return line if line in KERNEL_LINES else None
+    return None
+
+
 def iso_channel():
     try:
         channel = CHANNEL_FILE.read_text().strip()
@@ -209,6 +229,7 @@ def _defaults(schema, config):
         if "default" in prop:
             config["bashclub_repo"].setdefault(key, copy.deepcopy(prop["default"]))
     config["bashclub_repo"].setdefault("channel", iso_channel())
+    config.setdefault("kernel_line", boot_kernel_line() or "stable")
     user_schema = schema["properties"]["users"]["items"]["properties"]
     for user in config["users"]:
         for key, prop in user_schema.items():

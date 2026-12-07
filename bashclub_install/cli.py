@@ -74,7 +74,8 @@ def tui(args, discover, ui, runner_factory=install.Runner, language=None, sb_che
     while True:
         found = discover()
         try:
-            cfg = wizard.run(ui, found, language=language, state=state, confirm=True)
+            cfg = wizard.run(ui, found, language=language, state=state, confirm=True,
+                             kernel_lines=install.kernel_lines(args.packages), boot_line=config.boot_kernel_line())
         except (wizard.Cancelled, config.ConfigError) as e:
             text = _("Assistent abgebrochen.") + (f"\n\n{e}" if str(e) else "")
             if _yes(ui, text + "\n\n" + _("Zurück in den Assistenten? (Nein: Shell, zurück mit exit)")):
