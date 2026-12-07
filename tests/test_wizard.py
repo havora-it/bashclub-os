@@ -565,3 +565,29 @@ def test_updates_choices(disks):
     assert any("Ungültige Uhrzeit" in m for m in ui.messages)
     cfg["updates"]["time"] = "02:00"                                  # aus der Antwortdatei
     assert "Updates: täglich um 02:00, Neustart bei Bedarf um 03:15" in wizard.summary(cfg, disks)[1]
+
+
+def test_kernel_line_asked_when_iso_has_both(disks):
+    """Normal gestartet, ISO mit beiden Linien: Frage nach den Updates,
+    Vorgabe stable (bashclub-os#42)."""
+    ui = ScriptedUI([*REGION, *ACCESS, None, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, kernel_lines=("stable", "current"))
+    assert cfg["kernel_line"] == "stable"
+    assert ui.choices[6] == ["stable", "current"] and ui.defaults[6] == "stable"
+    assert any(t.startswith("Kernel-Linie: stable für bewährte Hardware") for t in ui.texts)
+    ui = ScriptedUI([*REGION, *ACCESS, "current", ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, kernel_lines=("stable", "current"))
+    assert cfg["kernel_line"] == "current"
+    ok, text = wizard.summary(cfg, disks)
+    assert ok and "Kernel-Linie: aktuell (Kernel und Firmware aus backports)" in text
+
+
+def test_kernel_line_from_boot_menu_without_question(disks):
+    # Über „neue Hardware“ gestartet: keine Frage, Linie aktuell
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, kernel_lines=("stable", "current"), boot_line="current")
+    assert cfg["kernel_line"] == "current" and ["stable", "current"] not in ui.choices
+    # ISO nur mit stable: keine Frage, nichts in der Antwortdatei
+    ui = ScriptedUI([*REGION, *ACCESS, ids("nvme-A"), False])
+    cfg = wizard.run(ui, disks, boot_line="current")
+    assert "kernel_line" not in cfg

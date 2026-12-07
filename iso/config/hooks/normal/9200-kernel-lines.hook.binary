@@ -1,0 +1,33 @@
+#!/bin/sh
+# Kernel der ISO unter festen Namen (Bootmenüs grub.cfg und live.cfg.in):
+#   /live/vmlinuz, /live/initrd.img    Linie stable (bashclub-zfs-kernel)
+#   /live/vmlinuz2, /live/initrd2.img  Linie aktuell (<suite>-backports), wenn dabei
+# live-build legt die Kernel mit Version ab (vmlinuz-<abi>) und verlinkt
+# vmlinuz auf den höchsten, das wäre mit Backports der falsche. Kurze Namen,
+# weil isolinux nur die ISO-9660-Namen liest (wie live-build bei mehreren
+# Kernel-Varianten: vmlinuz1, initrd1.img). Welche ABI zu welcher Linie
+# gehört, schreibt iso/build-in-container.sh nach kernel-lines.
+set -eu
+# live-build ruft Binary-Hooks im Build- oder im binary-Verzeichnis auf
+root=.
+[ -d binary ] || root=..
+lines=$root/chroot/usr/share/bashclub-install/kernel-lines
+live=$root/binary/live
+[ -f "$lines" ] || { echo "kernel-lines fehlt" >&2; exit 1; }
+while read -r line abi; do
+	case $line in
+	stable) suffix="" ;;
+	current) suffix=2 ;;
+	*) echo "kernel-lines: unbekannte Linie $line" >&2; exit 1 ;;
+	esac
+	[ -f "$live/vmlinuz-$abi" ] || { echo "$live/vmlinuz-$abi fehlt" >&2; exit 1; }
+	[ -f "$live/initrd.img-$abi" ] || { echo "$live/initrd.img-$abi fehlt" >&2; exit 1; }
+	mv -f "$live/vmlinuz-$abi" "$live/vmlinuz$suffix"
+	mv -f "$live/initrd.img-$abi" "$live/initrd$suffix.img"
+	echo "Linie $line: Kernel $abi → /live/vmlinuz$suffix, /live/initrd$suffix.img"
+done <"$lines"
+# Keine weiteren Kernel auf der ISO (das Live-System hat nur diese)
+if ls "$live"/vmlinuz-* "$live"/initrd.img-* >/dev/null 2>&1; then
+	echo "weitere Kernel in $live:" "$(ls "$live")" >&2
+	exit 1
+fi

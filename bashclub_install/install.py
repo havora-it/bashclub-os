@@ -23,6 +23,8 @@ from bashclub_install.i18n import _
 from bashclub_install.system import BOOT_CMDLINE, QUIET_BOOT_VERSION, WIFI_PACKAGES
 
 T = plan.TARGET
+# Metapaket der Kernel-Linie (config kernel_line); steht in PACKAGES vorn
+KERNEL_PACKAGES = {"stable": "bashclub-zfs-kernel", "current": "bashclub-zfs-kernel-backports"}
 PACKAGES = ("bashclub-zfs-kernel", "openzfs-zfs-modules-", "openzfs-zfsutils", "openzfs-zfs-zed",
             "openzfs-zfs-initramfs", "openzfs-libnvpair3", "openzfs-libuutil3", "openzfs-libzfs7",
             "openzfs-libzfsbootenv1", "openzfs-libzpool7",
@@ -56,6 +58,16 @@ KEYRING_SOURCE = SHARE / "keys" / "bashclub-archive-keyring.gpg"
 # Schlüsselwechsel); ohne Netz der Schlüssel von der ISO
 KEYRING_URL = "https://apt.bashclub.org/gpg/bashclub.pub"
 SPL_HOSTID = Path("/sys/module/spl/parameters/spl_hostid")
+# Linie current während der Installation: Kernel und Firmware aus Backports wie
+# mit dem Pin aus bashclub-zfs-kernel-backports (der liegt erst nach dem
+# Entpacken da). Danach entfernt, es gilt der des Pakets
+INSTALL_PIN = "/etc/apt/preferences.d/bashclub-install-backports"
+
+
+def backports_pin(suite):
+    return ("# bashclub-install: nur während der Installation (Linie current), dann gilt\n"
+            "# der Pin aus bashclub-zfs-kernel-backports\n"
+            f"Package: linux-* firmware-*\nPin: release n={suite}-backports\nPin-Priority: 500\n")
 
 
 def sources(config):
@@ -64,8 +76,11 @@ def sources(config):
     components = " ".join(config["components"])
     security = mirror.replace("/debian", "/debian-security") if mirror.endswith("/debian") else \
         "https://security.debian.org/debian-security"
+    # Linie current: <suite>-backports dazu; welche Pakete daraus kommen
+    # (nur linux-* und firmware-*), regelt der Pin aus bashclub-zfs-kernel-backports
+    backports = f" {suite}-backports" if config.get("kernel_line") == "current" else ""
     result = {"debian.sources":
-              f"Types: deb\nURIs: {mirror}\nSuites: {suite} {suite}-updates\nComponents: {components}\n"
+              f"Types: deb\nURIs: {mirror}\nSuites: {suite} {suite}-updates{backports}\nComponents: {components}\n"
               "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n\n"
               f"Types: deb\nURIs: {security}\nSuites: {suite}-security\nComponents: {components}\n"
               "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg\n"}
@@ -249,7 +264,8 @@ def new_hostid(runner, randbits=secrets.randbits, sysfs=SPL_HOSTID):
 
 
 def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
-    packages = _package_files(Path(packages_dir))
+    line = config.get("kernel_line", "stable")
+    packages = _package_files(Path(packages_dir), line)
     extra = sorted(Path(extra_dir or EXTRA_DIR).glob("*.deb"))
     boot = next(p for p in config["pools"] if p["boot"])
 
@@ -288,6 +304,9 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
         cache.mkdir(parents=True, exist_ok=True)
         for f in packages:
             shutil.copy(f, cache)
+        if line == "current":
+            out(_("Kernel-Linie aktuell: Kernel und Firmware aus {suite}-backports").format(suite=config["suite"]))
+            _write(INSTALL_PIN, backports_pin(config["suite"]))
         runner.chroot(["apt-get", "update", "-qq"])
         # Plymouth vor dem Branding (Depends); geänderte Konfigurationsdateien ohne
         # Rückfrage: Standard, sonst die vorhandene Fassung (gesehen 2026-10-25:
@@ -299,6 +318,7 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
                        *wifi_packages(config),
                        # NetworkManager allein; ifupdown aus debootstrap würde Karten mitverwalten
                        "ifupdown-"])
+        Path(T, INSTALL_PIN.lstrip("/")).unlink(missing_ok=True)
         _install_extra(extra, cache, runner, out, config_mod.debconf()[0])
         runner.chroot(["systemctl", "enable", "NetworkManager", "ssh"])
         runner.chroot(["locale-gen"])
@@ -360,15 +380,34 @@ def _install_extra(files, cache, runner, out, selections=""):
                    *[f"/var/cache/bashclub-install/{f.name}" for f in files], *names])
 
 
-def _package_files(directory):
+def _package_files(directory, line="stable"):
+    """Unsere Pakete von der ISO; Metapaket und ZFS-Module der Kernel-Linie."""
     files = sorted(directory.glob("*.deb"))
     chosen = []
-    for prefix in PACKAGES:
+    for prefix in (KERNEL_PACKAGES[line], *PACKAGES[1:]):
         match = [f for f in files if f.name.startswith(prefix + ("_" if not prefix.endswith("-") else ""))]
         if not match:
-            raise InstallError(f"{directory}: kein Paket {prefix}*.deb")
+            raise InstallError(f"{directory}: kein Paket {prefix}*.deb"
+                               + (_(" (Kernel-Linie aktuell gibt es auf dieser ISO nicht)") if prefix == KERNEL_PACKAGES["current"] else ""))
+        if prefix == "openzfs-zfs-modules-" and len(match) > 1:
+            # Module beider Linien auf der ISO: die, von denen das Metapaket abhängt
+            match = [f for f in match if f.name.split("_")[0] in _depends(chosen[0])] or match
         chosen.append(match[-1])
     return chosen
+
+
+def _depends(deb):
+    """Paketnamen aus Depends eines .deb (leer, wenn es sich nicht lesen lässt)."""
+    result = subprocess.run(["dpkg-deb", "-f", str(deb), "Depends"], capture_output=True, text=True)
+    if result.returncode:
+        return set()
+    return {d.strip().split()[0] for d in result.stdout.replace("|", ",").split(",") if d.strip()}
+
+
+def kernel_lines(directory):
+    """Kernel-Linien, deren Metapaket auf der ISO liegt (stable immer zuerst)."""
+    return tuple(line for line, package in KERNEL_PACKAGES.items()
+                 if line == "stable" or any(Path(directory).glob(f"{package}_*.deb")))
 
 
 def _write(path, text, mode=0o644):

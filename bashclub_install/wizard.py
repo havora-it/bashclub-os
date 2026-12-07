@@ -386,7 +386,9 @@ class _NetworkStep:
 
 
 class _Wizard:
-    def __init__(self, ui, disks, state, hasher, keyboard, language, net, confirm):
+    def __init__(self, ui, disks, state, hasher, keyboard, language, net, confirm,
+                 kernel_lines=("stable",), boot_line=None):
+        self.kernel_lines, self.boot_line = kernel_lines, boot_line
         self.ui, self.disks, self.state = ui, disks, state
         self.hasher, self.keyboard, self.net, self.confirm = hasher, keyboard, net, confirm
         self.language = state.get("language", language)
@@ -396,7 +398,7 @@ class _Wizard:
 
     def steps(self):
         return [self.language_step, self.country, self.timezone, self.keyboard_step, self.hostname,
-                self.domain, self.network_step, self.user_name, self.user_password, self.updates, self.boot_pool, self.data_pools,
+                self.domain, self.network_step, self.user_name, self.user_password, self.updates, self.kernel_line, self.boot_pool, self.data_pools,
                 self.wipe, *([self.summary_step] if self.confirm else [])]
 
     def language_step(self):
@@ -536,6 +538,24 @@ class _Wizard:
                                                 before.get("reboot_time", "04:30"))
         self.state["updates"] = updates
 
+    def kernel_line(self):
+        """Kernel-Linie: Über den Eintrag „neue Hardware“ gestartet
+        (bashclub.kernel=current) ohne Frage aktuell; sonst Frage mit Vorgabe
+        stable, aber nur, wenn die ISO beide Linien mitbringt."""
+        if self.boot_line in self.kernel_lines:
+            self.state["kernel_line"] = self.boot_line
+            return
+        if len(self.kernel_lines) < 2:
+            self.state.pop("kernel_line", None)
+            return
+        options = [("stable", _("stable: Kernel und Firmware aus Debian stable (empfohlen)")),
+                   ("current", _("aktuell: neuere Hardware, Kernel und Firmware aus backports"))]
+        self.state["kernel_line"] = self.ui.choose(
+            _("Kernel-Linie: stable für bewährte Hardware. aktuell nur, wenn der Kernel von stable "
+              "die Hardware nicht erkennt (z. B. Netzwerkkarte, Grafik oder Platten-Controller "
+              "fehlen); Kernel und Firmware kommen dann aus Debian backports."),
+            options, default=self.state.get("kernel_line", "stable"))
+
     def _time(self, text, default):
         while True:
             value = self.ui.ask(text, default).strip()
@@ -647,18 +667,21 @@ def dhcp_domain(net):
 def config(state):
     """Konfiguration aus dem Zustand des Assistenten (Reihenfolge wie in der YAML)."""
     keys = ("language", "country", "timezone", "keyboard", "locale", "hostname", "domain", "network", "users", "updates",
-            "pools", "wipe")
+            "kernel_line", "pools", "wipe")
     return {"version": 1, **{k: state[k] for k in keys if k in state}}
 
 
-def run(ui, disks, hasher=None, keyboard=None, language="de", net=None, state=None, confirm=False):
+def run(ui, disks, hasher=None, keyboard=None, language="de", net=None, state=None, confirm=False,
+        kernel_lines=("stable",), boot_line=None):
     """Fragt alles ab und gibt die Konfiguration (dict) zurück.
     language: Vorauswahl, z. B. aus dem Bootmenü (locales=… auf der
     Befehlszeile). state: dict, das die Eingaben über Abbrüche hinweg hält.
-    confirm: am Ende Zusammenfassung mit „Installieren“/„Zurück“."""
+    confirm: am Ende Zusammenfassung mit „Installieren“/„Zurück“.
+    kernel_lines: Kernel-Linien auf der ISO (install.kernel_lines); boot_line:
+    Linie aus dem Bootmenü (config.boot_kernel_line)."""
     state = {} if state is None else state
     counting = _Counting(ui)
-    wizard = _Wizard(counting, disks, state, hasher, keyboard, language, net, confirm)
+    wizard = _Wizard(counting, disks, state, hasher, keyboard, language, net, confirm, kernel_lines, boot_line)
     try:
         _walk(wizard.steps(), counting)
     except Back:
@@ -687,6 +710,10 @@ def updates_text(updates):
     return _("täglich um {time}").format(time=updates["time"]) + f", {reboot}"
 
 
+def kernel_line_text(line):
+    return {"stable": _("stable"), "current": _("aktuell (Kernel und Firmware aus backports)")}[line]
+
+
 def summary(cfg, disks):
     """Prüfung und Plan als Text für die Abschlussanzeige; (ok, Text)."""
     checked, findings = config_mod.check(cfg, disks)
@@ -699,7 +726,8 @@ def summary(cfg, disks):
                   + (f".{checked['domain']}" if checked.get("domain") else "") + f" · {_('Benutzer')}: "
                   + ", ".join(u["name"] for u in checked["users"]),
                   f"{_('Netz')}: {network_text(checked['network'])}",
-                  f"{_('Updates')}: {updates_text(checked['updates'])}", ""]
+                  f"{_('Updates')}: {updates_text(checked['updates'])} · {_('Kernel-Linie')}: "
+                  f"{kernel_line_text(checked['kernel_line'])}", ""]
         lines += [f"* {s.text}" for s in plan.build(checked, disks) if s.text]
     return ok, "\n".join(lines)
 
