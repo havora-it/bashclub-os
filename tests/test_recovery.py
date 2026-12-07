@@ -456,10 +456,32 @@ def test_boot_menus_have_recovery_entry():
     grub = (ROOT / "iso/bootloaders/grub.cfg").read_text()
     isolinux = (ROOT / "iso/bootloaders/live.cfg.in").read_text()
     assert 'menuentry "Wiederherstellung / Recovery" --hotkey=r' in grub
-    assert grub.count("bashclub.mode=recovery") == 1 and isolinux.count("bashclub.mode=recovery") == 1
+    # Recovery für beide Kernel-Linien (bashclub-os#42): stable und aktuell (backports)
+    assert grub.count("bashclub.mode=recovery") == 2 and isolinux.count("bashclub.mode=recovery") == 2
+    assert 'menuentry "Wiederherstellung / Recovery – Kernel aktuell (backports)" --hotkey=w' in grub
     assert "menu label ^Wiederherstellung / Recovery" in isolinux
     tui = (ROOT / "iso/config/includes.chroot/usr/sbin/bashclub-installer-tui").read_text()
     assert tui.index("bashclub\\.mode=recovery") < tui.index("bashclub\\.config=")
+
+
+def test_boot_menus_kernel_lines():
+    """Zwei Kernel-Linien (bashclub-os#42): stable vorgewählt mit /live/vmlinuz,
+    „neue Hardware“ mit /live/vmlinuz2 und bashclub.kernel=current, Einträge der
+    Linie aktuell in Blöcken, die der ISO-Bau ohne ihren Kernel entfernt."""
+    import re
+    grub = (ROOT / "iso/bootloaders/grub.cfg").read_text()
+    isolinux = (ROOT / "iso/bootloaders/live.cfg.in").read_text()
+    for text, first in ((grub, 'menuentry "@PRODUCT_NAME@ installieren (Deutsch)"'), (isolinux, "label live-de\n")):
+        assert text.index(first) < text.index("keyboard-layouts=de bashclub.kernel=current")
+        blocks = re.findall(r"^# BACKPORTS-BEGIN\n(.*?)^# BACKPORTS-END\n", text, re.S | re.M)
+        assert len(blocks) == 3 and all("/live/vmlinuz2" in b and "/live/initrd2.img" in b for b in blocks)
+        rest = re.sub(r"^# BACKPORTS-BEGIN\n.*?^# BACKPORTS-END\n", "", text, flags=re.S | re.M)
+        rest = "\n".join(line for line in rest.splitlines() if not line.lstrip().startswith("#"))
+        assert "/live/vmlinuz2" not in rest and " bashclub.kernel=" not in rest and "@KERNEL_LIVE@" not in rest
+        assert sum("bashclub.kernel=current" in b for b in blocks) == 2       # beide Installieren-Einträge
+    assert "menu default" in isolinux.split("label live-de\n")[1].split("\nlabel ")[0]
+    assert "neue Hardware (Kernel aktuell, backports)" in grub and "neue Hardware (Kernel aktuell, backports)" in isolinux
+    isolinux.encode("cp437")                                              # isolinux kennt nur CP437
 
 
 def test_live_system_has_no_ssh_by_default():

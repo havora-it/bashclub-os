@@ -39,21 +39,71 @@ gpg --show-keys --with-colons /src/keys/bashclub-archive-keyring.gpg 2>/dev/null
 work=/build
 mkdir -p "$work"
 cd "$work"
-# Kernel-ABI aus unserem Modulpaket, z. B. 6.12.113+deb13-amd64; live-build
-# installiert linux-image-<abi> (davon hängt bashclub-zfs-kernel ab)
-abi=$(basename /debs/openzfs-zfs-modules-*.deb | sed 's/^openzfs-zfs-modules-\(.*\)_[^_]*_[^_]*\.deb$/\1/')
+# Kernel-Linien (bashclub-zfs-kernel): ABI aus dem Metapaket, z. B.
+# 6.12.113+deb13-amd64 (Depends openzfs-zfs-modules-<abi>); live-build
+# installiert linux-image-<abi> der Linie stable. Liegt auch
+# bashclub-zfs-kernel-backports bei den Paketen, kommt der Kernel der Linie
+# aktuell (<suite>-backports) samt ZFS-Modul dazu: zweiter Eintrag im
+# Bootmenü, Firmware des Live-Systems aus Backports (abwärtskompatibel)
+meta_abi() {
+	dpkg-deb -f "$1" Depends | tr ',' '\n' | sed -n 's/^ *openzfs-zfs-modules-\([^ ]*\).*/\1/p' | head -n 1
+}
+set -- /debs/bashclub-zfs-kernel_*.deb
+if [ ! -f "$1" ] || [ $# != 1 ]; then
+	echo "genau ein bashclub-zfs-kernel_*.deb erwartet: $*" >&2
+	exit 1
+fi
+abi=$(meta_abi "$1")
+[ -n "$abi" ] || { echo "$1: keine Abhängigkeit openzfs-zfs-modules-<abi>" >&2; exit 1; }
+bpo_abi=""
+set -- /debs/bashclub-zfs-kernel-backports_*.deb
+if [ -f "$1" ]; then
+	bpo_abi=$(meta_abi "$1")
+	[ -n "$bpo_abi" ] || { echo "$1: keine Abhängigkeit openzfs-zfs-modules-<abi>" >&2; exit 1; }
+	ls /debs/openzfs-zfs-modules-"$bpo_abi"_*.deb >/dev/null 2>&1 ||
+		{ echo "$1: ZFS-Modul openzfs-zfs-modules-$bpo_abi fehlt bei den Paketen" >&2; exit 1; }
+	# Gleiches Userland wie stable (bashclub-zfs-kernel baut beide Linien
+	# zusammen); bleibt die Linie aktuell stehen, passt sie nicht mehr dazu
+	want=$(dpkg-deb -f "$1" Depends | tr ',' '\n' | sed -n 's/^ *openzfs-zfsutils (= \(.*\))$/\1/p')
+	have=$(dpkg-deb -f /debs/openzfs-zfsutils_*.deb Version)
+	if [ "$want" != "$have" ]; then
+		echo "WARNUNG: $1 braucht openzfs-zfsutils $want, dabei ist $have; ISO ohne Kernel-Linie aktuell" >&2
+		bpo_abi=""
+	fi
+	# Backports hält nur den neuesten Kernel vor: Ist der des Metapakets dort
+	# nicht mehr zu haben (OpenZFS kennt den neuen noch nicht), ISO ohne die Linie
+	echo "Types: deb
+URIs: http://deb.debian.org/debian
+Suites: $suite-backports
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg" >/etc/apt/sources.list.d/backports.sources
+	apt-get update -qq
+	if [ -n "$bpo_abi" ] && ! apt-cache show "linux-image-$bpo_abi" >/dev/null 2>&1; then
+		echo "WARNUNG: linux-image-$bpo_abi nicht in $suite-backports, ISO ohne Kernel-Linie aktuell" >&2
+		bpo_abi=""
+	fi
+fi
 proxy=""
 [ -n "${APT_PROXY:-}" ] && proxy="--apt-http-proxy $APT_PROXY"
+backports=""
+[ -n "$bpo_abi" ] && backports="--backports true"
 # shellcheck disable=SC2086
 lb config --distribution "$suite" --archive-areas "main contrib non-free-firmware" \
 	--debian-installer none --linux-packages "linux-image-${abi%-amd64}" --linux-flavours amd64 --binary-images iso-hybrid \
 	--bootloaders "syslinux,grub-efi" --uefi-secure-boot enable --memtest memtest86+ \
 	--iso-volume "$PRODUCT_VOLUME" --iso-application "$PRODUCT_NAME" \
-	--iso-publisher "$ISO_PUBLISHER" --apt-recommends false $proxy \
+	--iso-publisher "$ISO_PUBLISHER" --apt-recommends false $proxy $backports \
 	--mirror-binary https://deb.debian.org/debian/ --mirror-binary-security https://security.debian.org/debian-security/ \
 	--bootappend-live "boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de timezone=Europe/Berlin" \
 	>/dev/null
 cp -r /src/iso/config/. config/
+if [ -n "$bpo_abi" ]; then
+	# Kernel der Linie aktuell mit ZFS-Modul (lokales Repo) neben stable;
+	# Kernel und Firmware aus Backports wie mit bashclub-zfs-kernel-backports
+	printf 'linux-image-%s\nopenzfs-zfs-modules-%s\n' "$bpo_abi" "$bpo_abi" >config/package-lists/bashclub-backports.list.chroot
+	mkdir -p config/archives
+	printf 'Package: linux-* firmware-*\nPin: release n=%s-backports\nPin-Priority: 500\n' "$suite" >config/archives/bashclub-backports.pref.chroot
+fi
 # Bootloader: Zeitlimit 5 s (sonst wartet das Menü ewig), eigener Menütext,
 # kein Piepton
 lb_share=/usr/share/live/build/bootloaders
@@ -74,6 +124,14 @@ sed -i "s/#76a1d0ff/#ff$accent/g" config/bootloaders/syslinux_common/stdmenu.cfg
 # Eigene Menüs: Deutsch (Standard), Englisch, Grafik-Kompatibilität, Memtest
 sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/bootloaders/grub.cfg >config/bootloaders/grub-pc/grub.cfg
 sed "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" /src/iso/bootloaders/live.cfg.in >config/bootloaders/syslinux_common/live.cfg.in
+# Einträge der Linie aktuell (Blöcke BACKPORTS-BEGIN … -END) nur mit ihrem Kernel
+for cfg in config/bootloaders/grub-pc/grub.cfg config/bootloaders/syslinux_common/live.cfg.in; do
+	if [ -n "$bpo_abi" ]; then
+		sed -i '/^# BACKPORTS-\(BEGIN\|END\)$/d' "$cfg"
+	else
+		sed -i '/^# BACKPORTS-BEGIN$/,/^# BACKPORTS-END$/d' "$cfg"
+	fi
+done
 sed -i "s|@PRODUCT_NAME@|$PRODUCT_NAME|g" config/includes.chroot/etc/systemd/system/bashclub-installer.service
 sed -i 's/Memory Diagnostic Tool (@MEMTEST_VERSION@)/Speichertest \/ Memory test (@MEMTEST_VERSION@)/; s/\^Memory Diagnostic Tool/^Speichertest \/ Memory test/' \
 	config/bootloaders/grub-pc/memtest.cfg config/bootloaders/syslinux_common/memtest.cfg
@@ -133,6 +191,11 @@ if [ -d /recovery.d ]; then
 fi
 cp -r /src/bashclub_install /src/schema /src/keys "$share/"
 echo "$CHANNEL" > config/includes.chroot/usr/share/bashclub-install/channel
+# Kernel je Linie für den Hook 9200-kernel-lines (feste Namen im Bootmenü)
+{
+	echo "stable $abi"
+	if [ -n "$bpo_abi" ]; then echo "current $bpo_abi"; fi
+} >config/includes.chroot/usr/share/bashclub-install/kernel-lines
 # MOK-Zertifikat des Modulschlüssels: Der Assistent bietet an, es unter
 # Secure Boot einzuschreiben
 if [ -f /mok.der ]; then
