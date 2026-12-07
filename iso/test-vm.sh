@@ -23,6 +23,9 @@
 #  8. Secure Boot (9260): Schlüssel aus dem ISO-Menü, Installation über GRUB
 #     mit Antwortdatei, Start über shim → ZBM, Probe-Boot (kexec unter Lockdown)
 #   ONLY=start,install,secureboot,network,mokmanager,update,probe,sbprobe: nur diese Teile (Komma-Liste)
+#   BPO_FW=seabios|ovmf|none: welcher unbeaufsichtigte Teil die Kernel-Linie
+#     aktuell installiert (Standard seabios); SB_LINE=current: Teil 8 über den
+#     Eintrag „neue Hardware“ (Kernel aus Backports unter Secure Boot)
 # Statt fester Wartezeiten wird abgefragt (Bildschirmfoto, serielle Konsole).
 set -u
 iso=$1
@@ -209,7 +212,7 @@ part_install() { # $1: ovmf|seabios
 	# Kernel-Linie: wie der Eintrag „neue Hardware“ (Kernel aus Backports,
 	# bashclub.kernel=current, Antwortdatei ohne kernel_line)
 	line=stable kernel=vmlinuz initrd=initrd.img
-	if [ "$fw" = seabios ] && [ -n "$bpo" ]; then
+	if [ "$fw" = "${BPO_FW:-seabios}" ] && [ -n "$bpo" ]; then
 		line=current kernel=vmlinuz2 initrd=initrd2.img cmdline="$cmdline bashclub.kernel=current"
 	fi
 	qm set "$vmid" --args "-kernel $work/$kernel -initrd $work/$initrd -append '$cmdline'" >/dev/null
@@ -502,7 +505,7 @@ fetched() {
 		sleep 5
 	done
 }
-grub_config() { # $1: URL der Antwortdatei
+grub_config() { # $1: URL der Antwortdatei, $2: Eintrag (0 = erster, 1 = „neue Hardware“)
 	# Auf das Menü warten (die Zeit bis dahin schwankt nach MokManager);
 	# home hält den Countdown an und bleibt auf dem ersten Eintrag (up sprang
 	# vom ersten auf den letzten, Memtest). Erst dann e: zu früh gedrückt landen die
@@ -516,6 +519,7 @@ grub_config() { # $1: URL der Antwortdatei
 		[ "$spot" = "2a2c30 2a2c30" ] && break
 	done
 	qm sendkey "$vmid" home
+	for _ in $(seq "${2:-0}"); do qm sendkey "$vmid" down; done
 	qm sendkey "$vmid" e
 	for _ in $(seq 10); do
 		spot=$(grub_spot)
@@ -557,6 +561,11 @@ grub_config() { # $1: URL der Antwortdatei
 # unter Lockdown (VM 9260)
 part_sbprobe() {
 	echo "== 8. Secure Boot: Installation und Probe-Boot (shim → ZBM → kexec unter Lockdown)"
+	sb_entry=0
+	if [ "${SB_LINE:-stable}" = current ] && [ -n "$bpo" ]; then
+		sb_entry=1
+		echo "== Eintrag „neue Hardware“ (Kernel aktuell, backports)"
+	fi
 	fresh_vm ovmf
 	qm set "$vmid" --delete efidisk0 >/dev/null
 	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
@@ -581,7 +590,7 @@ part_sbprobe() {
 	: >"$work/grub-spot.log"
 	try1=no
 	for try in 1 2 3; do
-		if grub_config "http://$web:$port/install-sb.yaml"; then
+		if grub_config "http://$web:$port/install-sb.yaml" "$sb_entry"; then
 			fetched
 			[ "$fetched" = yes ] && { [ "$try" = 1 ] && try1=yes; break; }
 			why="nicht abgeholt"
@@ -598,6 +607,9 @@ part_sbprobe() {
 	qm start "$vmid"
 	check "installiertes System erreichbar (shim → ZBM → Kernel)" reachable
 	check "Secure Boot an, Lockdown, ZFS-Modul geladen" on "mokutil --sb-state | grep -q 'SecureBoot enabled' && grep -q '\[integrity\]\|\[confidentiality\]' /sys/kernel/security/lockdown && lsmod | grep -q ^zfs"
+	if [ "$sb_entry" = 1 ]; then
+		check "Secure Boot mit Linie aktuell: Kernel aus Backports, bashclub-zfs-kernel-backports" on "dpkg -s linux-image-\$(uname -r) | grep -q '^Version: .*~bpo' && dpkg -s bashclub-zfs-kernel-backports | grep -q 'Status: install ok installed' && modinfo -F signer zfs | grep -q bashclub"
+	fi
 	on "sed -i 's/^WATCHDOG_SEC=.*/WATCHDOG_SEC=90/' /etc/bashclub/boot-env.conf"
 	on "apt-get install -y -q hello </dev/null >/dev/null 2>&1"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
