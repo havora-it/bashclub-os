@@ -50,8 +50,16 @@ jobs:
           KERNEL_ABI=$(python3 .ci/ci/kernel-abi.py bashclub-zfs-kernel \
             "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages")
           echo "KERNEL_ABI=$KERNEL_ABI" >>"$GITHUB_ENV"
+          # Kernel-Linie aktuell (bashclub-zfs-kernel-backports), wenn veröffentlicht:
+          # zweiter Kernel auf der ISO, Eintrag „neue Hardware“ im Bootmenü
+          BPO_ABI=$(python3 .ci/ci/kernel-abi.py bashclub-zfs-kernel-backports \
+            "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages" 2>/dev/null) || BPO_ABI=""
+          echo "BPO_ABI=$BPO_ABI" >>"$GITHUB_ENV"
+          bpo=""
+          [ -z "$BPO_ABI" ] || bpo="bashclub-zfs-kernel-backports openzfs-zfs-modules-$BPO_ABI"
+          # shellcheck disable=SC2086 # $bpo: keins oder zwei Pakete
           python3 .ci/ci/apt-versions.py "https://apt.bashclub.org/testing/dists/$SUITE/main/binary-amd64/Packages" \
-            bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" openzfs-zfsutils bashclub-zfsbootmenu >.inputs
+            bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" $bpo openzfs-zfsutils bashclub-zfsbootmenu >.inputs
           cat .inputs
           if [ "$GITHUB_EVENT_NAME" = schedule ] && curl -fsS -A bashclub-ci "https://repo.bashclub.org/iso/testing/$PRODUCT_SLUG-$SUITE-latest-amd64.inputs" | cmp -s - .inputs; then
             echo "Eingangspakete unverändert, kein Neubau"
@@ -67,7 +75,10 @@ jobs:
         run: |
           . ./versions-current
           rm -rf .debs && mkdir .debs
-          sh .ci/ci/fetch-debs.sh "$SUITE" testing .debs bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" \
+          bpo=""
+          [ -z "$BPO_ABI" ] || bpo="bashclub-zfs-kernel-backports openzfs-zfs-modules-$BPO_ABI"
+          # shellcheck disable=SC2086 # $bpo: keins oder zwei Pakete
+          sh .ci/ci/fetch-debs.sh "$SUITE" testing .debs bashclub-zfs-kernel "openzfs-zfs-modules-$KERNEL_ABI" $bpo \
             openzfs-zfsutils openzfs-zfs-zed openzfs-zfs-initramfs openzfs-libnvpair3 openzfs-libuutil3 \
             openzfs-libzfs7 openzfs-libzfsbootenv1 openzfs-libzpool7 bashclub-zfsbootmenu
       - name: Eigene Pakete bauen

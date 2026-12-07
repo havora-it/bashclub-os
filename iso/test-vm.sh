@@ -7,7 +7,9 @@
 #  2. unbeaufsichtigt (UEFI 9252, BIOS 9253): Kernel und initrd aus der ISO
 #     direkt gestartet mit bashclub.config=<URL>, Mirror installiert, danach
 #     Start von den Platten und Prüfung per SSH; mit einem zweiten Pool
-#     „rpool“ auf einer dritten Platte startet der eigene (GUID), sonst Menü
+#     „rpool“ auf einer dritten Platte startet der eigene (GUID), sonst Menü;
+#     hat die ISO die Kernel-Linie aktuell (/live/vmlinuz2), installiert BIOS
+#     sie (bashclub.kernel=current), UEFI bleibt auf stable
 #  3. Secure Boot ohne bashclub-Schlüssel (9254): Einschreiben aus dem Assistenten
 #  4. Netz im Live-System (9255): DHCP, feste Adresse, WLAN gegen hostapd
 #   iso/test-vm.sh <iso> [--keep]
@@ -35,6 +37,8 @@ tests=$(cd "$(dirname "$0")/../test" && pwd)
 ssh_opts="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
 # Je Teil gesetzt (run): vmid, mac, installed
 vmid='' mac='' installed=''
+# Kernel-Linie aktuell auf der ISO (yes/leer), siehe unten
+bpo=''
 
 want() { [ -z "${ONLY:-}" ] || case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 # shellcheck disable=SC2086,SC2029
@@ -202,9 +206,15 @@ part_install() { # $1: ovmf|seabios
 	echo "== 2. Unbeaufsichtigt ($fw)"
 	fresh_vm "$fw"
 	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install-$fw.yaml"
-	qm set "$vmid" --args "-kernel $work/vmlinuz -initrd $work/initrd.img -append '$cmdline'" >/dev/null
+	# Kernel-Linie: wie der Eintrag „neue Hardware“ (Kernel aus Backports,
+	# bashclub.kernel=current, Antwortdatei ohne kernel_line)
+	line=stable kernel=vmlinuz initrd=initrd.img
+	if [ "$fw" = seabios ] && [ -n "$bpo" ]; then
+		line=current kernel=vmlinuz2 initrd=initrd2.img cmdline="$cmdline bashclub.kernel=current"
+	fi
+	qm set "$vmid" --args "-kernel $work/$kernel -initrd $work/$initrd -append '$cmdline'" >/dev/null
 	qm start "$vmid"
-	check "Installation endet mit Ausschalten ($fw)" stopped 240
+	check "Installation endet mit Ausschalten ($fw, Linie $line)" stopped 240
 	qm set "$vmid" --delete args >/dev/null
 	qm set "$vmid" --ide2 none,media=cdrom --boot "order=scsi1;scsi2" >/dev/null
 	qm start "$vmid"
@@ -241,6 +251,12 @@ part_install() { # $1: ovmf|seabios
 	check "Speichertest auf der ESP ($fw)" on "mount $(disk 1)-part1 /mnt && test -f /mnt/EFI/memtest/grubx64.efi && test -f /mnt/memtest/memtest86+x64.bin && grep -q 'LABEL memtest' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; exit \$r"
 	if [ "$fw" = ovmf ]; then
 		check "UEFI-Einträge: bashclub zuerst, memtest dahinter ($fw)" on "efibootmgr | grep -q 'bashclub memtest' && test \"\$(efibootmgr | sed -n 's/^BootOrder: //p' | cut -d, -f1)\" = \"\$(efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1.*/\\1/p')\""
+	fi
+	if [ "$line" = current ]; then
+		check "Linie aktuell: bashclub-zfs-kernel-backports, dessen Kernel läuft, ZFS-Modul signiert ($fw)" on "dpkg -s bashclub-zfs-kernel-backports | grep -q 'Status: install ok installed' && ! dpkg -s bashclub-zfs-kernel >/dev/null 2>&1 && dpkg-query -W -f '\${Depends}' bashclub-zfs-kernel-backports | grep -q \"linux-image-\$(uname -r) \" && dpkg -s linux-image-\$(uname -r) | grep -q '^Version: .*~bpo' && modinfo -F signer zfs | grep -q bashclub && test \$(linux-version list | wc -l) = 1"
+		check "Linie aktuell: Pin aus dem Paket, Quelle backports, Firmware aus backports, Rest stable ($fw)" on "dpkg -S /etc/apt/preferences.d/bashclub-zfs-kernel-backports >/dev/null && test ! -e /etc/apt/preferences.d/bashclub-install-backports && grep -q 'Suites: trixie trixie-updates trixie-backports' /etc/apt/sources.list.d/debian.sources && LC_ALL=C apt-cache policy firmware-realtek | grep 'Candidate:' | grep -q '~bpo' && ! LC_ALL=C apt-cache policy openssh-server intel-microcode | grep 'Candidate:' | grep -q '~bpo' && ! dpkg-query -W -f '\${db:Status-Abbrev} \${Package} \${Version}\n' | awk '\$1 == \"ii\" && \$3 ~ /~bpo/ && \$2 !~ /^(linux-|firmware-|bashclub-zfs-kernel-backports)/' | grep -q ."
+	else
+		check "Linie stable: bashclub-zfs-kernel, nichts aus backports ($fw)" on "dpkg -s bashclub-zfs-kernel | grep -q 'Status: install ok installed' && ! dpkg -s bashclub-zfs-kernel-backports >/dev/null 2>&1 && test ! -e /etc/apt/preferences.d/bashclub-zfs-kernel-backports && ! grep -q backports /etc/apt/sources.list.d/debian.sources && ! dpkg-query -W -f '\${Version}\n' | grep -q '~bpo'"
 	fi
 	check "Paketquellen: non-free-firmware, bashclub testing ($fw)" on "grep -q 'Components: main non-free-firmware' /etc/apt/sources.list.d/debian.sources && grep -q 'apt.bashclub.org/testing/' /etc/apt/sources.list.d/bashclub.sources && apt-get update -q 2>&1 | grep -q apt.bashclub.org && ! apt-get update -q 2>&1 | grep -qE '^(E|W):'"
 	bootpool_checks "$fw"
@@ -687,6 +703,30 @@ cp "$tests/live-network.py" "$work/www/"
 cp "$iso" /var/lib/vz/template/iso/
 mount -o loop,ro "$iso" "$work/mnt" || exit 1
 cp "$work/mnt/live/vmlinuz" "$work/mnt/live/initrd.img" "$work/"
+rm -f "$work/vmlinuz2" "$work/initrd2.img"
+# Kernel-Linie aktuell (bashclub-os#42): zweiter Kernel und Einträge
+# „neue Hardware“ und Wiederherstellung in beiden Bootmenüs (GRUB, isolinux)
+iso_failed=0
+if [ -f "$work/mnt/live/vmlinuz2" ]; then
+	bpo=yes
+	cp "$work/mnt/live/vmlinuz2" "$work/mnt/live/initrd2.img" "$work/"
+	for cfg in boot/grub/grub.cfg isolinux/live.cfg; do
+		if [ "$(grep -c '/live/vmlinuz2' "$work/mnt/$cfg")" = 3 ] && [ "$(grep -c 'bashclub.kernel=current' "$work/mnt/$cfg")" = 2 ] &&
+			! grep -q BACKPORTS "$work/mnt/$cfg"; then
+			echo "OK     ISO: Einträge der Linie aktuell in $cfg"
+		else
+			echo "FEHLER ISO: Einträge der Linie aktuell in $cfg"
+			iso_failed=$((iso_failed + 1))
+		fi
+	done
+	for f in "$work"/mnt/live/vmlinuz-* "$work"/mnt/live/initrd.img-*; do
+		[ -e "$f" ] || continue
+		echo "FEHLER ISO: Kernel mit Versionsnamen in /live: $(basename "$f")"
+		iso_failed=$((iso_failed + 1))
+	done
+else
+	echo "== ISO ohne Kernel-Linie aktuell (/live/vmlinuz2 fehlt)"
+fi
 umount "$work/mnt"
 # Update-Teil: Pakete dieses Builds (debs/ neben der ISO) und die vorige testing-ISO
 debs=$(dirname "$iso")/debs
@@ -776,7 +816,7 @@ want sbprobe && run 9260 61 part_sbprobe
 # shellcheck disable=SC2086
 wait $pids
 
-failed=0
+failed=$iso_failed
 # Eigene Hostid je Installation (bootpool_checks): UEFI und BIOS verschieden
 if [ -s "$work/hostid-ovmf" ] && [ -s "$work/hostid-seabios" ]; then
 	if cmp -s "$work/hostid-ovmf" "$work/hostid-seabios"; then
