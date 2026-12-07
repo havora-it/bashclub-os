@@ -154,6 +154,17 @@ for deb in /debs/*.deb; do
 	*-zfsbootmenu_*) echo "$(basename "$deb"): nicht ZBM_PACKAGE ($ZBM_PACKAGE), nicht auf der ISO" ;;
 	bashclub-base_* | bashclub-branding-* | bashclub-archive-keyring_* | bashclub-boot-env_* | bashclub-updates_* | "$BASE_SLUG"_* | bashclub-debian_*)
 		cp "$deb" "$share/packages/" ;;
+	# Kernel-Linien: live-build installiert alles aus packages.chroot, die
+	# Metapakete schließen sich aus; ins Live-System kommen beide Kernel mit
+	# Modul (Paketlisten), das Metapaket der Linie aktuell nur für den Installer
+	bashclub-zfs-kernel-backports_*)
+		if [ -n "$bpo_abi" ]; then cp "$deb" "$share/packages/"; fi ;;
+	openzfs-zfs-modules-*)
+		case $(basename "$deb") in
+		openzfs-zfs-modules-"$abi"_*) cp "$deb" config/packages.chroot/ && cp "$deb" "$share/packages/" ;;
+		openzfs-zfs-modules-"${bpo_abi:-?}"_*) cp "$deb" config/packages.chroot/ && cp "$deb" "$share/packages/" ;;
+		*) echo "$(basename "$deb"): keine Kernel-Linie dieser ISO, nicht auf der ISO" ;;
+		esac ;;
 	*) cp "$deb" config/packages.chroot/ && cp "$deb" "$share/packages/" ;;
 	esac
 done
