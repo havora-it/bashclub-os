@@ -723,8 +723,10 @@ if [ -f "$work/mnt/live/vmlinuz2" ]; then
 	bpo=yes
 	cp "$work/mnt/live/vmlinuz2" "$work/mnt/live/initrd2.img" "$work/"
 	for cfg in boot/grub/grub.cfg isolinux/live.cfg; do
-		if [ "$(grep -c '/live/vmlinuz2' "$work/mnt/$cfg")" = 3 ] && [ "$(grep -c 'bashclub.kernel=current' "$work/mnt/$cfg")" = 2 ] &&
-			! grep -q BACKPORTS "$work/mnt/$cfg"; then
+		# ohne Kommentare (grub.cfg erklärt die Linien und Blöcke im Kopf)
+		grep -v '^[[:space:]]*#' "$work/mnt/$cfg" >"$work/menu.cfg"
+		if [ "$(grep -c '/live/vmlinuz2' "$work/menu.cfg")" = 3 ] && [ "$(grep -c 'bashclub.kernel=current' "$work/menu.cfg")" = 2 ] &&
+			! grep -q 'BACKPORTS-\(BEGIN\|END\)' "$work/mnt/$cfg"; then
 			echo "OK     ISO: Einträge der Linie aktuell in $cfg"
 		else
 			echo "FEHLER ISO: Einträge der Linie aktuell in $cfg"

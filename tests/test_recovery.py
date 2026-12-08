@@ -480,7 +480,11 @@ def test_boot_menus_kernel_lines():
         assert "/live/vmlinuz2" not in rest and " bashclub.kernel=" not in rest and "@KERNEL_LIVE@" not in rest
         assert sum("bashclub.kernel=current" in b for b in blocks) == 2       # beide Installieren-Einträge
     assert "menu default" in isolinux.split("label live-de\n")[1].split("\nlabel ")[0]
-    assert "neue Hardware (Kernel aktuell, backports)" in grub and "neue Hardware (Kernel aktuell, backports)" in isolinux
+    assert "Installieren – neue Hardware (Kernel aktuell, backports)" in grub
+    # isolinux schneidet lange Zeilen ab (bashclub OS installieren - neue Hardware (Kernel aktuell,): kurz, ohne Produktnamen
+    labels = [line.split("menu label ", 1)[1] for line in isolinux.splitlines() if "menu label " in line]
+    assert "Installieren - ^neue Hardware (Kernel aktuell)" in labels
+    assert all(len(label.replace("@PRODUCT_NAME@", "Havora Workspace").replace("^", "")) <= 57 for label in labels)
     isolinux.encode("cp437")                                              # isolinux kennt nur CP437
 
 
