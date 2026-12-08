@@ -452,8 +452,21 @@ part_update() {
 	on "mkdir -p /root/update"
 	# Eigener Wert eines Parameters des ruhigen Starts (bleibt beim Update)
 	on "zfs set org.zfsbootmenu:commandline='quiet splash loglevel=7' rpool/ROOT && zfs inherit org.bashclub:quiet-boot rpool/ROOT"
+	# Das bestehende System ist auf der Linie stable: Metapaket und Module der
+	# Linie aktuell (schließen sich mit stable aus, Kernel aus Backports) nicht
+	stable_abi=$(dpkg-deb -f "$debs"/bashclub-zfs-kernel_*.deb Depends | tr ',' '\n' |
+		sed -n 's/^ *openzfs-zfs-modules-\([^ ]*\).*/\1/p')
+	rm -rf "$work/update-debs" && mkdir "$work/update-debs"
+	for d in "$debs"/*.deb; do
+		case $(basename "$d") in
+		bashclub-zfs-kernel-backports_*) continue ;;
+		openzfs-zfs-modules-"$stable_abi"_*) ;;
+		openzfs-zfs-modules-*) continue ;;
+		esac
+		ln -s "$d" "$work/update-debs/"
+	done
 	# shellcheck disable=SC2086
-	scp $ssh_opts -q "$debs"/*.deb "root@$installed:/root/update/"
+	scp $ssh_opts -q "$work/update-debs"/*.deb "root@$installed:/root/update/"
 	# Ohne Terminal: Rückfragen von dpkg (Konfigurationsdateien) ließen das Update
 	# scheitern; erkannt an der Auswahl „[default=N]“ bzw. „[Vorgabe=N]“, nicht am
 	# Wort „Konfigurationsdatei“ (steht auch in „Neue Version … wird installiert“)
