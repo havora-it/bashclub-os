@@ -22,8 +22,17 @@ while read -r line abi; do
 	esac
 	[ -f "$live/vmlinuz-$abi" ] || { echo "$live/vmlinuz-$abi fehlt" >&2; exit 1; }
 	[ -f "$live/initrd.img-$abi" ] || { echo "$live/initrd.img-$abi fehlt" >&2; exit 1; }
-	mv -f "$live/vmlinuz-$abi" "$live/vmlinuz$suffix"
-	mv -f "$live/initrd.img-$abi" "$live/initrd$suffix.img"
+	# Mit nur einem Kernel ist vmlinuz bzw. initrd.img schon ein harter Link
+	# auf die Datei mit Version (mv: „are the same file“): dann nur löschen
+	for pair in "vmlinuz-$abi vmlinuz$suffix" "initrd.img-$abi initrd$suffix.img"; do
+		# shellcheck disable=SC2086 # Paar zerlegen
+		set -- $pair
+		if [ "$live/$1" -ef "$live/$2" ]; then
+			rm -f "$live/$1"
+		else
+			mv -f "$live/$1" "$live/$2"
+		fi
+	done
 	echo "Linie $line: Kernel $abi → /live/vmlinuz$suffix, /live/initrd$suffix.img"
 done <"$lines"
 # Keine weiteren Kernel auf der ISO (das Live-System hat nur diese)
