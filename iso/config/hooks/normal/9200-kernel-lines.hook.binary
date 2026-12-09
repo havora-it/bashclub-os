@@ -27,7 +27,8 @@ while read -r line abi; do
 	for pair in "vmlinuz-$abi vmlinuz$suffix" "initrd.img-$abi initrd$suffix.img"; do
 		# shellcheck disable=SC2086 # Paar zerlegen
 		set -- $pair
-		if [ "$live/$1" -ef "$live/$2" ]; then
+		# gleiche Datei = gleiche Inode (test -ef ist nicht POSIX)
+		if [ -e "$live/$2" ] && [ "$(stat -c %i "$live/$1")" = "$(stat -c %i "$live/$2")" ]; then
 			rm -f "$live/$1"
 		else
 			mv -f "$live/$1" "$live/$2"
