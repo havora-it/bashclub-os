@@ -22,6 +22,7 @@
 #     fällt per Watchdog zurück, Quittieren, Probe aus dem Rückfall-BE
 #  8. Secure Boot (9260): Schlüssel aus dem ISO-Menü, Installation über GRUB
 #     mit Antwortdatei, Start über shim → ZBM, Probe-Boot (kexec unter Lockdown)
+#   TEST_STORAGE=<Proxmox-Speicher>: Platten der Test-VMs (Standard e2e)
 #   ONLY=start,install,secureboot,network,mokmanager,update,probe,sbprobe: nur diese Teile (Komma-Liste)
 #   BPO_FW=seabios|ovmf|none: welcher unbeaufsichtigte Teil die Kernel-Linie
 #     aktuell installiert (Standard seabios); SB_LINE=current: Teil 8 über den
@@ -33,6 +34,10 @@ keep=${2:-}
 web=10.91.0.1
 port=8099
 work=/root/iso-test
+# Platten der Test-VMs auf dem ZFS-Speicher „e2e“ (nur für Test-VMs);
+# local-lvm teilen sich Runner und Infra-VMs und lief am 08.12.2026 mit
+# den Test-VMs voll (Infra-VMs gingen in io-error)
+storage=${TEST_STORAGE:-e2e}
 tests=$(cd "$(dirname "$0")/../test" && pwd)
 # Name des Produkts (product.env liegt neben iso/ und test/)
 # shellcheck disable=SC1091
@@ -118,11 +123,11 @@ fresh_vm() { # $1: ovmf|seabios, $2: ISO (Standard: die zu prüfende)
 	fi
 	qm create "$vmid" --name "bashclub-iso-test-$vmid" --memory 4096 --cores 2 --machine q35 \
 		--bios "$1" --scsihw virtio-scsi-single --net0 "virtio=$mac,bridge=vmbr1" --serial0 socket \
-		--scsi1 local-lvm:10 --scsi2 local-lvm:10 --ide2 "local:iso/$(basename "$image"),media=cdrom" \
+		--scsi1 "$storage:10" --scsi2 "$storage:10" --ide2 "local:iso/$(basename "$image"),media=cdrom" \
 		--boot "order=ide2;scsi1;scsi2" >/dev/null || exit 1
 	if [ "$1" = ovmf ]; then
 		# Secure Boot aus: das ZFS-Modul der Live-ISO braucht sonst den MOK-Schlüssel
-		qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=0 >/dev/null || exit 1
+		qm set "$vmid" --efidisk0 "$storage:1,efitype=4m,pre-enrolled-keys=0" >/dev/null || exit 1
 	fi
 }
 disk() { echo "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi$1"; }
@@ -186,7 +191,7 @@ part_mokmanager() {
 	echo "== 5. bashclub-Schlüssel aus dem Bootmenü der ISO (Secure Boot an)"
 	fresh_vm ovmf
 	qm set "$vmid" --delete efidisk0 >/dev/null
-	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
+	qm set "$vmid" --efidisk0 "$storage:1,efitype=4m,pre-enrolled-keys=1" >/dev/null
 	qm start "$vmid"
 	# Im GRUB-Menü (Zeitlimit 5 s) den Eintrag per Taste k wählen
 	for _ in $(seq 15); do
@@ -339,7 +344,7 @@ bootpool_checks() { # $1: ovmf|seabios
 	check "Hostid: /etc/hostid = Modul = Kernel-Zeile von ZBM = Label des Pools ($fw)" on "h=\$(hostid) && test \$h != 00000000 && test \$(printf %08x \$(cat /sys/module/spl/parameters/spl_hostid)) = \$h && grep -q spl.spl_hostid=0x\$h /proc/cmdline && test \$(printf %08x \$(zdb -l $part | sed -n 's/^ *hostid: //p' | head -n 1)) = \$h"
 	on hostid >"$work/hostid-$fw"
 	check "GUID des Boot-Pools auf beiden ESPs, in syslinux.cfg ($fw)" on "for p in $(disk 1)-part1 $(disk 2)-part1; do mount -o ro \$p /mnt || exit 1; grep -qx $guid /mnt/bashclub/pool && grep -q 'APPEND.* bashclub.pool=$guid' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; test \$r = 0 || exit 1; done"
-	qm set "$vmid" --scsi3 local-lvm:10 >/dev/null
+	qm set "$vmid" --scsi3 "$storage:10" >/dev/null
 	check "Kopie als zweiter Pool rpool auf der dritten Platte ($fw)" on "for _ in \$(seq 30); do test -e $(disk 3) && break; sleep 1; done; zpool create -f -t fremd -R /mnt/fremd -O mountpoint=none rpool $(disk 3) && zfs snapshot -r rpool@kopie && zfs send -R rpool@kopie | zfs recv -u -F fremd && zfs destroy -r rpool@kopie && zfs destroy -r fremd@kopie && zfs mount fremd/ROOT/debian && touch /mnt/fremd/etc/bashclub-test-fremd && zfs unmount fremd/ROOT/debian && zpool set bootfs=fremd/ROOT/debian fremd && zfs set org.zfsbootmenu:commandline=\"\$(zfs get -H -o value org.zfsbootmenu:commandline rpool/ROOT) bashclub.test=fremd\" fremd/ROOT && zfs inherit -r org.zfsbootmenu:commandline fremd/ROOT/debian && zpool export fremd && test \$(zpool import | grep -c 'pool: rpool') = 1"
 	# Neustart, gestartet vom Pool dieser Installation? $1: Bezeichnung
 	own_pool() {
@@ -396,7 +401,7 @@ bootpool_checks() { # $1: ovmf|seabios
 	# (räumte den Zustand sonst ab); der fremde Zustand bleibt danach liegen
 	# (auch die späteren Probe-Boots müssen ihn übergehen)
 	fremd='rpool/ROOT/fremd|rpool/ROOT/fremd|0|600'
-	qm set "$vmid" --scsi4 local-lvm:1 >/dev/null
+	qm set "$vmid" --scsi4 "$storage:1" >/dev/null
 	check "vierte Platte mit ESP und fremdem Probe-Zustand ($fw)" on "for _ in \$(seq 30); do test -e $(disk 4) && break; sleep 1; done; command -v mkfs.vfat >/dev/null || apt-get install -y -q dosfstools </dev/null >/dev/null 2>&1; printf 'label: gpt\\nsize=200M, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\\n' | sfdisk -q $(disk 4) && udevadm settle && mkfs.vfat $(disk 4)-part1 >/dev/null && mount $(disk 4)-part1 /mnt && mkdir -p /mnt/bashclub && echo '$fremd' >/mnt/bashclub/probe; r=\$?; umount /mnt; exit \$r"
 	check "Probe-Zustand nur auf der zweiten Mirror-ESP, confirm gesperrt ($fw)" on "mount $(disk 1)-part1 /mnt && rm -f /mnt/bashclub/probe; umount /mnt && mount $(disk 2)-part1 /mnt && echo 'rpool/ROOT/debian|rpool/ROOT/debian|1|600' >/mnt/bashclub/probe; r=\$?; umount /mnt; test \$r = 0 && systemctl mask -q bashclub-be-confirm.service"
 	boot=$(on cat /proc/sys/kernel/random/boot_id)
@@ -411,7 +416,7 @@ part_secureboot() {
 	echo "== 3. Secure Boot ohne bashclub-Schlüssel: Einschreiben aus dem Assistenten"
 	fresh_vm ovmf
 	qm set "$vmid" --delete efidisk0 >/dev/null
-	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
+	qm set "$vmid" --efidisk0 "$storage:1,efitype=4m,pre-enrolled-keys=1" >/dev/null
 	qm start "$vmid"
 	# Frage „Jetzt einschreiben?“ abwarten, mit Ja (vorausgewählt) beantworten;
 	# MokManager über die serielle Konsole bedienen (Passwort wie im Installer)
@@ -581,7 +586,7 @@ part_sbprobe() {
 	fi
 	fresh_vm ovmf
 	qm set "$vmid" --delete efidisk0 >/dev/null
-	qm set "$vmid" --efidisk0 local-lvm:1,efitype=4m,pre-enrolled-keys=1 >/dev/null
+	qm set "$vmid" --efidisk0 "$storage:1,efitype=4m,pre-enrolled-keys=1" >/dev/null
 	qm set "$vmid" --watchdog model=i6300esb,action=reset >/dev/null
 	qm start "$vmid"
 	for _ in $(seq 15); do
