@@ -146,8 +146,9 @@ Suggests: bashclub-boot-env
  Erweiterbar über busy.d (Aktivität hält den Neustart auf) und notify.d
  (Ankündigungen), Verschieben bis zu einer Frist.
  Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."
-	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade
-	control "$BASE_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel, apparmor
+	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade;
+	# Kernel: Linie stable oder aktuell (schließen sich aus, bashclub-os#42)
+	control "$BASE_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel | bashclub-zfs-kernel-backports, apparmor
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
  OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und
