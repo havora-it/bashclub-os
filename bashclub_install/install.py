@@ -147,6 +147,13 @@ def updates_conf(config):
             f'REBOOT_CALENDAR="*-*-* {updates["reboot_time"]}:00"\n')
 
 
+# 50-, nicht 00- (freehold-core#193): sshd nimmt den ersten Wert, Produkte auf
+# diesem System (Havora: 00-0-havora.conf) und Administratoren müssen mit einer
+# früher sortierten Datei gewinnen, z. B. Passwort-Anmeldung abschalten. Bis
+# 2026-12-19 hieß die Datei 00-bashclub.conf; bashclub-ssh-keyonly benennt sie um
+SSHD_DROPIN = "/etc/ssh/sshd_config.d/50-bashclub-install.conf"
+
+
 def sshd_config(config):
     """root nie per Passwort. Passwort-Anmeldung nur, solange es keinen
     Schlüssel gibt: Dann kommt man nach der Installation per SSH drauf und
@@ -450,7 +457,7 @@ def _write_system_files(config):
     if config["ssh_authorized_keys"]:
         _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
         os.chmod(Path(T, "root/.ssh"), 0o700)
-    _write("/etc/ssh/sshd_config.d/00-bashclub.conf", sshd_config(config))
+    _write(SSHD_DROPIN, sshd_config(config))
     # Vor dem Paket: dpkg behält die vorhandene Datei (--force-confold), das
     # postinst von bashclub-updates übernimmt sie
     _write("/etc/bashclub/updates.conf", updates_conf(config))

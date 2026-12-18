@@ -349,7 +349,7 @@ def test_ssh_keyonly(config, disks, tmp_path):
     cfg, _ = check({**config, "ssh_authorized_keys": [], "users": [{"name": "admin", "password_hash": "$6$x"}]}, disks)
     script = tmp_path / "keyonly"
     script.write_text(keyonly())
-    conf = tmp_path / "etc/ssh/sshd_config.d/00-bashclub.conf"
+    conf = tmp_path / "etc/ssh/sshd_config.d/50-bashclub-install.conf"
     conf.parent.mkdir(parents=True)
     conf.write_text(sshd_config(cfg))
     run = lambda *a: subprocess.run(["sh", str(script), *a], capture_output=True, text=True,
@@ -366,6 +366,32 @@ def test_ssh_keyonly(config, disks, tmp_path):
     assert "PasswordAuthentication no" in text and "PasswordAuthentication yes" not in text
     assert "PermitRootLogin prohibit-password" in text
     assert run().stdout.startswith("Passwort-Anmeldung per SSH ist bereits")       # wiederholbar
+
+
+def test_ssh_dropin_sorts_after_products(config, disks, tmp_path):
+    """freehold-core#193: Die Datei des Installers sortiert hinter 00-0-havora.conf (sshd: erster Wert gilt)."""
+    from bashclub_install import install
+    name = install.SSHD_DROPIN.rsplit("/", 1)[1]
+    assert sorted([name, "00-0-havora.conf", "00-havora.conf"], key=str.encode)[-1] == name
+
+
+def test_ssh_keyonly_renames_old_dropin(tmp_path):
+    """Bestehende Systeme (installiert bis 2026-12-19): 00-bashclub.conf wird zu 50-bashclub-install.conf."""
+    import subprocess
+    from bashclub_install.system import keyonly
+    script = tmp_path / "keyonly"
+    script.write_text(keyonly())
+    d = tmp_path / "etc/ssh/sshd_config.d"
+    d.mkdir(parents=True)
+    (d / "00-bashclub.conf").write_text("# bashclub-install: x\nPasswordAuthentication yes\n")
+    keys = tmp_path / "root/.ssh/authorized_keys"
+    keys.parent.mkdir(parents=True)
+    keys.write_text("ssh-ed25519 AAAAtest root\n")
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True,
+                       env={"PATH": "/usr/bin:/bin", "BASHCLUB_ROOT": str(tmp_path)})
+    assert r.returncode == 0, r.stderr
+    assert sorted(p.name for p in d.iterdir()) == ["50-bashclub-install.conf"]
+    assert (d / "50-bashclub-install.conf").read_text().endswith("PasswordAuthentication no\n")
 
 
 def test_plymouth_brings_what_its_initramfs_hook_needs():
