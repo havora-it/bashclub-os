@@ -6,7 +6,7 @@ mit -R /mnt angelegt, das neue System liegt danach unter /mnt.
 
 from dataclasses import dataclass, field
 
-from bashclub_install.disks import human
+from bashclub_install.disks import human, partition
 from bashclub_install.i18n import _
 
 TARGET = "/mnt"
@@ -83,8 +83,9 @@ def _boot_pool(config, pool, disks):
         steps.append(Step(_("{disk}: partitionieren").format(disk=name), argv + [name]))
     steps.append(Step(_("Partitionen abwarten"), ["udevadm", "settle"]))
     for name in pool["disks"]:
-        steps.append(Step(_("{disk}: FAT32 für die ESP").format(disk=f"{name}-part1"), ["mkfs.vfat", "-F", "32", "-n", "ESP", f"{name}-part1"]))
-    parts = [f"{name}-part2" for name in pool["disks"]]
+        esp = partition(name, 1)
+        steps.append(Step(_("{disk}: FAT32 für die ESP").format(disk=esp), ["mkfs.vfat", "-F", "32", "-n", "ESP", esp]))
+    parts = [partition(name, 2) for name in pool["disks"]]
     steps.append(Step(_("Pool {name} anlegen").format(name=pool["name"]), [
         "zpool", "create", "-f", *_pool_options(pool), "-O", "canmount=off", "-O", "mountpoint=none",
         "-R", TARGET, pool["name"], *vdevs(pool["layout"], parts, pool["width"])]))

@@ -460,13 +460,19 @@ class FakeRun:
 
     def __init__(self, modprobe=1, sb="SecureBoot enabled\n", enrolled="is not enrolled\n", imported=0):
         self.calls, self.answers = [], {"modprobe": (modprobe, ""), "--sb-state": (0, sb),
-                                         "--test-key": (0, enrolled), "--import": (imported, "")}
+                                         "--test-key": (0, enrolled), "--import": (imported, ""),
+                                         "--revoke-import": (0, "")}
 
     def __call__(self, argv, input=None, **kw):
         self.calls.append((argv, input))
         key = argv[0] if argv[0] == "modprobe" else argv[1]
         rc, out = self.answers[key]
         return subprocess.CompletedProcess(argv, rc, out, "Fehler" if rc else "")
+
+
+@pytest.fixture(autouse=True)
+def mok_not_skipped(monkeypatch):
+    monkeypatch.setattr(secureboot, "skipped", False)
 
 
 @pytest.fixture
@@ -490,8 +496,8 @@ def test_secureboot_bios_or_enrolled_needs_nothing(uefi, tmp_path):
 
 
 @pytest.mark.parametrize("sb", ["SecureBoot enabled\n", "SecureBoot disabled\nPlatform is in Setup Mode\n"])
-def test_secureboot_key_is_mandatory(uefi, sb):
-    # Pflicht (2026-10-24): auch bei ausgeschaltetem Secure Boot / Setup Mode
+def test_secureboot_key_offered(uefi, sb):
+    # Angeboten auch bei ausgeschaltetem Secure Boot / Setup Mode (2026-10-24)
     run = FakeRun(modprobe=0 if "disabled" in sb else 1, sb=sb)
     ui = ScriptedUI([True])
     assert secureboot.check(ui, run=run, **uefi) == secureboot.REBOOT
@@ -499,8 +505,29 @@ def test_secureboot_key_is_mandatory(uefi, sb):
     assert argv == ["mokutil", "--import", str(uefi["cert"])] and stdin == "bashclub\nbashclub\n"
     assert "Enroll MOK" in ui.texts[0]
     assert ("später eingeschaltet" in ui.texts[0]) == ("disabled" in sb)
-    # Abgelehnt → Shell, ohne Installation
-    assert secureboot.check(ScriptedUI([False]), run=FakeRun(sb=sb), **uefi) == secureboot.SHELL
+    assert not secureboot.skipped
+
+
+def test_secureboot_on_key_mandatory(uefi):
+    # Secure Boot an: ohne Schlüssel lädt ZFS nicht → abgelehnt = Shell
+    ui = ScriptedUI([False])
+    assert secureboot.check(ui, run=FakeRun(), **uefi) == secureboot.SHELL
+    assert ui.yesno_labels == [(None, None)] and "Shell" in ui.texts[0]
+
+
+def test_secureboot_off_continue_without_key(uefi):
+    """bashclub-os#48 (netcup: Firmware ohne Secure Boot): „Ohne Schlüssel
+    weiter“ installiert, Hinweis auf bashclub-mok-enroll, kein erneutes Vormerken."""
+    run = FakeRun(modprobe=0, sb="SecureBoot disabled\n")
+    ui = ScriptedUI([False])
+    assert secureboot.check(ui, run=run, **uefi) == secureboot.READY
+    assert ui.yesno_labels == [("Einschreiben", "Ohne Schlüssel weiter")]
+    assert "bashclub-mok-enroll" in ui.texts[0] and "bashclub-mok-enroll" in ui.messages[0]
+    assert not any(c[0][:2] == ["mokutil", "--import"] for c in run.calls)
+    assert ["mokutil", "--revoke-import"] in [c[0] for c in run.calls]
+    assert secureboot.skipped
+    # Modul lädt trotzdem nicht: Shell mit Hinweis
+    assert secureboot.check(ScriptedUI([False]), run=FakeRun(sb="SecureBoot disabled\n"), **uefi) == secureboot.SHELL
 
 
 def test_secureboot_without_shim_warns_and_continues(uefi):
@@ -515,6 +542,15 @@ def test_secureboot_import_fails(uefi):
     ui = ScriptedUI([True])
     assert secureboot.check(ui, run=FakeRun(imported=1), **uefi) == secureboot.SHELL
     assert "Vormerken fehlgeschlagen" in ui.messages[0]
+    assert not secureboot.skipped
+
+
+def test_secureboot_off_import_fails_continues(uefi):
+    ui = ScriptedUI([True])
+    run = FakeRun(modprobe=0, sb="SecureBoot disabled\n", imported=1)
+    assert secureboot.check(ui, run=run, **uefi) == secureboot.READY
+    assert "Vormerken fehlgeschlagen" in ui.messages[0] and "bashclub-mok-enroll" in ui.messages[0]
+    assert secureboot.skipped
 
 
 def test_tui_reboots_after_mok_import(disks, tmp_path):

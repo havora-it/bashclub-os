@@ -22,8 +22,12 @@
 #     fällt per Watchdog zurück, Quittieren, Probe aus dem Rückfall-BE
 #  8. Secure Boot (9260): Schlüssel aus dem ISO-Menü, Installation über GRUB
 #     mit Antwortdatei, Start über shim → ZBM, Probe-Boot (kexec unter Lockdown)
+#  9. virtio-blk ohne Seriennummer wie bei netcup (nach Teil 1 in denselben VMs
+#     9250/9251, UEFI ohne Secure Boot und BIOS): keine by-id-Namen, Antwortdatei
+#     mit /dev/vda, Pool/ESP/Bootloader über by-path (bashclub-os#48); unter UEFI
+#     vorher in Teil 1 „Ohne Schlüssel weiter“ bei der MOK-Frage
 #   TEST_STORAGE=<Proxmox-Speicher>: Platten der Test-VMs (Standard e2e)
-#   ONLY=start,install,secureboot,network,mokmanager,update,probe,sbprobe: nur diese Teile (Komma-Liste)
+#   ONLY=start,install,secureboot,network,mokmanager,update,probe,sbprobe,virtio: nur diese Teile (Komma-Liste)
 #   BPO_FW=seabios|ovmf|none: welcher unbeaufsichtigte Teil die Kernel-Linie
 #     aktuell installiert (Standard seabios); SB_LINE=current: Teil 8 über den
 #     Eintrag „neue Hardware“ (Kernel aus Backports unter Secure Boot)
@@ -45,6 +49,8 @@ tests=$(cd "$(dirname "$0")/../test" && pwd)
 ssh_opts="-o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5"
 # Je Teil gesetzt (run): vmid, mac, installed
 vmid='' mac='' installed=''
+# Bus der beiden Platten in fresh_vm: scsi (Seriennummer, by-id) oder virtio (ohne)
+bus=scsi
 # Kernel-Linie aktuell auf der ISO (yes/leer), siehe unten
 bpo=''
 
@@ -123,8 +129,8 @@ fresh_vm() { # $1: ovmf|seabios, $2: ISO (Standard: die zu prüfende)
 	fi
 	qm create "$vmid" --name "bashclub-iso-test-$vmid" --memory 4096 --cores 2 --machine q35 \
 		--bios "$1" --scsihw virtio-scsi-single --net0 "virtio=$mac,bridge=vmbr1" --serial0 socket \
-		--scsi1 "$storage:10" --scsi2 "$storage:10" --ide2 "local:iso/$(basename "$image"),media=cdrom" \
-		--boot "order=ide2;scsi1;scsi2" >/dev/null || exit 1
+		--"${bus}1" "$storage:10" --"${bus}2" "$storage:10" --ide2 "local:iso/$(basename "$image"),media=cdrom" \
+		--boot "order=ide2;${bus}1;${bus}2" >/dev/null || exit 1
 	if [ "$1" = ovmf ]; then
 		# Secure Boot aus: das ZFS-Modul der Live-ISO braucht sonst den MOK-Schlüssel
 		qm set "$vmid" --efidisk0 "$storage:1,efitype=4m,pre-enrolled-keys=0" >/dev/null || exit 1
@@ -185,6 +191,46 @@ part_start() { # $1: ovmf|seabios
 	if [ "$fw" = seabios ]; then sleep 3; else sleep 11; fi
 	screen "$work/menu-$fw.ppm"
 	check "Assistent auf tty1 in Markenfarben ($work/wizard-$fw.ppm)" wizard "$work/wizard-$fw.ppm"
+	# UEFI ohne Secure Boot: Die MOK-Frage bietet den Schlüssel nur an,
+	# „Ohne Schlüssel weiter“ führt in den Assistenten (bashclub-os#48)
+	if [ "$fw" = ovmf ] && want virtio; then
+		check "Secure Boot aus: „Ohne Schlüssel weiter“ → Assistent" mok_skip
+	fi
+}
+# whiptail-Aufruf im Live-System über die serielle Konsole: enthält er $1?
+dialog_has() {
+	python3 "$tests/serial-run.py" "$vmid" "pgrep -a whiptail | tr '\\n' ' '" 300 | grep -q "$1"
+}
+mok_skip() {
+	dialog_has 'Ohne Schlüssel weiter' || { echo "MOK-Frage nicht sichtbar"; return 1; }
+	qm sendkey "$vmid" tab && sleep 1 && qm sendkey "$vmid" ret && sleep 3
+	dialog_has 'bashclub-mok-enroll' || { echo "kein Hinweis auf bashclub-mok-enroll"; return 1; }
+	qm sendkey "$vmid" ret && sleep 3
+	dialog_has 'Sprache / Language'
+}
+
+part_virtio() { # $1: ovmf|seabios
+	fw=$1
+	echo "== 9. virtio-blk ohne Seriennummer ($fw)"
+	bus=virtio
+	fresh_vm "$fw"
+	bus=scsi
+	cmdline="boot=live components noprompt locales=de_DE.UTF-8 keyboard-layouts=de console=ttyS0,115200 console=tty0 bashclub.config=http://$web:$port/install-virtio-$fw.yaml"
+	qm set "$vmid" --args "-kernel $work/vmlinuz -initrd $work/initrd.img -append '$cmdline'" >/dev/null
+	qm start "$vmid"
+	check "Installation auf /dev/vda + /dev/vdb endet mit Ausschalten ($fw)" stopped 240
+	qm set "$vmid" --delete args >/dev/null
+	qm set "$vmid" --ide2 none,media=cdrom --boot "order=virtio1;virtio2" >/dev/null
+	qm start "$vmid"
+	check "installiertes System erreichbar (virtio, $fw)" reachable
+	check "keine by-id-Namen, Mirror über by-path, ONLINE (virtio, $fw)" on "! ls /dev/disk/by-id | grep -q '^virtio-' && test \$(zpool list -H -o health rpool) = ONLINE && zpool status rpool | grep -q mirror && test \$(zpool status -P rpool | grep -c '/dev/disk/by-path/.*-part2') = 2 && test \$(findmnt -no SOURCE /) = rpool/ROOT/debian"
+	check "ZBM auf beiden ESPs aktuell (virtio, $fw)" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2"
+	if [ "$fw" = ovmf ]; then
+		check "Booteinträge je Platte (virtio)" on "test \$(efibootmgr | grep -c 'bashclub [12]') = 2"
+	else
+		check "Start über BIOS/syslinux (virtio)" on "test ! -d /sys/firmware/efi && dd if=/dev/vda bs=440 count=1 2>/dev/null | cmp -s - /usr/lib/syslinux/mbr/gptmbr.bin"
+	fi
+	check "Boot-Pool-Platten für Probe-Zustand und ZBM-Update auffindbar (virtio, $fw)" on "test \$(zpool list -vHPL rpool | grep -c '/dev/vd[ab]2') = 2"
 }
 
 part_mokmanager() {
@@ -803,6 +849,11 @@ network: {dhcp: false, mac: '52:54:00:91:00:58', address: 10.91.0.158/24, gatewa
 pools:
   - {name: rpool, boot: true, layout: mirror, disks: [$(disk 1), $(disk 2)]}
 Y
+# Teil 9: Kernelnamen in der Antwortdatei, wie man sie beim VPS kennt
+for spec in ovmf:53 seabios:54; do
+	sed -e "s/bashclub-update/bashclub-virtio/" -e "s/:58/:${spec#*:}/" -e "s/10.91.0.158/10.91.0.1${spec#*:}/" \
+		-e 's|disks: \[.*\]|disks: [/dev/vda, /dev/vdb]|' "$work/www/install-update.yaml" >"$work/www/install-virtio-${spec%%:*}.yaml"
+done
 sed -e 's/bashclub-update/bashclub-probe/' -e 's/:58/:59/' -e 's/10.91.0.158/10.91.0.159/' \
 	"$work/www/install-update.yaml" >"$work/www/install-probe.yaml"
 sed -e 's/bashclub-update/bashclub-probe2/' -e 's/:58/:60/' -e 's/10.91.0.158/10.91.0.160/' \
@@ -829,9 +880,14 @@ run() { # $1 vmid, $2 MAC-Endung, $3… Aufruf
 	vms="$vms $vmid"
 }
 started=$(date +%s)
-if want start; then
-	run 9250 53 part_start ovmf
-	run 9251 54 part_start seabios
+# Teil 9 danach in denselben VMs (VMIDs 9250–9260 sind alle vergeben)
+start_virtio() { # $1: ovmf|seabios
+	if want start; then part_start "$1"; fi
+	if want virtio; then part_virtio "$1"; fi
+}
+if want start || want virtio; then
+	run 9250 53 start_virtio ovmf
+	run 9251 54 start_virtio seabios
 fi
 if want install; then
 	run 9252 50 part_install ovmf

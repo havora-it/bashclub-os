@@ -11,8 +11,8 @@
   "$defs": {
     "disk": {
       "type": "string",
-      "pattern": "^/dev/disk/by-id/[^/]+$",
-      "description": "Ganze Platte, nur über /dev/disk/by-id (stabil über Neustarts und Plattentausch)"
+      "pattern": "^/dev/(disk/by-(id|path)/[^/]+|[a-z][a-z0-9]*)$",
+      "description": "Ganze Platte, am besten über /dev/disk/by-id (stabil über Neustarts und Plattentausch). Ohne by-id (z. B. virtio-blk ohne Seriennummer) über /dev/disk/by-path; Kernelnamen wie /dev/vda ersetzt der Installer durch den stabilsten Namen derselben Platte"
     },
     "name": {
       "type": "string",

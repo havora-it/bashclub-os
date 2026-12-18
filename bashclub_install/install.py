@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 
 from bashclub_install import clock, config as config_mod, console, network, plan, product, regions, secureboot
+from bashclub_install.disks import partition
 from bashclub_install.i18n import _
 from bashclub_install.system import BOOT_CMDLINE, QUIET_BOOT_VERSION, WIFI_PACKAGES
 
@@ -281,8 +282,9 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
 
     # Pflicht: bashclub-Schlüssel unter UEFI mit shim immer vormerken (der
     # Assistent erledigt das vorher; hier für die unbeaufsichtigte Installation)
-    if secureboot.EFI.is_dir() and secureboot.MOKLIST.exists() and secureboot.MOK_CERT.is_file() \
-            and not secureboot.enrolled(subprocess.run, secureboot.MOK_CERT):
+    # Im Assistenten bei Secure Boot aus abgelehnt oder gescheitert: nicht erneut
+    if not secureboot.skipped and secureboot.EFI.is_dir() and secureboot.MOKLIST.exists() \
+            and secureboot.MOK_CERT.is_file() and not secureboot.enrolled(subprocess.run, secureboot.MOK_CERT):
         error = secureboot.queue(subprocess.run, secureboot.MOK_CERT)
         out(_("bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen") if not error
             else _("Vormerken fehlgeschlagen:") + f" {error}")
@@ -505,7 +507,7 @@ def _setup_boot(config, boot, runner):
     GPT-MBR auf jede Platte."""
     bios = "bios" in config["firmware"]
     efi = Path("/sys/firmware/efi").is_dir() and "uefi" in config["firmware"]
-    esps = [os.path.realpath(f"{name}-part1") for name in boot["disks"]]
+    esps = [os.path.realpath(partition(name, 1)) for name in boot["disks"]]
     runner.chroot(["bashclub-zbm-update", "--install", *(["--bios"] if bios else []),
                    *([] if efi else ["--no-efi-entries"]), *esps])
     if bios:
