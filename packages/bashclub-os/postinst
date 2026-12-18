@@ -1,0 +1,20 @@
+#!/bin/sh
+# Metapaket bashclub-os: Nacharbeiten zu seinen Abhängigkeiten.
+set -e
+# QEMU-Gastagent sofort starten, nicht erst nach einem Neustart: Seine Unit
+# hängt per BindsTo am Gerät des Kanals, und das kennt systemd erst, wenn udev
+# es mit der Regel aus dem Paket (TAG systemd) gesehen hat. Bei der
+# Erstinstallation scheitert deshalb der Start aus dem postinst von Debian
+# (gesehen 2026-12-18). Ohne Kanal, im chroot und im Installer nichts.
+guest_agent_start() {
+	[ -z "${BASHCLUB_INSTALL:-}" ] && [ -d /run/systemd/system ] || return 0
+	! systemd-detect-virt -q --chroot || return 0
+	[ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] || return 0
+	systemctl is-active -q qemu-guest-agent.service && return 0
+	udevadm trigger --action=add --subsystem-match=virtio-ports || true
+	udevadm settle --timeout=10 || true
+	systemctl start qemu-guest-agent.service || true
+}
+if [ "$1" = configure ]; then
+	guest_agent_start
+fi

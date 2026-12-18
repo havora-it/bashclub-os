@@ -151,7 +151,7 @@ Suggests: bashclub-boot-env
 	# qemu-guest-agent immer: Die Unit hängt am Kanal org.qemu.guest_agent.0
 	# (BindsTo, Start per udev), läuft also nur in einer VM mit Gastagent
 	# (KVM/Proxmox, netcup) und bleibt auf Hardware aus; als Abhängigkeit kommt
-	# sie auch auf bestehende Systeme, das postinst startet sie gleich
+	# sie auch auf bestehende Systeme; packages/bashclub-os/postinst startet sie gleich
 	control "$BASE_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel | bashclub-zfs-kernel-backports, apparmor, qemu-guest-agent
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
