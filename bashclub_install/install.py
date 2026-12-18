@@ -216,6 +216,22 @@ def firmware(components, run=subprocess.run, modules=Path("/proc/modules")):
             packages.update(p.strip() for p in line.split(": ", 1)[0].split(","))
     return sorted(p for p in packages if p.startswith("firmware-"))
 
+# Gastwerkzeuge des Hypervisors: qemu-guest-agent zieht das Metapaket immer
+# (die Unit startet nur, wenn der Kanal org.qemu.guest_agent.0 da ist, und
+# kommt so auch per Update auf bestehende Systeme); die übrigen sind größer und
+# nur in ihrer Umgebung sinnvoll, deshalb nur bei der Installation dort
+GUEST_TOOLS = {"vmware": ["open-vm-tools"], "microsoft": ["hyperv-daemons"]}
+
+
+def guest_tools(run=subprocess.run):
+    """Gastwerkzeuge für den Hypervisor, auf dem das Live-System läuft (systemd-detect-virt)."""
+    try:
+        result = run(["systemd-detect-virt", "--vm"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return []
+    return GUEST_TOOLS.get(result.stdout.strip(), [])
+
+
 class InstallError(Exception):
     pass
 
@@ -317,7 +333,7 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
                        "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
                        *[f"/var/cache/bashclub-install/{f.name}" for f in packages], *EXTRA, *TOOLS,
                        *microcode(Path("/proc/cpuinfo").read_text(), config["components"]), *firmware_packages,
-                       *wifi_packages(config),
+                       *wifi_packages(config), *guest_tools(),
                        # NetworkManager allein; ifupdown aus debootstrap würde Karten mitverwalten
                        "ifupdown-"])
         Path(T, INSTALL_PIN.lstrip("/")).unlink(missing_ok=True)

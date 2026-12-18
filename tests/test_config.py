@@ -206,6 +206,28 @@ def test_microcode_by_cpu():
     assert microcode("vendor_id : GenuineIntel", ["main"]) == []
 
 
+def test_guest_tools_by_hypervisor():
+    import subprocess
+    from bashclub_install.install import guest_tools
+
+    def detect(virt):
+        def run(argv, **kwargs):
+            assert argv == ["systemd-detect-virt", "--vm"]
+            # systemd-detect-virt: „none“ mit Rückgabe 1 auf Hardware
+            return subprocess.CompletedProcess(argv, 0 if virt != "none" else 1, stdout=virt + "\n")
+        return run
+
+    assert guest_tools(detect("vmware")) == ["open-vm-tools"]
+    assert guest_tools(detect("microsoft")) == ["hyperv-daemons"]
+    # KVM/QEMU: qemu-guest-agent kommt über das Metapaket, nicht hier
+    assert guest_tools(detect("kvm")) == [] and guest_tools(detect("qemu")) == []
+    assert guest_tools(detect("none")) == []
+
+    def missing(argv, **kwargs):
+        raise FileNotFoundError(argv[0])
+    assert guest_tools(missing) == []
+
+
 def test_bashclub_keyring_is_the_known_key():
     from bashclub_install import install
     data = install.KEYRING_SOURCE.read_bytes()
