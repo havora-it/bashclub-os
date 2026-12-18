@@ -9,7 +9,7 @@ import jsonschema
 import yaml
 
 from bashclub_install import network as net_mod, regions
-from bashclub_install.disks import human
+from bashclub_install.disks import BY_ID, KERNEL, canonical, human
 
 SCHEMA = Path(__file__).resolve().parent.parent / "schema" / "install.schema.json"
 # Vom ISO-Build geschrieben (testing oder release); fehlt sie, gilt testing
@@ -241,6 +241,27 @@ def _defaults(schema, config):
     return config
 
 
+def _disk_names(pool, path, disks):
+    """Namen der Platten vereinheitlichen (in pool["disks"]): /dev/vda oder ein
+    anderer Name derselben Platte wird zum Namen aus discover() (by-id, ohne
+    by-id by-path). So nutzen Pool, ESP und Bootloader denselben stabilen Namen."""
+    findings = []
+    for j, name in enumerate(pool["disks"]):
+        new = canonical(name, disks)
+        if new != name:
+            pool["disks"][j] = new
+            findings.append(Finding(WARNING, f"{path}/disks/{j}", f"{name} wird als {new} verwendet"))
+        disk = disks.get(new)
+        if disk is not None and disk.kind == KERNEL:
+            findings.append(Finding(WARNING, f"{path}/disks/{j}", (
+                f"{new} hat weder /dev/disk/by-id noch /dev/disk/by-path; der Kernelname kann sich "
+                "beim nächsten Start ändern (ZFS findet den Pool trotzdem)")))
+        elif disk is not None and disk.kind != BY_ID:
+            findings.append(Finding(WARNING, f"{path}/disks/{j}", (
+                f"{new}: keine Seriennummer (kein /dev/disk/by-id), Name nach Anschluss")))
+    return findings
+
+
 def _pools(config, disks):
     findings = []
     boot = [p for p in config["pools"] if p["boot"]]
@@ -252,6 +273,7 @@ def _pools(config, disks):
     owner = {}
     for i, pool in enumerate(config["pools"]):
         path = f"pools/{i}"
+        findings += _disk_names(pool, path, disks)
         layout, count = pool["layout"], len(pool["disks"])
         if pool["boot"] and layout not in BOOT_LAYOUTS:
             findings.append(Finding(ERROR, f"{path}/layout", (

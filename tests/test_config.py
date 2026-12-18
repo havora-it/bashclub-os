@@ -124,8 +124,8 @@ def test_size_warning(config, disks):
 
 def test_schema_errors(disks):
     cfg, findings = check({"version": 1, "ssh_authorized_keys": ["ssh-ed25519 x"],
-                           "pools": [{"name": "rpool", "layout": "raid5", "disks": ["/dev/sda"]}]}, disks)
-    # boot fehlt, raid5 unbekannt, updates fehlt (Pflicht, auch in Antwortdateien)
+                           "pools": [{"name": "rpool", "layout": "raid5", "disks": ["/dev/disk/by-uuid/x"]}]}, disks)
+    # Plattenname (by-uuid) ungültig, raid5 unbekannt, updates fehlt (Pflicht, auch in Antwortdateien)
     assert cfg is None and len(findings) == 3
     assert any("'updates' is a required property" in f.message for f in findings)
 

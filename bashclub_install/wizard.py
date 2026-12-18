@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 
 from bashclub_install import config as config_mod, network, plan, product, regions
-from bashclub_install.disks import human
+from bashclub_install.disks import BY_PATH, KERNEL, human, rank
 from bashclub_install.i18n import _, set_language
 
 TITLE = product.NAME
@@ -152,20 +152,21 @@ def _walk(steps, ui):
 
 
 def physical_disks(disks):
-    """Eine Zeile je Platte: der lesbarste by-id-Name (nicht wwn-/eui-)."""
+    """Eine Zeile je Platte: der lesbarste Name (by-id, nicht wwn-/eui-;
+    ohne by-id der by-path-Name, sonst der Kernelname)."""
     by_path = {}
     for name, disk in sorted(disks.items()):
-        short = name.rsplit("/", 1)[1]
-        rank = 1 if short.startswith(("wwn-", "nvme-eui.", "nvme-nvme.")) else 0
-        if disk.path not in by_path or rank < by_path[disk.path][0]:
-            by_path[disk.path] = (rank, name, disk)
+        if disk.path not in by_path or rank(name) < by_path[disk.path][0]:
+            by_path[disk.path] = (rank(name), name, disk)
     return {name: disk for _, name, disk in sorted(by_path.values(), key=lambda t: t[1])}
 
 
 def _label(name, disk):
     kind = "HDD" if disk.rotational else "SSD"
     state = _("in Benutzung") if disk.mounted else (_("belegt") if disk.in_use else _("leer"))
-    return f"{name.rsplit('/', 1)[1]}  {human(disk.size)} {kind} {disk.model}  [{state}]"
+    hint = {BY_PATH: "  " + _("(ohne Seriennummer: Name nach Anschluss)"),
+            KERNEL: "  " + _("(ohne festen Namen: Kernelname, kann sich ändern)")}.get(disk.kind, "")
+    return f"{name.rsplit('/', 1)[1]}  {human(disk.size)} {kind} {disk.model}  [{state}]{hint}"
 
 
 def boot_layouts():
