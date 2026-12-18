@@ -26,6 +26,8 @@
 #     9250/9251, UEFI ohne Secure Boot und BIOS): keine by-id-Namen, Antwortdatei
 #     mit /dev/vda, Pool/ESP/Bootloader über by-path (bashclub-os#48); unter UEFI
 #     vorher in Teil 1 „Ohne Schlüssel weiter“ bei der MOK-Frage
+# Alle VMs haben den QEMU-Gastagenten (agent: 1); Teile 2 und 6 prüfen ihn
+# mit qm agent ping (nach der Installation, nach dem Update ohne Neustart)
 #   TEST_STORAGE=<Proxmox-Speicher>: Platten der Test-VMs (Standard e2e)
 #   ONLY=start,install,secureboot,network,mokmanager,update,probe,sbprobe,virtio: nur diese Teile (Komma-Liste)
 #   BPO_FW=seabios|ovmf|none: welcher unbeaufsichtigte Teil die Kernel-Linie
@@ -85,6 +87,12 @@ rebooted() {
 # shellcheck disable=SC2016 # wird erst auf der VM ausgewertet
 confirmed='for _ in $(seq 130); do systemctl show -P ActiveState bashclub-be-confirm.service | grep -qx -e active -e failed && break; sleep 3; done; systemctl show -P ActiveState bashclub-be-confirm.service | grep -qx -e active -e failed &&'
 booted_from() { reachable && on efibootmgr | grep -q "BootCurrent: $1"; }
+# QEMU-Gastagent (agent: 1 in fresh_vm): Unit aktiv und Antwort auf qm agent ping
+guest_agent() {
+	on "systemctl is-active qemu-guest-agent.service" || return 1
+	for _ in $(seq 12); do qm agent "$vmid" ping && return 0; sleep 5; done
+	return 1
+}
 stopped() {
 	for _ in $(seq "$1"); do
 		[ "$(qm status "$vmid" | cut -d' ' -f2)" = stopped ] && return 0
@@ -128,7 +136,7 @@ fresh_vm() { # $1: ovmf|seabios, $2: ISO (Standard: die zu prüfende)
 		qm destroy "$vmid" --purge >/dev/null || exit 1
 	fi
 	qm create "$vmid" --name "bashclub-iso-test-$vmid" --memory 4096 --cores 2 --machine q35 \
-		--bios "$1" --scsihw virtio-scsi-single --net0 "virtio=$mac,bridge=vmbr1" --serial0 socket \
+		--bios "$1" --scsihw virtio-scsi-single --net0 "virtio=$mac,bridge=vmbr1" --serial0 socket --agent 1 \
 		--"${bus}1" "$storage:10" --"${bus}2" "$storage:10" --ide2 "local:iso/$(basename "$image"),media=cdrom" \
 		--boot "order=ide2;${bus}1;${bus}2" >/dev/null || exit 1
 	if [ "$1" = ovmf ]; then
@@ -300,6 +308,7 @@ part_install() { # $1: ovmf|seabios
 	check "motd passend zur Firmware, bashclub-ssh-keyonly ($fw)" on "sh /etc/update-motd.d/20-bashclub | grep -q $hint && ! sh /etc/update-motd.d/20-bashclub | grep -q $other && bashclub-ssh-keyonly | grep -q bereits"
 	# Alles von uns kommt als Paket (ADR 0010) und gehört dpkg
 	check "Metapaket $BASE_SLUG, Pakete bashclub-base, -branding-default, -archive-keyring, -boot-env, $ZBM_PACKAGE ($fw)" on "for p in $BASE_SLUG bashclub-base bashclub-branding-default bashclub-archive-keyring bashclub-boot-env bashclub-updates $ZBM_PACKAGE; do dpkg -s \$p | grep -q 'Status: install ok installed' || exit 1; done && dpkg -S /etc/update-motd.d/20-bashclub /usr/sbin/bashclub-ssh-keyonly /usr/share/keyrings/bashclub-archive-keyring.gpg /usr/share/plymouth/themes/bashclub/logo.png >/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && ! ls /usr/local/sbin/bashclub-* 2>/dev/null"
+	check "QEMU-Gastagent über das Metapaket, läuft, antwortet dem Host ($fw)" guest_agent
 	check "motd in der Sprache des Systems ohne LANG, Englisch mit LANG=en ($fw)" on "env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh /etc/update-motd.d/20-bashclub | grep -q Speichertest && LANG=en_US.UTF-8 sh /etc/update-motd.d/20-bashclub | grep -q 'Memory test'"
 	check "ZBM auf beiden ESPs aktuell, ohne Rückfall nach Neuinstallation ($fw)" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! bashclub-zbm-update --list | grep -q 'vorige Version'"
 	check "Speichertest auf der ESP ($fw)" on "mount $(disk 1)-part1 /mnt && test -f /mnt/EFI/memtest/grubx64.efi && test -f /mnt/memtest/memtest86+x64.bin && grep -q 'LABEL memtest' /mnt/syslinux/syslinux.cfg; r=\$?; umount /mnt; exit \$r"
@@ -524,6 +533,7 @@ part_update() {
 	# Zeitplan der vorigen Installation (älter: 04:00, ab Build 34 stündlich)
 	cal=$(on "systemctl cat apt-daily-upgrade.timer | sed -n 's/^OnCalendar=\\(..*\\)/\\1/p' | tail -n 1")
 	check "Pakete dieses Builds per apt, ohne Rückfragen" on "apt-get update -q >/dev/null 2>&1; apt-get install -y -q /root/update/*.deb </dev/null >/root/update.log 2>&1; r=\$?; tail -3 /root/update.log; ! grep -q -e 'default=N' -e 'Vorgabe=N' /root/update.log && exit \$r"
+	check "QEMU-Gastagent nach dem Update ohne Neustart aktiv, antwortet dem Host" guest_agent
 	check "alle Pakete in der Version dieses Builds" on "for d in /root/update/*.deb; do p=\$(dpkg-deb -f \$d Package); test \"\$(dpkg-query -W -f '\${Version}' \$p)\" = \"\$(dpkg-deb -f \$d Version)\" || { echo \$p; exit 1; }; done"
 	check "ZBM auf beiden ESPs aktuell, Dateien gehören den Paketen" on "test \$(bashclub-zbm-update --list | grep -c ': aktuell') = 2 && ! ls /usr/local/sbin/bashclub-* 2>/dev/null && test \$(dpkg-divert --listpackage /etc/issue) = bashclub-branding-default && dpkg -S /etc/update-motd.d/20-bashclub >/dev/null"
 	# Ruhiger Start auf bestehenden Systemen: bashclub-base ergänzt die
@@ -533,6 +543,7 @@ part_update() {
 	on "(sleep 1; systemctl reboot) >/dev/null 2>&1 &"
 	sleep 20
 	check "Neustart nach dem Update" rebooted "$boot"
+	check "QEMU-Gastagent nach dem Neustart aktiv (udev), antwortet dem Host" guest_agent
 	check "Ruhiger Start nach dem Update: Kernel-Zeile wirkt" on "grep -q 'vt.global_cursor_default=0' /proc/cmdline"
 	check "Nach dem Update: bashclub-updates behält den Zeitplan (${cal:-?}, Neustart bei Bedarf)" on "test -n '$cal' && dpkg -s bashclub-updates | grep -q 'Status: install ok installed' && grep -qx 'REBOOT=window' /etc/bashclub/updates.conf && systemctl is-active -q bashclub-reboot.timer bashclub-updates-apply.service && systemctl cat apt-daily-upgrade.timer | sed -n 's/^OnCalendar=\\(..*\\)/\\1/p' | tail -n 1 | grep -qxF '$cal'"
 	backup=$(on "efibootmgr | sed -n 's/^Boot\\([0-9A-F]*\\)\\* bashclub 1 (vorige Version).*/\\1/p'")

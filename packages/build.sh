@@ -148,11 +148,16 @@ Suggests: bashclub-boot-env
  Einstellungen in /etc/bashclub/updates.conf, Checkmk-Local-Check."
 	# Metapaket: neue Bausteine kommen als weitere Abhängigkeit per apt upgrade;
 	# Kernel: Linie stable oder aktuell (schließen sich aus, bashclub-os#42)
-	control "$BASE_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel | bashclub-zfs-kernel-backports, apparmor
+	# qemu-guest-agent immer: Die Unit hängt am Kanal org.qemu.guest_agent.0
+	# (BindsTo, Start per udev), läuft also nur in einer VM mit Gastagent
+	# (KVM/Proxmox, netcup) und bleibt auf Hardware aus; als Abhängigkeit kommt
+	# sie auch auf bestehende Systeme, das postinst startet sie gleich
+	control "$BASE_SLUG" all "Depends: bashclub-base, bashclub-boot-env, bashclub-updates, bashclub-zfsbootmenu, bashclub-zfs-kernel | bashclub-zfs-kernel-backports, apparmor, qemu-guest-agent
 " "Description: $PRODUCT_NAME (Metapaket)
  Installiert alles, was von $PRODUCT_NAME ins System kommt: Kernel mit
- OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding und
- Schlüssel der Paketquelle.
+ OpenZFS, ZFSBootMenu, Boot Environments, Grundsystem, Branding,
+ Schlüssel der Paketquelle und den QEMU-Gastagenten (läuft nur in einer
+ VM mit Gastagent-Kanal).
  Neue Bausteine kommen als weitere Abhängigkeit mit apt upgrade."
 	# Übergang vom Arbeitsnamen (bis 2026-10-25): bashclub-debian zieht das
 	# Metapaket nach, apt upgrade installiert es; entfällt nach dem ersten Release
