@@ -9,6 +9,8 @@ hat gar kein Secure Boot, der MokManager startet dort nicht. „Ohne Schlüssel
 weiter“ oder ein Fehlschlag beim Vormerken führt dann zur Installation; der
 Schlüssel lässt sich später mit sudo bashclub-mok-enroll einschreiben (die motd
 erinnert daran). Bei Secure Boot an bleibt er Pflicht: ohne ihn lädt ZFS nicht.
+Unbeaufsichtigt (Antwortdatei, ohne Assistent) seit 2026-12-19 nur bei Secure
+Boot an vorgemerkt, sonst Hinweis auf bashclub-mok-enroll (unattended()).
 """
 
 import subprocess
@@ -21,6 +23,8 @@ MOK_CERT = Path(__file__).resolve().parent.parent / "mok.der"
 # Einmal-Passwort für MokManager; schützt nur die Bestätigung an der Konsole
 MOK_PASSWORD = "bashclub"
 READY, REBOOT, SHELL = "ready", "reboot", "shell"
+# Ergebnis von unattended()
+OFF, QUEUED, FAILED = "off", "queued", "failed"
 EFI = Path("/sys/firmware/efi")
 # Im Assistenten abgelehnt (Secure Boot aus): die Installation merkt dann nicht
 # erneut vor, sonst startete der erste Neustart doch in den MokManager
@@ -70,7 +74,7 @@ def check(ui, run=subprocess.run, cert=MOK_CERT, efi=EFI, moklist=MOKLIST):
                      "Wird Secure Boot später eingeschaltet, im installierten System zuerst "
                      "sudo bashclub-mok-enroll ausführen."))
         return READY
-    secure = "SecureBoot enabled" in _out(["mokutil", "--sb-state"], run)[1]
+    secure = secure_boot(run)
     later = _("Später im installierten System: sudo bashclub-mok-enroll")
     if secure:
         text = (_("Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht eingeschrieben. "
@@ -107,6 +111,28 @@ def check(ui, run=subprocess.run, cert=MOK_CERT, efi=EFI, moklist=MOKLIST):
         return module_problem()
     skipped = True
     return READY
+
+
+def secure_boot(run):
+    return "SecureBoot enabled" in _out(["mokutil", "--sb-state"], run)[1]
+
+
+def unattended(run=subprocess.run, cert=MOK_CERT, efi=EFI, moklist=MOKLIST):
+    """Unbeaufsichtigte Installation (ohne Assistent): Schlüssel nur bei Secure
+    Boot an vormerken, dort Pflicht (Entscheidung Thorsten 2026-12-19). Bei
+    Secure Boot aus nicht: Firmware ohne Secure Boot (netcup-VPS) startete
+    sonst beim ersten Start den MokManager, und niemand sitzt davor.
+    (Zustand, Text fürs Protokoll): OFF (nicht vorgemerkt, Hinweis auch am
+    Ende), QUEUED, FAILED; (None, None) bei BIOS, ohne shim, schon
+    eingeschrieben bzw. im Assistenten abgelehnt."""
+    if skipped or not efi.is_dir() or not moklist.exists() or not cert.is_file() or enrolled(run, cert):
+        return None, None
+    if not secure_boot(run):
+        return OFF, _("Secure Boot aus – MOK nicht eingeschrieben; später mit sudo bashclub-mok-enroll")
+    error = queue(run, cert)
+    if error:
+        return FAILED, _("Vormerken fehlgeschlagen:") + f" {error}"
+    return QUEUED, _("bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen")
 
 
 def import_key(ui, run=subprocess.run, cert=MOK_CERT, efi=EFI, moklist=MOKLIST):

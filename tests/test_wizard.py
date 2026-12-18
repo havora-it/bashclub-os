@@ -553,6 +553,34 @@ def test_secureboot_off_import_fails_continues(uefi):
     assert secureboot.skipped
 
 
+def _imported(run):
+    return any(c[0][:2] == ["mokutil", "--import"] for c in run.calls)
+
+
+@pytest.mark.parametrize("sb", ["SecureBoot disabled\n", "SecureBoot disabled\nPlatform is in Setup Mode\n"])
+def test_unattended_secureboot_off_not_queued(uefi, sb):
+    """Entscheidung Thorsten 2026-12-19: unbeaufsichtigt bei Secure Boot aus kein MOK, nur Hinweis."""
+    run = FakeRun(sb=sb)
+    state, text = secureboot.unattended(run=run, **uefi)
+    assert state == secureboot.OFF and not _imported(run)
+    assert text == "Secure Boot aus – MOK nicht eingeschrieben; später mit sudo bashclub-mok-enroll"
+
+
+def test_unattended_secureboot_on_queued(uefi):
+    run = FakeRun()
+    assert secureboot.unattended(run=run, **uefi)[0] == secureboot.QUEUED and _imported(run)
+    state, text = secureboot.unattended(run=FakeRun(imported=1), **uefi)
+    assert state == secureboot.FAILED and "Vormerken fehlgeschlagen" in text
+
+
+def test_unattended_nothing_to_do(uefi, tmp_path, monkeypatch):
+    run = FakeRun(enrolled="is already enrolled\n")
+    assert secureboot.unattended(run=run, **uefi) == (None, None) and not _imported(run)
+    assert secureboot.unattended(run=FakeRun(), **{**uefi, "efi": tmp_path / "keine-efi"}) == (None, None)
+    monkeypatch.setattr(secureboot, "skipped", True)                # im Assistenten abgelehnt
+    assert secureboot.unattended(run=FakeRun(), **uefi) == (None, None)
+
+
 def test_tui_reboots_after_mok_import(disks, tmp_path):
     args = cli.parser().parse_args(["tui", "--packages", "p"])
     assert cli.tui(args, lambda: disks, ScriptedUI([]), language="de",
