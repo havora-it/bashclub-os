@@ -147,6 +147,13 @@ def updates_conf(config):
             f'REBOOT_CALENDAR="*-*-* {updates["reboot_time"]}:00"\n')
 
 
+# 50-, nicht 00- (freehold-core#193): sshd nimmt den ersten Wert, Produkte auf
+# diesem System (Havora: 00-0-havora.conf) und Administratoren müssen mit einer
+# früher sortierten Datei gewinnen, z. B. Passwort-Anmeldung abschalten. Bis
+# 2026-12-19 hieß die Datei 00-bashclub.conf; bashclub-ssh-keyonly benennt sie um
+SSHD_DROPIN = "/etc/ssh/sshd_config.d/50-bashclub-install.conf"
+
+
 def sshd_config(config):
     """root nie per Passwort. Passwort-Anmeldung nur, solange es keinen
     Schlüssel gibt: Dann kommt man nach der Installation per SSH drauf und
@@ -296,14 +303,11 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
         if step.argv:
             runner.run(step.argv)
 
-    # Pflicht: bashclub-Schlüssel unter UEFI mit shim immer vormerken (der
-    # Assistent erledigt das vorher; hier für die unbeaufsichtigte Installation)
-    # Im Assistenten bei Secure Boot aus abgelehnt oder gescheitert: nicht erneut
-    if not secureboot.skipped and secureboot.EFI.is_dir() and secureboot.MOKLIST.exists() \
-            and secureboot.MOK_CERT.is_file() and not secureboot.enrolled(subprocess.run, secureboot.MOK_CERT):
-        error = secureboot.queue(subprocess.run, secureboot.MOK_CERT)
-        out(_("bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen") if not error
-            else _("Vormerken fehlgeschlagen:") + f" {error}")
+    # bashclub-Schlüssel (MOK): Der Assistent erledigt das vorher; hier für die
+    # unbeaufsichtigte Installation, nur bei Secure Boot an (secureboot.unattended)
+    mok, mok_text = secureboot.unattended()
+    if mok_text:
+        out(mok_text)
     out(_("Uhrzeit per NTP stellen"))
     clock.sync(out)
     out(_("Debian {suite} nach {target} (debootstrap)").format(suite=config["suite"], target=T))
@@ -377,6 +381,8 @@ def install(config, disks, packages_dir, runner, out=print, extra_dir=None):
     for pool in reversed(config["pools"]):
         runner.run(["zpool", "export", pool["name"]])
     out(_("Fertig. Nach dem Neustart startet ZFSBootMenu das System."))
+    if mok == secureboot.OFF:
+        out(mok_text)
 
 
 def _install_extra(files, cache, runner, out, selections=""):
@@ -466,7 +472,7 @@ def _write_system_files(config):
     if config["ssh_authorized_keys"]:
         _write("/root/.ssh/authorized_keys", "\n".join(config["ssh_authorized_keys"]) + "\n", 0o600)
         os.chmod(Path(T, "root/.ssh"), 0o700)
-    _write("/etc/ssh/sshd_config.d/00-bashclub.conf", sshd_config(config))
+    _write(SSHD_DROPIN, sshd_config(config))
     # Vor dem Paket: dpkg behält die vorhandene Datei (--force-confold), das
     # postinst von bashclub-updates übernimmt sie
     _write("/etc/bashclub/updates.conf", updates_conf(config))

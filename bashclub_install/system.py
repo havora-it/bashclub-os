@@ -239,11 +239,14 @@ def keyonly():
 # {BRAND_NAME}: Passwort-Anmeldung per SSH abschalten (bashclub-base)
 set -eu
 root=${{BASHCLUB_ROOT:-}}
-conf=$root/etc/ssh/sshd_config.d/00-bashclub.conf
+conf=$root/etc/ssh/sshd_config.d/50-bashclub-install.conf
+# Name bis 2026-12-19; sortierte vor fremden Drop-ins (freehold-core#193)
+old=$root/etc/ssh/sshd_config.d/00-bashclub.conf
 if [ -z "$root" ] && [ "$(id -u)" != 0 ]; then
 	echo {q['root']} >&2
 	exit 1
 fi
+if [ -f "$old" ] && [ ! -e "$conf" ]; then mv "$old" "$conf"; fi
 if grep -q '^PasswordAuthentication no' "$conf" 2>/dev/null; then
 	echo {q['already']}
 	exit 0

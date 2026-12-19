@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: bashclub-install\n"
 "Report-Msgid-Bugs-To: thorsten@bashclub.org\n"
-"POT-Creation-Date: 2026-12-08 00:15+0100\n"
+"POT-Creation-Date: 2026-12-18 23:50+0000\n"
 "PO-Revision-Date: 2026-10-24 00:00+0200\n"
 "Last-Translator: Claude (Entwurf)\n"
 "Language-Team: bashclub <thorsten@bashclub.org>\n"
@@ -46,80 +46,69 @@ msgstr ""
 "Klok niet via NTP gezet, huidige tijd: {now}. Wijkt die sterk af, dan "
 "mislukken handtekeningcontroles."
 
-#: bashclub_install/install.py:273
+#: bashclub_install/install.py:280
 msgid "Eigene Hostid für diese Installation"
 msgstr "Eigen hostid voor deze installatie"
 
-#: bashclub_install/install.py:289
-msgid ""
-"bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen"
-msgstr ""
-"bashclub-sleutel klaargezet: bij de eerste start in MokManager bevestigen"
-
-#: bashclub_install/install.py:290 bashclub_install/secureboot.py:102
-#: bashclub_install/secureboot.py:105 bashclub_install/secureboot.py:129
-msgid "Vormerken fehlgeschlagen:"
-msgstr "Aanvraag tot inschrijven mislukt:"
-
-#: bashclub_install/install.py:291
+#: bashclub_install/install.py:295
 msgid "Uhrzeit per NTP stellen"
 msgstr "Klok via NTP zetten"
 
-#: bashclub_install/install.py:293
+#: bashclub_install/install.py:297
 #, python-brace-format
 msgid "Debian {suite} nach {target} (debootstrap)"
 msgstr "Debian {suite} naar {target} (debootstrap)"
 
-#: bashclub_install/install.py:301
+#: bashclub_install/install.py:305
 msgid "Pakete: Kernel mit OpenZFS, shim, SSH"
 msgstr "Pakketten: kernel met OpenZFS, shim, SSH"
 
-#: bashclub_install/install.py:304
+#: bashclub_install/install.py:308
 #, python-brace-format
 msgid "Firmware für diese Hardware: {packages}"
 msgstr "Firmware voor deze hardware: {packages}"
 
-#: bashclub_install/install.py:310
+#: bashclub_install/install.py:314
 #, python-brace-format
 msgid "Kernel-Linie aktuell: Kernel und Firmware aus {suite}-backports"
 msgstr ""
 
-#: bashclub_install/install.py:327
+#: bashclub_install/install.py:331
 msgid "Benutzer anlegen"
 msgstr "Gebruikers aanmaken"
 
-#: bashclub_install/install.py:337
+#: bashclub_install/install.py:341
 msgid "Bootfähig machen: jede ESP des Boot-Pools"
 msgstr "Opstartbaar maken: elke ESP van de bootpool"
 
-#: bashclub_install/install.py:341
+#: bashclub_install/install.py:345
 msgid "Pools in die Cache-Datei, initramfs neu bauen"
 msgstr "Pools in het cachebestand, initramfs opnieuw bouwen"
 
-#: bashclub_install/install.py:355
+#: bashclub_install/install.py:359
 #, python-brace-format
 msgid "Werkseinstellung sichern: {snapshot}"
 msgstr "Fabrieksinstelling opslaan: {snapshot}"
 
-#: bashclub_install/install.py:359
+#: bashclub_install/install.py:363
 msgid "Pools exportieren"
 msgstr "Pools exporteren"
 
-#: bashclub_install/install.py:363
+#: bashclub_install/install.py:367
 msgid "Fertig. Nach dem Neustart startet ZFSBootMenu das System."
 msgstr "Klaar. Na de herstart start ZFSBootMenu het systeem."
 
-#: bashclub_install/install.py:375
+#: bashclub_install/install.py:381
 #, python-brace-format
 msgid "debconf-Vorbelegungen: {count}"
 msgstr "debconf-voorinstellingen: {count}"
 
-#: bashclub_install/install.py:377
+#: bashclub_install/install.py:383
 #, python-brace-format
 msgid "Zusatzpakete: {packages}"
 msgstr "Extra pakketten: {packages}"
 
-#: bashclub_install/install.py:393
+#: bashclub_install/install.py:399
 msgid " (Kernel-Linie aktuell gibt es auf dieser ISO nicht)"
 msgstr ""
 
@@ -857,16 +846,16 @@ msgstr "SSH-sleutels van {url} niet te laden."
 msgid "Öffne SSH mit den Schlüsseln von {url} …"
 msgstr "SSH openen met de sleutels van {url} …"
 
-#: bashclub_install/secureboot.py:50
+#: bashclub_install/secureboot.py:54
 #, python-brace-format
 msgid "Passwort {password}"
 msgstr "wachtwoord {password}"
 
-#: bashclub_install/secureboot.py:60
+#: bashclub_install/secureboot.py:64
 msgid "Das ZFS-Modul lädt nicht. Details mit dmesg in der Shell."
 msgstr "De ZFS-module laadt niet. Details met dmesg in de shell."
 
-#: bashclub_install/secureboot.py:69
+#: bashclub_install/secureboot.py:73
 msgid ""
 "Ohne shim gestartet: Der bashclub-Schlüssel lässt sich jetzt nicht "
 "einschreiben. Wird Secure Boot später eingeschaltet, im installierten System "
@@ -876,11 +865,11 @@ msgstr ""
 "Voer later, vóór het inschakelen van Secure Boot, sudo bashclub-mok-enroll "
 "uit in het geïnstalleerde systeem."
 
-#: bashclub_install/secureboot.py:74
+#: bashclub_install/secureboot.py:78
 msgid "Später im installierten System: sudo bashclub-mok-enroll"
 msgstr "Later in het geïnstalleerde systeem: sudo bashclub-mok-enroll"
 
-#: bashclub_install/secureboot.py:76
+#: bashclub_install/secureboot.py:80
 msgid ""
 "Secure Boot ist eingeschaltet, der bashclub-Schlüssel aber noch nicht "
 "eingeschrieben. Ohne ihn lädt das ZFS-Modul nicht."
@@ -888,56 +877,78 @@ msgstr ""
 "Secure Boot staat aan, maar de bashclub-sleutel is nog niet ingeschreven. "
 "Zonder sleutel laadt de ZFS-module niet."
 
-#: bashclub_install/secureboot.py:78 bashclub_install/secureboot.py:86
+#: bashclub_install/secureboot.py:82 bashclub_install/secureboot.py:90
 msgid ""
 "Jetzt einschreiben? Der Rechner startet dann neu in den blauen MokManager:"
 msgstr "Nu inschrijven? De computer start dan opnieuw in de blauwe MokManager:"
 
-#: bashclub_install/secureboot.py:79
+#: bashclub_install/secureboot.py:83
 msgid "Nein: Shell, ohne Installation."
 msgstr "Nee: shell, zonder installatie."
 
-#: bashclub_install/secureboot.py:83
+#: bashclub_install/secureboot.py:87
 msgid ""
 "Secure Boot ist aus oder im Setup Mode. Empfohlen: den bashclub-Schlüssel "
 "trotzdem einschreiben. Wird Secure Boot später eingeschaltet (z. B. BIOS auf "
 "Werkseinstellungen), startet das System sonst nicht mehr."
-msgstr "Secure Boot staat uit of in Setup Mode. Aanbevolen: de bashclub-sleutel toch inschrijven. Wordt Secure Boot later ingeschakeld (bijv. BIOS naar fabrieksinstellingen), dan start het systeem anders niet meer."
+msgstr ""
+"Secure Boot staat uit of in Setup Mode. Aanbevolen: de bashclub-sleutel toch "
+"inschrijven. Wordt Secure Boot later ingeschakeld (bijv. BIOS naar "
+"fabrieksinstellingen), dan start het systeem anders niet meer."
 
-#: bashclub_install/secureboot.py:87
+#: bashclub_install/secureboot.py:91
 msgid "Hat die Firmware kein Secure Boot (manche VPS), ohne Schlüssel weiter."
-msgstr "Heeft de firmware geen Secure Boot (sommige VPS), ga dan verder zonder sleutel."
+msgstr ""
+"Heeft de firmware geen Secure Boot (sommige VPS), ga dan verder zonder "
+"sleutel."
 
-#: bashclub_install/secureboot.py:89
+#: bashclub_install/secureboot.py:93
 msgid "Einschreiben"
 msgstr "Inschrijven"
 
-#: bashclub_install/secureboot.py:89
+#: bashclub_install/secureboot.py:93
 msgid "Ohne Schlüssel weiter"
 msgstr "Verder zonder sleutel"
 
-#: bashclub_install/secureboot.py:96
+#: bashclub_install/secureboot.py:100
 msgid "Ohne bashclub-Schlüssel weiter."
 msgstr "Verder zonder bashclub-sleutel."
 
-#: bashclub_install/secureboot.py:105
+#: bashclub_install/secureboot.py:106 bashclub_install/secureboot.py:109
+#: bashclub_install/secureboot.py:134 bashclub_install/secureboot.py:155
+msgid "Vormerken fehlgeschlagen:"
+msgstr "Aanvraag tot inschrijven mislukt:"
+
+#: bashclub_install/secureboot.py:109
 msgid "Weiter ohne Schlüssel."
 msgstr "Verder zonder sleutel."
 
-#: bashclub_install/secureboot.py:119
+#: bashclub_install/secureboot.py:131
+msgid ""
+"Secure Boot aus – MOK nicht eingeschrieben; später mit sudo bashclub-mok-"
+"enroll"
+msgstr "Secure Boot uit – MOK niet ingeschreven; later met sudo bashclub-mok-enroll"
+
+#: bashclub_install/secureboot.py:135
+msgid ""
+"bashclub-Schlüssel vorgemerkt: beim ersten Start im MokManager bestätigen"
+msgstr ""
+"bashclub-sleutel klaargezet: bij de eerste start in MokManager bevestigen"
+
+#: bashclub_install/secureboot.py:145
 msgid ""
 "Ohne UEFI und shim lässt sich der bashclub-Schlüssel nicht einschreiben."
 msgstr "Zonder UEFI en shim kan de bashclub-sleutel niet worden ingeschreven."
 
-#: bashclub_install/secureboot.py:122
+#: bashclub_install/secureboot.py:148
 msgid "Diese ISO enthält keinen Schlüssel zum Einschreiben."
 msgstr "Deze ISO bevat geen sleutel om in te schrijven."
 
-#: bashclub_install/secureboot.py:125 bashclub_install/system.py:202
+#: bashclub_install/secureboot.py:151 bashclub_install/system.py:202
 msgid "Der bashclub-Schlüssel ist bereits eingeschrieben."
 msgstr "De bashclub-sleutel is al ingeschreven."
 
-#: bashclub_install/secureboot.py:131
+#: bashclub_install/secureboot.py:157
 msgid ""
 "Der bashclub-Schlüssel ist vorgemerkt. Mit OK startet der Rechner neu in den "
 "blauen MokManager:"
